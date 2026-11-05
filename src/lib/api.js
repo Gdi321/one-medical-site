@@ -46,7 +46,7 @@ export async function signIn(email, password) {
 }
 
 export async function signUp(email, password, profile) {
-  const { data, error } = await requireSupabase().auth.signUp({ email, password, options: { data: {
+  const { data, error } = await requireSupabase().auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/`, data: {
     full_name: profile.full_name,
     organization_name: profile.organization_name,
     organization_type: profile.organization_type,

@@ -9,6 +9,7 @@ import {
   listAdminCategories, saveCategory, setCategoryActive, deleteProduct,
 } from './lib/api.js';
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
+import { canAccessAdminRoute } from './lib/route-access.js';
 
 const app = document.querySelector('#app');
 const toastEl = document.querySelector('#toast');
@@ -57,6 +58,7 @@ function applySearchMetadata() {
 applySearchMetadata();
 
 let session = null;
+let authRevision = 0;
 let settings = {
   company_name: 'One Medical', doctor_name: 'دكتور هشام الشطوري',
   tagline: 'كل احتياجات صيدليتك', hero_highlight: 'في مكان واحد',
@@ -296,7 +298,7 @@ async function onSiteClick(e) {
   if (action === 'quick-view' || action === 'suggestion') { const p = products.find((x) => x.id === button.dataset.id) || await fetchProduct(button.dataset.id); if (p) showQuickView(p); if (action === 'suggestion') document.querySelector('#suggestions').hidden = true; }
   if (action === 'quick-close') document.querySelector('#quick-dialog').close();
   if (action === 'admin-open') location.hash = 'admin';
-  if (action === 'sign-out') { try { await signOut(); session = null; profile = null; document.querySelector('#auth-dialog')?.close(); location.hash=''; siteShell(); await runSearch(''); await renderOffers(); showToast('تم تسجيل الخروج'); } catch (error) { showToast(error.message,'error'); } }
+  if (action === 'sign-out' && !document.querySelector('.admin-shell')) { try { await signOut(); session = null; profile = null; document.querySelector('#auth-dialog')?.close(); location.hash=''; siteShell(); await runSearch(''); await renderOffers(); showToast('تم تسجيل الخروج'); } catch (error) { showToast(error.message,'error'); } }
   if (action === 'my-orders') await showCustomerOrders();
   if (action === 'account-home') openAuth();
 }
@@ -429,15 +431,20 @@ async function submitOrder(formData) {
 }
 
 async function renderAdmin() {
+  if (!isConfigured) {
+    app.innerHTML = `<div class="admin-shell"><main class="admin-main"><div class="admin-access"><span>⚙</span><h2>إعداد الاتصال مطلوب</h2><p>لوحة الإدارة تحتاج إعداد مشروع Supabase وتطبيق ترحيلات قاعدة البيانات أولًا.</p><button class="button button-primary" data-action="admin-back">العودة للموقع</button></div></main></div>`;
+    if (!adminClickInstalled) { app.addEventListener('click', onAdminClick); adminClickInstalled = true; }
+    return;
+  }
     app.innerHTML = `<div class="admin-shell"><header class="admin-top"><button class="brand admin-brand" data-action="admin-back">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'الإدارة')}</b><small>لوحة التحكم</small></span></button><div class="admin-top-actions"><span class="admin-user">${esc(session?.user?.email || '')}</span><button class="button button-soft" data-action="sign-out">تسجيل الخروج</button><button class="button button-ghost" data-action="admin-back">عرض الموقع ↗</button></div></header><main class="admin-main" id="admin-content"><div class="loading-state"><span class="loader"></span><p>نتحقق من صلاحيات الحساب...</p></div></main></div>`;
   if (!adminClickInstalled) { app.addEventListener('click', onAdminClick); adminClickInstalled = true; }
   try {
     if (!session) throw new Error('يلزم تسجيل الدخول أولًا للوصول إلى الإدارة.');
     profile = await getProfile(session.user.id);
-    if (!profile || !['owner', 'staff'].includes(profile.role)) throw new Error('هذا الحساب ليس لديه صلاحية دخول لوحة الإدارة.');
+    if (!canAccessAdminRoute(session, profile)) throw new Error('هذا الحساب ليس لديه صلاحية دخول لوحة الإدارة.');
     await renderAdminTab();
   } catch (error) {
-    document.querySelector('#admin-content').innerHTML = `<div class="admin-access"><span>⌑</span><h2>تعذر فتح لوحة الإدارة</h2><p>${esc(error.message)}</p><button class="button button-primary" data-action="admin-back">العودة للموقع</button>${!session ? '<button class="button button-soft" data-action="auth-open">تسجيل الدخول</button>' : ''}</div>`;
+    document.querySelector('#admin-content').innerHTML = `<div class="admin-access"><span>⌑</span><h2>تعذر فتح لوحة الإدارة</h2><p>${esc(error.message)}</p><button class="button button-primary" data-action="admin-back">العودة للموقع</button>${!session ? '<button class="button button-soft" data-action="admin-login">تسجيل الدخول</button>' : ''}</div>`;
   }
 }
 function can(permission) { if (permission === 'users.manage') return profile?.role === 'owner'; return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission); }
@@ -572,6 +579,15 @@ async function renderTeamPanel() {
 async function onAdminClick(e) {
   const b = e.target.closest('[data-action]'); if (!b) return;
   if (b.dataset.action === 'admin-back') { location.hash=''; siteShell(); await runSearch(''); await renderOffers(); }
+  if (b.dataset.action === 'admin-login') {
+    if (!isConfigured) return;
+    location.hash=''; siteShell(); renderCategories(); await runSearch(''); await renderOffers(); await openAuth();
+  }
+  if (b.dataset.action === 'sign-out') {
+    b.disabled=true;
+    try { await signOut(); session=null; profile=null; location.hash=''; siteShell(); await runSearch(''); await renderOffers(); showToast('تم تسجيل الخروج'); }
+    catch(error) { showToast(error.message,'error'); b.disabled=false; }
+  }
   if (b.dataset.action === 'admin-tab') { adminTab = b.dataset.tab; await renderAdminTab(); }
   if (b.dataset.action === 'order-save') { const id=b.dataset.id; const status=document.querySelector(`[data-order-status="${CSS.escape(id)}"]`).value; const note=document.querySelector(`[data-order-note="${CSS.escape(id)}"]`).value; b.disabled=true; try { await changeOrderStatus(id,status,note); showToast('تم تحديث حالة الطلب وتسجيل التغيير'); await renderOrdersPanel(); } catch (error) { showToast(error.message,'error'); b.disabled=false; } }
   if (b.dataset.action === 'order-details-save') {
@@ -604,17 +620,53 @@ async function saveProductForm(e) {
 
 async function initialize() {
   if (isConfigured) {
+    supabase.auth.onAuthStateChange(handleAuthStateChange);
     try { const { data } = await supabase.auth.getSession(); session = data.session; if (session) profile = await getProfile(session.user.id); }
     catch (error) { console.error('Auth session:', error); }
-    supabase.auth.onAuthStateChange((_event, nextSession) => { session = nextSession; });
     try { [settings,categories] = await Promise.all([loadSettings(),loadCategories()]); }
     catch (error) { console.error('Supabase bootstrap:', error); }
   }
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#admin') void renderAdmin();
+    else if (document.querySelector('.admin-shell')) { siteShell(); runSearch(''); renderOffers(); }
+  });
   if (location.hash === '#admin') { await renderAdmin(); return; }
   siteShell();
   if (!isConfigured) document.querySelector('#product-grid').innerHTML = `<div class="empty-state config-state"><span>⚙</span><h3>جاهز للاتصال بكتالوج الشركة</h3><p>أضف متغيري Supabase في ملف <code>.env.local</code> وطبّق migration قاعدة البيانات لعرض المنتجات الحقيقية.</p></div>`;
   else { renderCategories(); await runSearch(''); await renderOffers(); }
-  window.addEventListener('hashchange', () => { if(location.hash==='#admin') renderAdmin(); else if(document.querySelector('.admin-shell')) { siteShell(); runSearch(''); renderOffers(); } });
+}
+
+function handleAuthStateChange(event, nextSession) {
+  session = nextSession;
+  if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+  const revision = ++authRevision;
+
+  if (!nextSession) {
+    profile = null;
+    if (location.hash === '#admin') void renderAdmin();
+    else if (document.querySelector('#auth-dialog')?.open) {
+      document.querySelector('#auth-dialog').close();
+      siteShell();
+    }
+    return;
+  }
+
+  profile = null;
+  if (location.hash === '#admin') {
+    const content = document.querySelector('#admin-content');
+    if (content) content.innerHTML = '<div class="loading-state"><span class="loader"></span><p>نتحقق من صلاحيات الحساب...</p></div>';
+    setTimeout(() => {
+      if (revision === authRevision && session?.user?.id === nextSession.user.id) void renderAdmin();
+    }, 0);
+    return;
+  }
+
+  setTimeout(async () => {
+    if (revision !== authRevision || session?.user?.id !== nextSession.user.id) return;
+    try { profile = await getProfile(nextSession.user.id); }
+    catch { profile = null; }
+    if (revision === authRevision && document.querySelector('#auth-dialog')?.open) await openAuth();
+  }, 0);
 }
 
 initialize();

@@ -6,7 +6,7 @@ export const isConfigured = Boolean(url && key && !url.includes('YOUR_PROJECT_RE
 
 // Browser-safe publishable/anon key only. Never place service_role here.
 export const supabase = isConfigured ? createClient(url, key, {
-  auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true },
+  auth: { flowType: 'pkce', autoRefreshToken: true, persistSession: true, detectSessionInUrl: true },
 }) : null;
 
 export function requireSupabase() {
