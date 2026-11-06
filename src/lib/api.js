@@ -7,13 +7,13 @@ export async function loadSettings() {
 }
 
 export async function loadCategories() {
-  const { data, error } = await requireSupabase().from('categories').select('id,name_ar,description_ar,is_active').eq('is_active', true).order('sort_order').order('name_ar');
+  const { data, error } = await requireSupabase().from('categories').select('id,name_ar,description_ar,seo_title,seo_description,is_active').eq('is_active', true).order('sort_order').order('name_ar');
   if (error) throw error;
   return data || [];
 }
 
 export async function listAdminCategories() {
-  const { data, error } = await requireSupabase().from('categories').select('id,name_ar,description_ar,is_active,sort_order').order('sort_order').order('name_ar');
+  const { data, error } = await requireSupabase().from('categories').select('id,name_ar,description_ar,seo_title,seo_description,is_active,sort_order').order('sort_order').order('name_ar');
   if (error) throw error;
   return data || [];
 }
