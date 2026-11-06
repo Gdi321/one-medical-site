@@ -19,6 +19,8 @@ const fmt = (n) => currency.format(Number(n || 0));
 const placeholder = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420"><rect width="600" height="420" fill="#eff6fa"/><circle cx="300" cy="185" r="70" fill="#dcecf2"/><path d="M280 150h40v70h-40zM265 165h70v40h-70z" fill="#48b3ae"/><text x="300" y="315" text-anchor="middle" font-family="Arial" font-size="22" fill="#688394">صورة المنتج</text></svg>');
 
 function applySearchMetadata() {
+  const routeParts = window.location.pathname.split('/').filter(Boolean);
+  if (routeParts.length === 2 && ['product', 'category'].includes(routeParts[0])) return;
   const siteUrl = new URL('/', window.location.origin).href;
   const canonical = document.querySelector('link[rel="canonical"]');
   const openGraphUrl = document.querySelector('meta[property="og:url"]');
