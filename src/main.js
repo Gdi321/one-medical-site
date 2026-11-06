@@ -20,7 +20,10 @@ const placeholder = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http
 
 function applySearchMetadata() {
   const routeParts = window.location.pathname.split('/').filter(Boolean);
-  if (routeParts.length === 2 && ['product', 'category'].includes(routeParts[0])) return;
+  if (routeParts.length === 2 && ['product', 'category'].includes(routeParts[0])) {
+    document.querySelector('[data-route-menu]')?.addEventListener('click', () => document.querySelector('.main-nav')?.classList.toggle('nav-open'));
+    return;
+  }
   const siteUrl = new URL('/', window.location.origin).href;
   const canonical = document.querySelector('link[rel="canonical"]');
   const openGraphUrl = document.querySelector('meta[property="og:url"]');
