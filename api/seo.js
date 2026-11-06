@@ -53,7 +53,7 @@ function chrome(settings, content) {
   const logo = publicImage(settings.logo_path, 'company-assets');
   const company = settings.company_name || 'One Medical';
   return `<div class="announcement"><span class="announcement-dot"></span> ${escapeHtml(settings.announcement || 'عناية بالبشرة والتجميل والمستلزمات الطبية من One Medical')}</div>
-  <header class="site-header"><a class="brand" href="/" aria-label="الصفحة الرئيسية"><img class="brand-logo" src="${escapeHtml(logo)}" alt="شعار ${escapeHtml(company)}"><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a>
+  <header class="site-header"><a class="brand" href="/" aria-label="الصفحة الرئيسية"><img class="brand-logo" src="${escapeHtml(logo)}" alt="شعار ${escapeHtml(company)}"><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><button class="menu-toggle" type="button" data-route-menu aria-label="القائمة">☰</button>
     <nav class="main-nav" aria-label="التنقل الرئيسي"><a href="/">الرئيسية</a><a href="/#catalog">المنتجات</a><a href="/#offers">العروض</a><a href="/#about">عن الشركة</a><a href="/#contact">تواصل معنا</a></nav>
   </header>${content}
   <footer class="site-footer"><a class="brand" href="/"><img class="brand-logo" src="${escapeHtml(logo)}" alt=""><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || '')}</small></span></a><p>© ${new Date().getFullYear()} ${escapeHtml(company)}. جميع الحقوق محفوظة.</p></footer>`;
