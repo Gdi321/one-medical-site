@@ -735,3 +735,41 @@ body { color: var(--ink); background: #fff; }
   .hero-category b { font-size: 8px; }
   .hero-art-foot { align-items: flex-start; flex-direction: column; gap: 5px; }
 }
+
+/* Search-friendly catalog detail pages — same One Medical visual language */
+.hero-category { text-decoration: none; }
+.product-info h3 a { color: inherit; text-decoration: none; }
+.product-info h3 a:hover { color: #267c85; }
+.image-button { display: block; text-decoration: none; cursor: pointer; }
+.catalog-route-page { min-height: 48vh; padding: 34px max(calc((100vw - 1200px)/2), 5.6vw) 64px; background: #fbfdfe; }
+.route-container { width: 100%; max-width: 1200px; margin: 0 auto; }
+.route-breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 0 0 24px; color: #94a7b0; font-size: 10px; }
+.route-breadcrumbs a { color: #267c85; text-decoration: none; }
+.route-breadcrumbs a:hover { text-decoration: underline; }
+.route-heading { padding: 30px 34px; margin-bottom: 28px; border: 1px solid #e8eff1; border-radius: 15px; background: linear-gradient(120deg,#f1f8fa,#f7fbfa); }
+.route-heading h1 { margin: 9px 0 7px; color: #244d65; font-size: clamp(23px,3vw,34px); }
+.route-heading p { max-width: 760px; margin: 0; color: #718894; font-size: 12px; line-height: 2; }
+.product-detail-layout { display: grid; grid-template-columns: minmax(280px,.9fr) minmax(0,1.1fr); gap: clamp(25px,5vw,64px); align-items: center; padding: 28px; border: 1px solid #e8eff1; border-radius: 16px; background: #fff; box-shadow: 0 16px 40px #1a59740a; }
+.product-detail-media { overflow: hidden; border-radius: 13px; background: linear-gradient(145deg,#f6fafb,#eff6f8); }
+.product-detail-media img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; }
+.product-detail-copy h1 { margin: 9px 0 12px; color: #244d65; font-size: clamp(24px,3vw,35px); line-height: 1.5; }
+.product-detail-copy .eyebrow a { color: #267c85; text-decoration: none; }
+.route-product-meta, .route-product-description { color: #718894; font-size: 12px; line-height: 2; }
+.route-product-description { margin: 17px 0; white-space: pre-line; }
+.route-price { margin: 17px 0 9px; font-size: 19px; }
+.route-stock { display: inline-flex; padding: 6px 10px; border-radius: 20px; font-size: 10px; }
+.route-stock.in-stock { color: #267c68; background: #eaf7f2; }
+.route-stock.out-stock { color: #a35c55; background: #fff0ed; }
+.route-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 17px; }
+.route-related, .route-category-products { margin-top: 42px; }
+.route-empty { padding: 55px 20px; text-align: center; border: 1px solid #e8eff1; border-radius: 14px; background: #fff; }
+.route-empty h1 { color: #244d65; }
+.route-empty p { color: #718894; }
+@media (max-width: 760px) {
+  .catalog-route-page { padding: 24px 4.5vw 46px; }
+  .route-heading { padding: 23px 18px; }
+  .product-detail-layout { grid-template-columns: 1fr; gap: 21px; padding: 15px; }
+  .product-detail-media img { max-height: 420px; }
+  .product-detail-copy { padding: 0 5px 7px; }
+  .route-breadcrumbs { margin-bottom: 17px; font-size: 9px; }
+}
