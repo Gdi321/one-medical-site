@@ -20,7 +20,7 @@ async function rows(table, query) {
 }
 function publicImage(path, bucket = 'product-assets') {
   if (!path) return `${SITE_URL}/images/one-medical-logo.jpg`;
-  if (/^https?:\\/\\//i.test(path)) return path;
+  if (/^https?:\/\//i.test(path)) return path;
   const safePath = String(path).split('/').map(encodeURIComponent).join('/');
   return `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${safePath}`;
 }
@@ -73,7 +73,7 @@ function applyHead(html, { title, description, canonical, image, schema }) {
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
     `<script type="application/ld+json">${jsonForHtml(schema)}</script>`,
   ].join('\n    ');
-  let output = html.replace(/<title>[\\s\\S]*?<\\/title>/i, `<title>${escapeHtml(title)}</title>`);
+  let output = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
   for (const [pattern, replacement] of [
     [/<meta name="description"[^>]*>/i, metaTag('description', description)],
     [/<meta property="og:type"[^>]*>/i, metaTag('og:type', 'website', true)],
