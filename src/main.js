@@ -42,7 +42,10 @@ function applySearchMetadata() {
         '@id': `${siteUrl}#organization`,
         name: 'One Medical',
         alternateName: 'وان ميديكال',
-        description: 'كتالوج مستلزمات الصيدليات ومنتجات العناية بالبشرة والتجميل.',
+        description: 'متجر إلكتروني لعرض منتجات ومستلزمات الصيدليات والعناية والتجميل، بإدارة دكتور هشام الشطوري.',
+        employee: { '@type': 'Person', name: 'دكتور هشام الشطوري', jobTitle: 'مدير One Medical' },
+        knowsAbout: ['منتجات الصيدليات', 'منتجات العناية بالبشرة والشعر', 'مستحضرات التجميل'],
+
         url: siteUrl,
         logo: new URL('/images/one-medical-logo.jpg', siteUrl).href,
       },
@@ -71,15 +74,15 @@ let settings = {
   hero_proof_title: 'تشكيلة متنوعة', hero_proof_text: 'بشرة، تجميل، ومستلزمات طبية', hero_review_title: 'طلب واضح', hero_review_text: 'الفريق يراجع التفاصيل معك',
   hero_intro: 'من العناية بالبشرة والشعر، إلى مستحضرات التجميل والمستلزمات الطبية. تصفّح المنتجات وأرسل طلبك لفريق One Medical لمراجعته وتأكيد التوافر.',
   trust_1_title: 'عناية بالبشرة والشعر', trust_1_text: 'منتجات يضيفها فريق الشركة', trust_2_title: 'تجميل وعطور', trust_2_text: 'أقسام متنوعة حسب الكتالوج',
-  trust_3_title: 'مستلزمات طبية', trust_3_text: 'للصيدليات والعيادات', trust_4_title: 'طلب منظم', trust_4_text: 'مراجعة وتأكيد قبل الاعتماد',
+  trust_3_title: 'مستلزمات الصيدليات', trust_3_text: 'منتجات ومستلزمات لاحتياجات الصيدليات', trust_4_title: 'طلب منظم', trust_4_text: 'مراجعة وتأكيد قبل الاعتماد',
   catalog_eyebrow: 'اختار اللي محتاجه', catalog_heading: 'تصفّح', catalog_highlight: 'الكتالوج', catalog_intro: 'ابحث بالاسم أو التصنيف أو الشركة المصنعة أو كود المنتج.',
   catalog_search_placeholder: 'ابحث عن منتج، تصنيف، شركة مصنعة أو كود...',
   about_heading: 'عناية، تجميل، ومستلزمات صيدلية',
   about_eyebrow: 'عن One Medical', about_button: 'تواصل مع فريقنا',
   contact_eyebrow: 'تواصل معنا', contact_heading: 'محتاج تعرف', contact_highlight: 'تفاصيل أكتر؟',
-  about_text: 'تشكيلة متنوعة للصيدليات ومراكز التجميل والعيادات، مع تفاصيل واضحة ومتابعة مباشرة لكل طلب.',
+  about_text: 'One Medical متجر إلكتروني لعرض منتجات ومستلزمات الصيدليات والعناية والتجميل، بإدارة دكتور هشام الشطوري، مع تفاصيل واضحة ومتابعة مباشرة لكل طلب.',
   contact_text: 'اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.',
-  announcement: 'عناية بالبشرة والتجميل والمستلزمات الطبية من One Medical',
+  announcement: 'One Medical — متجر منتجات ومستلزمات الصيدليات والعناية والتجميل',
 };
 let categories = [];
 let products = [];
@@ -163,7 +166,7 @@ function siteShell() {
   const tagline = settings.tagline || 'كل احتياجات صيدليتك';
   const heroHighlight = settings.hero_highlight || 'في مكان واحد';
   const heroIntro = settings.hero_intro || 'من العناية بالبشرة والشعر، إلى مستحضرات التجميل والمستلزمات الطبية. تصفّح المنتجات وأرسل طلبك لفريق One Medical لمراجعته وتأكيد التوافر.';
-  const trustDefaults=[['عناية بالبشرة والشعر','منتجات يضيفها فريق الشركة'],['تجميل وعطور','أقسام متنوعة حسب الكتالوج'],['مستلزمات طبية','للصيدليات والعيادات'],['طلب منظم','مراجعة وتأكيد قبل الاعتماد']];
+  const trustDefaults=[['عناية بالبشرة والشعر','منتجات يضيفها فريق الشركة'],['تجميل وعطور','أقسام متنوعة حسب الكتالوج'],['مستلزمات الصيدليات','منتجات ومستلزمات لاحتياجات الصيدليات'],['طلب منظم','مراجعة وتأكيد قبل الاعتماد']];
   const trustIconKeys=['trustSkin','trustBeauty','trustMedical','trustOrder'];
   const trustItems=trustDefaults.map(([title,description],index)=>`<div><span class="trust-icon">${icons[trustIconKeys[index]]}</span><span class="trust-copy"><b>${esc(settings[`trust_${index+1}_title`]||title)}</b><small>${esc(settings[`trust_${index+1}_text`]||description)}</small></span></div>`).join('');
   const featureCategories = categories.slice(0,3).length ? categories.slice(0,3) : [{name_ar:'العناية بالبشرة'},{name_ar:'التجميل والعطور'},{name_ar:'المستلزمات الطبية'}];
@@ -189,7 +192,7 @@ function siteShell() {
         <div id="product-grid" class="product-grid"><div class="loading-state"><span class="loader"></span><p>نحمّل المنتجات من الكتالوج...</p></div></div>
         <div class="catalog-footnote" id="catalog-footnote"></div>
       </section>
-      <section class="service-band" data-site-section="about" id="about"><div class="service-symbol">${brandLogoMarkup()}</div><div><span class="eyebrow">${esc(settings.about_eyebrow||'عن One Medical')}</span><h2>${esc(settings.about_heading || 'عناية، تجميل، ومستلزمات صيدلية')}</h2><p>${esc(settings.about_text || 'تشكيلة متنوعة للصيدليات ومراكز التجميل والعيادات، مع تفاصيل واضحة ومتابعة مباشرة لكل طلب.')}</p></div><a class="button button-light" href="#contact">${esc(settings.about_button||'تواصل مع فريقنا')} <span>←</span></a></section>
+      <section class="service-band" data-site-section="about" id="about"><div class="service-symbol">${brandLogoMarkup()}</div><div><span class="eyebrow">${esc(settings.about_eyebrow||'عن One Medical')}</span><h2>${esc(settings.about_heading || 'عناية، تجميل، ومستلزمات صيدلية')}</h2><p>${esc(settings.about_text || 'One Medical متجر إلكتروني لعرض منتجات ومستلزمات الصيدليات والعناية والتجميل، بإدارة دكتور هشام الشطوري، مع تفاصيل واضحة ومتابعة مباشرة لكل طلب.')}</p></div><a class="button button-light" href="#contact">${esc(settings.about_button||'تواصل مع فريقنا')} <span>←</span></a></section>
       <section class="contact-section" data-site-section="contact" id="contact"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${esc(settings.contact_eyebrow||'تواصل معنا')}</span><h2>${esc(settings.contact_heading||'محتاج تعرف')} <em>${esc(settings.contact_highlight||'تفاصيل أكتر؟')}</em></h2><p>${esc(settings.contact_text || 'اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.')}</p></div><div class="contact-cards"><div class="contact-card"><span class="contact-icon">☎</span><small>الهاتف</small><b>${esc(settings.phone || 'يُضاف من لوحة الإدارة')}</b></div><div class="contact-card"><span class="contact-icon teal">✉</span><small>البريد الإلكتروني</small><b>${esc(settings.email || 'يُضاف من لوحة الإدارة')}</b></div><div class="contact-card"><span class="contact-icon">⌖</span><small>العنوان</small><b>${esc(settings.address || 'يُضاف من لوحة الإدارة')}</b></div></div></section>
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p><button class="text-link" data-action="admin-open">دخول الإدارة <span>←</span></button></footer>
     ${whatsappUrl() ? `<a class="floating-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">${icons.whatsapp}<span>تواصل معنا</span></a>` : ''}
