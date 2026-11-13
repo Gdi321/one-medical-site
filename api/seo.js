@@ -53,7 +53,7 @@ function chrome(settings, content) {
   const logo = publicImage(settings.logo_path, 'company-assets');
   const company = settings.company_name || 'One Medical';
   return `<div class="announcement"><span class="announcement-dot"></span> ${escapeHtml(settings.announcement || 'عناية بالبشرة والتجميل والمستلزمات الطبية من One Medical')}</div>
-  <header class="site-header"><a class="brand" href="/" aria-label="الصفحة الرئيسية"><img class="brand-logo" src="${escapeHtml(logo)}" alt="شعار ${escapeHtml(company)}"><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><button class="menu-toggle" type="button" data-route-menu aria-label="القائمة">☰</button>
+  <header class="site-header"><a class="brand" href="/" aria-label="الصفحة الرئيسية"><img class="brand-logo" src="${escapeHtml(logo)}" alt="شعار ${escapeHtml(company)}"><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><div class="header-actions"><details class="site-more"><summary aria-label="المزيد">⋮</summary><div class="site-more-menu"><a href="/#admin">دخول الإدارة</a></div></details><button class="menu-toggle" type="button" data-route-menu aria-label="القائمة">☰</button></div>
     <nav class="main-nav" aria-label="التنقل الرئيسي"><a href="/">الرئيسية</a><a href="/#catalog">المنتجات</a><a href="/#offers">العروض</a><a href="/#about">عن الشركة</a><a href="/#contact">تواصل معنا</a></nav>
   </header>${content}
   <footer class="site-footer"><a class="brand" href="/"><img class="brand-logo" src="${escapeHtml(logo)}" alt=""><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || '')}</small></span></a><p>© ${new Date().getFullYear()} ${escapeHtml(company)}. جميع الحقوق محفوظة.</p></footer>`;
@@ -92,7 +92,7 @@ async function baseHtml() {
   return response.text();
 }
 async function loadSettings() {
-  const data = await rows('company_settings', 'select=company_name,doctor_name,announcement,logo_path&id=eq.1&limit=1');
+  const data = await rows('site_public_settings', 'select=company_name,doctor_name,announcement,logo_path,address,location_latitude,location_longitude&id=eq.1&limit=1');
   return data[0] || {};
 }
 function notFound(response) {
@@ -125,6 +125,7 @@ export default async function handler(request, response) {
             ${product.code ? `<p class="product-code">كود المنتج: ${escapeHtml(product.code)}</p>` : ''}
             ${product.manufacturer ? `<p class="route-product-meta">الشركة المصنعة: ${escapeHtml(product.manufacturer)}</p>` : ''}
             <p class="route-product-description">${escapeHtml(product.description_ar || 'للحصول على تفاصيل إضافية أو التأكد من التوافر، تواصل مع فريق الشركة.')}</p>
+            ${settings.location_latitude!=null&&settings.location_longitude!=null&&Number.isFinite(Number(settings.location_latitude))&&Number.isFinite(Number(settings.location_longitude))?`<p class="route-company-location"><span>موقع الشركة:</span> <a href="https://www.google.com/maps?q=${Number(settings.location_latitude)},${Number(settings.location_longitude)}" target="_blank" rel="noopener noreferrer">${escapeHtml(settings.address||'عرض الموقع على الخريطة')} ↗</a></p>`:''}
             <div class="price-row route-price"><strong>${money(price)}</strong>${discounted(product) ? `<del>${money(product.price)}</del>` : ''}</div>
             <p class="route-stock ${Number(product.stock) > 0 ? 'in-stock' : 'out-stock'}">${Number(product.stock) > 0 ? 'متوفر حاليًا' : 'غير متوفر حاليًا'}</p>
             <div class="route-actions"><a class="button button-primary" href="/#catalog">العودة للكتالوج</a></div>
