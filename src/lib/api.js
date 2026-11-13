@@ -1,7 +1,7 @@
 import { requireSupabase } from './supabase.js';
 
 export async function loadSettings() {
-  const { data, error } = await requireSupabase().from('company_settings').select('*').eq('id', 1).single();
+  const { data, error } = await requireSupabase().from('site_public_settings').select('*').eq('id', 1).single();
   if (error) throw error;
   return data;
 }
@@ -115,7 +115,7 @@ export async function uploadCompanyLogo(file) {
 }
 
 export async function listAdminProducts() {
-  const { data, error } = await requireSupabase().from('products').select('*,categories(name_ar)').order('sort_order').order('name_ar').limit(300);
+  const { data, error } = await requireSupabase().from('products').select('*,categories(name_ar)').order('sort_order').order('name_ar').limit(1000);
   if (error) throw error;
   return (data || []).map(withCategory);
 }
@@ -125,6 +125,23 @@ export async function saveProduct(product, id = null) {
   const query = id ? client.from('products').update(product).eq('id', id) : client.from('products').insert(product);
   const { error } = await query;
   if (error) throw error;
+}
+
+export async function importProductsBatch(products) {
+  const client = requireSupabase();
+  const { error } = await client.from('products').insert(products);
+  if (error) throw error;
+}
+
+export async function applyBulkDiscount(productIds, percentage, startsAt, endsAt) {
+  const { data, error } = await requireSupabase().rpc('admin_apply_bulk_discount', {
+    p_product_ids: productIds,
+    p_discount_percent: percentage,
+    p_starts_at: startsAt || null,
+    p_ends_at: endsAt || null,
+  });
+  if (error) throw error;
+  return Number(data || 0);
 }
 
 export async function deleteProduct(product) {
@@ -155,10 +172,27 @@ export async function adjustProductStock(productId, newStock, reason) {
   return data;
 }
 
-export async function listOrders() {
-  const { data, error } = await requireSupabase().from('orders').select('*,order_items(id,product_id,product_name,product_code,quantity,unit_price,line_total)').order('created_at', { ascending: false }).limit(200);
-  if (error) throw error;
-  return data || [];
+export async function listOrders(month) {
+  const client = requireSupabase();
+  let startIso = null;
+  let endIso = null;
+  if (/^\d{4}-\d{2}$/.test(String(month || ''))) {
+    const [year, monthNumber] = month.split('-').map(Number);
+    const start = new Date(year, monthNumber - 1, 1);
+    const end = new Date(year, monthNumber, 1);
+    startIso = start.toISOString();
+    endIso = end.toISOString();
+  }
+  const rows = [];
+  for (let offset = 0; ; offset += 1000) {
+    let query = client.from('orders').select('*,order_items(id,product_id,product_name,product_code,quantity,unit_price,line_total)');
+    if (startIso) query = query.gte('created_at', startIso).lt('created_at', endIso);
+    const { data, error } = await query.order('created_at', { ascending: false }).range(offset, offset + 999);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return rows;
 }
 
 export async function changeOrderStatus(orderId, status, internalNote = null) {
