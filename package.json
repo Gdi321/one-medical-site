@@ -7,13 +7,16 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
+    "dev": "node scripts/copy-ocr-assets.mjs && vite --host 0.0.0.0",
+    "build": "node scripts/copy-ocr-assets.mjs && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node tests/business-rules.test.js && node tests/security-config.test.js && node tests/auth-route.test.js"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.57.0"
+    "@supabase/supabase-js": "^2.57.0",
+    "leaflet": "1.9.4",
+    "pdfjs-dist": "6.5.438",
+    "tesseract.js": "6.0.1"
   },
   "devDependencies": {
     "vite": "^8.3.4"

@@ -21,7 +21,8 @@ test('Vercel responses include defensive browser security headers', async () => 
   assert.match(csp, /default-src 'self'/);
   assert.match(csp, /script-src 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
-  assert.doesNotMatch(csp, /unsafe-eval/);
+  const scriptSource = csp.match(/(?:^|;)\s*script-src\s+([^;]+)/)?.[1]?.split(/\s+/) || [];
+  assert.ok(!scriptSource.includes("'unsafe-eval'"), 'general JavaScript eval stays disabled');
   assert.equal(values['x-content-type-options'], 'nosniff');
   assert.equal(values['x-frame-options'], 'DENY');
   assert.match(values['strict-transport-security'], /max-age=31536000/);

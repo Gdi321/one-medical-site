@@ -134,9 +134,10 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .product-meta { overflow: hidden; margin: 0 0 5px; color: #78a4a8; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .product-info h3 { display: -webkit-box; overflow: hidden; min-height: 42px; margin: 0; color: #315267; font-size: 12px; font-weight: 700; line-height: 1.75; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .product-code { margin: 3px 0 9px; color: #a1afb5; font-size: 8px; }
-.price-row { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; }
-.price-row strong { color: #216d8b; font-size: 13px; font-weight: 800; }
-.price-row del { color: #a6b2b7; font-size: 9px; }
+.price-row { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; margin-top: 12px; padding: 7px 10px; border: 1px solid #d8e9ef; border-radius: 9px; background: linear-gradient(135deg, #f1f8fb, #fff); }
+.price-row > span { color: #66808c; font-size: 9px; font-weight: 700; }
+.price-row strong { color: #0b5878; font-size: 15px; font-weight: 850; white-space: nowrap; }
+.price-row del { color: #9aaab1; font-size: 9px; white-space: nowrap; }
 .card-actions { display: flex; align-items: center; gap: 7px; margin-top: 12px; }
 .card-actions .button { flex: 1; min-height: 35px; padding: 0 8px; border-radius: 8px; font-size: 9px; }
 .icon-button { width: 36px; height: 35px; display: grid; place-items: center; border: 1px solid #deefeb; border-radius: 8px; color: #299a84; background: #f1faf7; }
@@ -426,7 +427,8 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   .product-media { height: clamp(125px, 42vw, 185px); }
   .product-info { padding: 10px; }
   .product-info h3 { min-height: 39px; font-size: 10px; }
-  .price-row strong { font-size: 11px; }
+  .price-row { gap: 7px; padding: 6px 8px; }
+  .price-row strong { font-size: 13px; }
   .price-row del { font-size: 8px; }
   .card-actions { gap: 5px; margin-top: 9px; }
   .card-actions .button { min-height: 32px; font-size: 8px; }
@@ -797,13 +799,26 @@ body { color: var(--ink); background: #fff; }
 .bulk-offer-form select[multiple] { min-height: 130px; }
 .import-preview-note { padding: 14px 17px; border: 1px solid #ecdcb6; border-radius: 11px; color: #765d29; background: #fffaf0; font-size: 11px; line-height: 1.9; }
 .import-preview-note p { margin: 5px 0 0; }
+.import-pdf-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 16px 0; }
+.import-pdf-file-label { display: grid; gap: 5px; min-width: min(100%, 240px); color: #5d7480; font-size: 10px; }
+.import-pdf-file-label input { width: 100%; min-height: 38px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; }
+.import-pdf-progress-wrap { display: grid; flex: 1 1 240px; gap: 5px; align-self: center; color: #718894; font-size: 10px; }
+.import-pdf-progress-wrap progress { width: 100%; height: 8px; accent-color: #15839a; }
+.import-pdf-warning { color: #8a5e18; }
+.import-page-text-details { margin: 14px 0; border: 1px solid var(--line); border-radius: 10px; background: #fbfdfe; }
+.import-page-text-details summary { padding: 10px 13px; color: #426271; font-size: 10px; cursor: pointer; }
+.import-page-text-details pre { max-height: 260px; overflow: auto; margin: 0; padding: 12px; border-top: 1px solid var(--line); color: #566b76; direction: rtl; unicode-bidi: plaintext; font-family: inherit; font-size: 11px; line-height: 1.8; white-space: pre-wrap; }
 .import-preview-toolbar #import-page-count { margin-inline-end: auto; color: #718894; font-size: 10px; }
 .import-preview-table { max-height: 66vh; overflow: auto; }
-.import-preview-table .admin-table { min-width: 840px; }
+.import-preview-table .admin-table { min-width: 980px; }
 .import-preview-table td { vertical-align: middle; }
 .import-preview-table td input:not([type="checkbox"]), .import-preview-table td select { width: 100%; min-width: 78px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
 .import-preview-table td:nth-child(2) { min-width: 200px; }
 .import-preview-table td:last-child { min-width: 128px; color: #9b762c; }
+.import-preview-table .import-image-picker { display: grid; gap: 4px; min-width: 140px; color: #526878; font-size: 9px; }
+.import-preview-table .import-image-picker input { padding: 5px !important; border: 1px dashed #b7ccd5 !important; background: #f7fbfc !important; font-size: 8px; }
+.import-preview-table [data-import-image-name] { display: block; max-width: 150px; overflow: hidden; color: #69818d; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.import-row-delete { display: block; margin-top: 5px; color: #a24d4d; }
 .import-row-review { background: #fffaf0; }
 .homepage-style-panel { margin: 22px 0; padding-top: 5px; }
 .homepage-style-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 11px; }
@@ -811,6 +826,13 @@ body { color: var(--ink); background: #fff; }
 .homepage-style-item legend { padding: 0 5px; color: var(--ink); font-size: 11px; font-weight: 700; }
 .homepage-style-item .form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 10px; }
 .homepage-style-item input[type="color"] { width: 100%; min-height: 36px; padding: 3px; }
+.location-picker-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; margin: 10px 0 6px; }
+.location-picker-toolbar label { display: grid; flex: 1 1 260px; gap: 6px; color: #526878; font-size: 10px; }
+.location-picker-toolbar input { min-height: 40px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.map-picker-status { display: block; min-height: 22px; margin: 5px 0 8px; color: #527382; font-size: 10px; }
+.company-map-picker { width: 100%; height: 360px; overflow: hidden; border: 1px solid #cbdde4; border-radius: 12px; background: #eef4f6; direction: ltr; }
+.map-picker-coordinates { margin: 8px 0 16px; color: #526878; font-size: 10px; }
+.company-map-picker .leaflet-control-attribution { font-size: 9px; }
 .settings-map-preview { display: grid; gap: 8px; margin: 11px 0 18px; color: #718894; font-size: 10px; }
 .settings-map-preview iframe { width: 100%; height: 230px; border: 1px solid var(--line); border-radius: 11px; background: #f3f7f8; }
 .settings-map-preview a { color: #197e8e; }
@@ -821,6 +843,8 @@ body { color: var(--ink); background: #fff; }
 @media (max-width: 760px) {
   .monthly-report-stats { grid-template-columns: 1fr; }
   .homepage-style-grid { grid-template-columns: 1fr; }
+  .company-map-picker { height: 300px; }
   .import-preview-toolbar #import-page-count { width: 100%; }
+  .import-pdf-file-label, .import-pdf-progress-wrap { width: 100%; flex-basis: 100%; }
   .company-map { min-height: 210px; }
 }
