@@ -89,6 +89,7 @@ let categories = [];
 let products = [];
 let activeOffers = [];
 let cart = readCart();
+let cartPreviewProducts = [];
 let searchTimer = 0;
 let authMode = 'login';
 let adminTab = 'orders';
@@ -99,6 +100,11 @@ let activeOrderSort = 'newest';
 let activeOrdersMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
 let importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
 let activeImportPage = 1;
+let importSourceName = 'معاينة ملف أكتوبر المحفوظة';
+let importPdfPageTexts = [];
+let importPdfWarnings = [];
+let importPdfStatus = 'الملف يُقرأ داخل المتصفح ولا يُرسل إلى الخادم.';
+let importPdfProgress = 0;
 let siteClickInstalled = false;
 let adminClickInstalled = false;
 
@@ -135,11 +141,13 @@ function companyMapUrl() {
 }
 function siteSectionStyle(key) {
   const design = settings.site_design?.[key];
-  if (!design) return '';
+  const hidden = design?.visible === false ? 'display:none!important;' : '';
+  const hasStyle = design && ['background', 'text', 'font_scale', 'align'].some((field) => design[field] !== undefined);
+  if (!hasStyle) return hidden;
   const hex = (value) => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? value : '';
   const size = Math.min(125, Math.max(85, Number(design.font_scale) || 100));
   const align = ['right','center','left'].includes(design.align) ? design.align : 'right';
-  return `--section-bg:${hex(design.background) || 'transparent'};--section-text:${hex(design.text) || 'inherit'};--section-scale:${size}%;--section-align:${align}`;
+  return `${hidden}--section-bg:${hex(design.background) || 'transparent'};--section-text:${hex(design.text) || 'inherit'};--section-scale:${size}%;--section-align:${align}`;
 }
 function activeDiscount(p) {
   return isActiveDiscount(p);
@@ -163,7 +171,7 @@ function productCard(p) {
     </div>
     <div class="product-info"><p class="product-meta">${esc(p.category_name || 'منتجات متنوعة')}${p.manufacturer ? ` · ${esc(p.manufacturer)}` : ''}</p>
       <h3><a href="/product/${encodeURIComponent(p.id)}">${esc(p.name_ar)}</a></h3>${p.code ? `<p class="product-code">كود المنتج: ${esc(p.code)}</p>` : ''}
-      <div class="price-row"><strong>${fmt(productPrice(p))}</strong>${discounted ? `<del>${fmt(p.price)}</del>` : ''}</div>
+      <div class="price-row"><span>السعر</span><strong>${fmt(productPrice(p))}</strong>${discounted ? `<del>${fmt(p.price)}</del>` : ''}</div>
       <div class="card-actions"><button class="button button-primary add-cart" data-action="add-cart" data-id="${esc(p.id)}">أضف للطلب <span aria-hidden="true">＋</span></button>
       ${wa ? `<a class="icon-button" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" aria-label="استفسر عن ${esc(p.name_ar)} عبر واتساب">${icons.whatsapp}</a>` : ''}</div>
     </div>
@@ -343,7 +351,7 @@ async function fetchProduct(id) {
 }
 function showQuickView(p) {
   const wa = whatsappUrl(`استفسار عن المنتج: ${p.name_ar}${p.code ? ` — الكود ${p.code}` : ''}`);
-  document.querySelector('#quick-content').innerHTML = `<div class="quick-layout"><img src="${esc(productImage(p))}" alt="${esc(p.name_ar)}" onerror="this.src='${placeholder}'"><div><span class="eyebrow">${esc(p.category_name || p.manufacturer || 'تفاصيل المنتج')}</span><h2>${esc(p.name_ar)}</h2>${p.code ? `<p class="product-code">الكود: ${esc(p.code)}</p>` : ''}<p>${esc(p.description_ar || 'للحصول على تفاصيل إضافية أو التأكد من التوافر، أرسل استفسارك لفريق الشركة.')}</p><div class="price-row"><strong>${fmt(productPrice(p))}</strong>${activeDiscount(p) ? `<del>${fmt(p.price)}</del>` : ''}</div><div class="quick-actions"><button class="button button-primary" data-action="add-cart" data-id="${esc(p.id)}">أضف للطلب</button>${wa ? `<a class="button button-soft" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">اسأل عن المنتج عبر واتساب</a>` : ''}</div></div></div>`;
+  document.querySelector('#quick-content').innerHTML = `<div class="quick-layout"><img src="${esc(productImage(p))}" alt="${esc(p.name_ar)}" onerror="this.src='${placeholder}'"><div><span class="eyebrow">${esc(p.category_name || p.manufacturer || 'تفاصيل المنتج')}</span><h2>${esc(p.name_ar)}</h2>${p.code ? `<p class="product-code">الكود: ${esc(p.code)}</p>` : ''}<p>${esc(p.description_ar || 'للحصول على تفاصيل إضافية أو التأكد من التوافر، أرسل استفسارك لفريق الشركة.')}</p><div class="price-row"><span>السعر</span><strong>${fmt(productPrice(p))}</strong>${activeDiscount(p) ? `<del>${fmt(p.price)}</del>` : ''}</div><div class="quick-actions"><button class="button button-primary" data-action="add-cart" data-id="${esc(p.id)}">أضف للطلب</button>${wa ? `<a class="button button-soft" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">اسأل عن المنتج عبر واتساب</a>` : ''}</div></div></div>`;
   document.querySelector('#quick-dialog').showModal();
 }
 
@@ -415,7 +423,7 @@ async function renderCart() {
   const ids = Object.keys(cart);
   const linesEl = document.querySelector('#cart-lines');
   const checkout = document.querySelector('#checkout-area');
-  if (!ids.length) { linesEl.innerHTML = '<div class="cart-empty"><span>▱</span><h3>قائمة الطلب فارغة</h3><p>أضف المنتجات التي ترغب في طلبها من الكتالوج.</p><button class="button button-soft" data-action="cart-close">العودة للمنتجات</button></div>'; checkout.innerHTML = ''; return; }
+  if (!ids.length) { cartPreviewProducts = []; linesEl.innerHTML = '<div class="cart-empty"><span>▱</span><h3>قائمة الطلب فارغة</h3><p>أضف المنتجات التي ترغب في طلبها من الكتالوج.</p><button class="button button-soft" data-action="cart-close">العودة للمنتجات</button></div>'; checkout.innerHTML = ''; return; }
   linesEl.innerHTML = '<div class="loading-state compact"><span class="loader"></span><p>نحدّث قائمة الطلب...</p></div>';
   try {
     if (session && (!profile || profile.id !== session.user.id)) {
@@ -426,28 +434,58 @@ async function renderCart() {
     const byId = Object.fromEntries(data.map((p) => [p.id, p]));
     ids.forEach((id) => { if (!byId[id]) delete cart[id]; }); persistCart();
     const valid = data.filter((p) => cart[p.id]);
+    cartPreviewProducts = valid;
     if (!valid.length) return renderCart();
     const total = valid.reduce((sum, p) => sum + productPrice(p) * Number(cart[p.id]), 0);
-    linesEl.innerHTML = valid.map((p) => `<div class="cart-line"><img src="${esc(productImage(p))}" alt="" onerror="this.src='${placeholder}'"><div class="cart-line-main"><b>${esc(p.name_ar)}</b><small>${fmt(productPrice(p))} للقطعة · التوافر يؤكد عند مراجعة الطلب</small><div class="quantity-control"><button data-action="cart-qty" data-id="${esc(p.id)}" data-delta="-1" aria-label="تقليل الكمية">−</button><span>${Number(cart[p.id])}</span><button data-action="cart-qty" data-id="${esc(p.id)}" data-delta="1" aria-label="زيادة الكمية" ${Number(cart[p.id]) >= 10000 ? 'disabled' : ''}>＋</button></div></div><button class="remove-line" data-action="cart-remove" data-id="${esc(p.id)}" aria-label="حذف المنتج">×</button></div>`).join('');
+    linesEl.innerHTML = valid.map((p) => `<div class="cart-line"><img src="${esc(productImage(p))}" alt="" onerror="this.src='${placeholder}'"><div class="cart-line-main"><b>${esc(p.name_ar)}</b><small>${fmt(productPrice(p))} للقطعة · قيمة السطر ${fmt(productPrice(p) * Number(cart[p.id]))}</small><div class="quantity-control"><button data-action="cart-qty" data-id="${esc(p.id)}" data-delta="-1" aria-label="تقليل الكمية">−</button><span>${Number(cart[p.id])}</span><button data-action="cart-qty" data-id="${esc(p.id)}" data-delta="1" aria-label="زيادة الكمية" ${Number(cart[p.id]) >= 10000 ? 'disabled' : ''}>＋</button></div></div><button class="remove-line" data-action="cart-remove" data-id="${esc(p.id)}" aria-label="حذف المنتج">×</button></div>`).join('');
     checkout.innerHTML = `<div class="cart-total"><span>قيمة المنتجات</span><strong>${fmt(total)}</strong></div><p class="checkout-note">السعر والتوافر يُراجعان معك هاتفيًا قبل تأكيد الطلب. لا تحتاج إلى حساب أو بريد إلكتروني.</p>
-      <form id="checkout-form" class="checkout-form"><h3>بيانات التواصل</h3><label>اسمك<input name="organization_name" required maxlength="120" autocomplete="name"></label><label>رقم الهاتف<input name="phone" type="tel" required inputmode="tel" minlength="8" maxlength="30" autocomplete="tel"></label><label>العنوان أو مكان الاستلام<input name="address" required minlength="3" maxlength="300" placeholder="اكتب العنوان أو استلام من مقر الشركة"></label><label>ملاحظات إضافية<textarea name="customer_note" rows="2" maxlength="500"></textarea></label><label class="honeypot-field" aria-hidden="true">الموقع<input name="company_website" tabindex="-1" autocomplete="off"></label><button class="button button-primary full-button" type="submit">إرسال الطلب مباشرة</button></form>`;
+      <form id="checkout-form" class="checkout-form"><h3>بيانات التواصل</h3><label>اسمك<input name="organization_name" required maxlength="120" autocomplete="name"></label><label>رقم الهاتف<input name="phone" type="tel" required inputmode="tel" minlength="8" maxlength="30" autocomplete="tel"></label><label>العنوان أو مكان الاستلام<input name="address" required minlength="3" maxlength="300" placeholder="اكتب العنوان أو استلام من مقر الشركة"></label><label>ملاحظات إضافية<textarea name="customer_note" rows="2" maxlength="500"></textarea></label><label class="honeypot-field" aria-hidden="true">الموقع<input name="company_website" tabindex="-1" autocomplete="off"></label><button class="button button-primary full-button" type="submit">تأكيد كل الطلب وإرساله لواتساب</button></form>`;
     document.querySelector('#checkout-form')?.addEventListener('submit', (e) => { e.preventDefault(); submitOrder(new FormData(e.currentTarget)); });  } catch (error) { linesEl.innerHTML = `<div class="empty-state error-state"><p>تعذر تحديث الطلب: ${esc(error.message)}</p></div>`; }
 }
 async function submitOrder(formData) {
-
+  const productSnapshot = [...cartPreviewProducts];
+  const quantitySnapshot = { ...cart };
+  const previewTotal = productSnapshot.reduce((sum, product) => sum + productPrice(product) * Number(quantitySnapshot[product.id] || 0), 0);
   const submit = document.querySelector('#checkout-form button[type="submit"]');
   if (submit) { submit.disabled = true; submit.textContent = 'جارٍ إرسال الطلب...'; }
+  let whatsappWindow = null;
+  if (whatsappUrl()) {
+    whatsappWindow = window.open('about:blank', '_blank');
+    if (whatsappWindow) whatsappWindow.opener = null;
+  }
   try {
     const payload = { lines: Object.entries(cart).map(([product_id, quantity]) => ({ product_id, quantity })), organization_name: formData.get('organization_name'), phone: formData.get('phone'), address: formData.get('address'), customer_note: formData.get('customer_note') || '', company_website: formData.get('company_website') || '' };
     const result = await createOrder(payload);
     const orderId = result?.id || result?.[0]?.id;
+    const orderNumber = String(orderId || '').slice(0, 8).toUpperCase();
+    const savedTotal = Number(result?.total_amount ?? result?.[0]?.total_amount);
+    const orderMessage = [
+      'مرحبًا، أؤكد طلبي المرسل من موقع One Medical وأستفسر عن التوافر.',
+      `رقم الطلب: #${orderNumber}`,
+      `الاسم: ${String(formData.get('organization_name') || '').trim()}`,
+      `الهاتف: ${String(formData.get('phone') || '').trim()}`,
+      `العنوان أو الاستلام: ${String(formData.get('address') || '').trim()}`,
+      'المنتجات والكميات:',
+      ...productSnapshot.map((product) => {
+        const quantity = Number(quantitySnapshot[product.id] || 0);
+        const unitPrice = productPrice(product);
+        return `• ${product.name_ar} × ${quantity} · القطعة ${fmt(unitPrice)} · السطر ${fmt(unitPrice * quantity)}`;
+      }),
+      `الإجمالي المبدئي: ${fmt(Number.isFinite(savedTotal) ? savedTotal : previewTotal)}`,
+      String(formData.get('customer_note') || '').trim() ? `ملاحظات: ${String(formData.get('customer_note')).trim()}` : '',
+    ].filter(Boolean).join('\n');
+    const orderWhatsappUrl = whatsappUrl(orderMessage);
+    if (whatsappWindow && orderWhatsappUrl) whatsappWindow.location.replace(orderWhatsappUrl);
+    else if (whatsappWindow) whatsappWindow.close();
     cart = {}; persistCart();
-    document.querySelector('#cart-lines').innerHTML = `<div class="order-success"><span>✓</span><h3>وصل طلبك للمراجعة</h3><p>رقم الطلب <b>#${esc(String(orderId || '').slice(0, 8).toUpperCase())}</b>. سيتواصل معك فريق الشركة لتأكيد الأسعار والتوافر. الطلب غير مؤكد بعد.</p>${whatsappUrl() ? `<a class="button button-soft" href="${esc(whatsappUrl(`استفسار عن الطلب رقم ${orderId}`))}" target="_blank" rel="noopener noreferrer">متابعة عبر واتساب</a><small>سيفتح واتساب برسالة جاهزة. لن تُرسل الرسالة تلقائيًا.</small>` : ''}</div>`;
+    cartPreviewProducts = [];
+    document.querySelector('#cart-lines').innerHTML = `<div class="order-success"><span>✓</span><h3>وصل طلبك للمراجعة</h3><p>رقم الطلب <b>#${esc(orderNumber)}</b>. ${orderWhatsappUrl ? 'جهزنا رسالة بكامل المنتجات والكميات والأسعار والإجمالي.' : 'أرسلنا الطلب للفريق؛ أضف رقم واتساب الشركة من الإدارة لفتح رسالة التأكيد.'}</p>${orderWhatsappUrl ? `<a class="button button-soft" href="${esc(orderWhatsappUrl)}" target="_blank" rel="noopener noreferrer">فتح رسالة الطلب في واتساب</a><small>اضغط إرسال داخل واتساب لإتمام التأكيد.</small>` : ''}</div>`;
     document.querySelector('#checkout-area').innerHTML = '';
-    showToast('تم إرسال الطلب إلى فريق المراجعة');
+    showToast('تم تسجيل الطلب وتجهيز تفاصيله على واتساب');
   } catch (error) {
+    if (whatsappWindow && !whatsappWindow.closed) whatsappWindow.close();
     showToast(error.message || 'تعذر إرسال الطلب', 'error');
-    if (submit) { submit.disabled = false; submit.textContent = 'إرسال الطلب للمراجعة'; }
+    if (submit) { submit.disabled = false; submit.textContent = 'تأكيد كل الطلب وإرساله لواتساب'; }
   }
 }
 
@@ -507,7 +545,7 @@ async function renderOrdersPanel() {
 async function renderProductsPanel() {
   activeAdminProducts = await listAdminProducts();
   const categoryOptions = (await loadCategories()).map((c) => `<option value="${esc(c.id)}">${esc(c.name_ar)}</option>`).join('');
-  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إدارة المنتجات</h2><p>عدّل التفاصيل والسعر والمخزون، وحدد ترتيب المنتج في الموقع.</p></div><div class="product-heading-actions"><button class="button button-soft" data-action="admin-tab" data-tab="import">معاينة PDF</button><button class="button button-primary" data-action="product-new">＋ منتج جديد</button></div></div><form id="product-form" class="admin-form product-form" hidden><input name="id" type="hidden"><div class="form-title"><h3 id="product-form-title">إضافة منتج</h3><button type="button" class="text-link" data-action="product-cancel">إلغاء</button></div><div class="form-grid"><label>اسم المنتج بالعربية *<input name="name_ar" required maxlength="180"></label><label>التصنيف<select name="category_id"><option value="">بدون تصنيف</option>${categoryOptions}</select></label><label>الكود<input name="code" maxlength="80"></label><label>الباركود<input name="barcode" maxlength="80"></label><label>الشركة المصنعة<input name="manufacturer" maxlength="120"></label><label>سعر المستهلك بالجنيه *<input name="price" type="number" min="0.01" step="0.01" required></label><label>سعر الخصم<input name="discount_price" type="number" min="0.01" step="0.01"></label><label>الكمية المتاحة *<input name="stock" type="number" min="0" step="1" required></label><label>ترتيب الظهور<input name="sort_order" type="number" min="0" step="1" value="0"></label><label>بداية الخصم<input name="discount_starts_at" type="datetime-local"></label><label>نهاية الخصم<input name="discount_ends_at" type="datetime-local"></label><label class="file-field">صورة المنتج (حتى 4MB)<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="wide-field">الوصف<textarea name="description_ar" rows="3" maxlength="1500"></textarea></label><label>عنوان صفحة المنتج في Google<input name="seo_title" maxlength="180" placeholder="اختياري — يُستخدم اسم المنتج تلقائيًا"></label><label class="wide-field">وصف صفحة المنتج في Google<textarea name="seo_description" rows="2" maxlength="320" placeholder="اختياري — يُستخدم وصف المنتج تلقائيًا"></textarea></label><label class="check-filter"><input name="is_active" type="checkbox" checked><span>عرض المنتج في الموقع</span></label></div><button class="button button-primary" type="submit">حفظ المنتج</button></form><div class="product-table-toolbar"><span>ترتيب الجدول</span><select id="product-table-sort"><option value="sort_order">ترتيب الظهور</option><option value="name_ar">الاسم</option><option value="price">السعر</option><option value="stock">المخزون</option></select><small>تغيير الترتيب من هنا للعرض فقط؛ رتّب المنتجات في الموقع من خانة «ترتيب الظهور» عند تعديل المنتج.</small></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>المنتج</th><th>التصنيف</th><th>السعر</th><th>المخزون</th><th>الترتيب</th><th>الظهور</th><th></th></tr></thead><tbody id="admin-product-rows">${activeAdminProducts.length ? activeAdminProducts.map(adminProductRow).join('') : '<tr><td colspan="7" class="table-empty">لا توجد منتجات بعد. أضف أول منتج من زر «منتج جديد».</td></tr>'}</tbody></table></div>`;
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إدارة المنتجات</h2><p>عدّل التفاصيل والسعر والمخزون، وحدد ترتيب المنتج في الموقع.</p></div><div class="product-heading-actions"><button class="button button-soft" data-action="admin-tab" data-tab="import">معاينة PDF</button><button class="button button-primary" data-action="product-new">＋ منتج جديد</button></div></div><form id="product-form" class="admin-form product-form" hidden><input name="id" type="hidden"><div class="form-title"><h3 id="product-form-title">إضافة منتج</h3><button type="button" class="text-link" data-action="product-cancel">إلغاء</button></div><div class="form-grid"><label>اسم المنتج بالعربية *<input name="name_ar" required maxlength="180"></label><label>التصنيف<select name="category_id"><option value="">بدون تصنيف</option>${categoryOptions}</select></label><label>الكود<input name="code" maxlength="80"></label><label>الباركود<input name="barcode" maxlength="80"></label><label>الشركة المصنعة<input name="manufacturer" maxlength="120"></label><label>السعر بالجنيه *<input name="price" type="number" min="0.01" step="0.01" required></label><label>سعر الخصم<input name="discount_price" type="number" min="0.01" step="0.01"></label><label>الكمية المتاحة *<input name="stock" type="number" min="0" step="1" required></label><label>ترتيب الظهور<input name="sort_order" type="number" min="0" step="1" value="0"></label><label>بداية الخصم<input name="discount_starts_at" type="datetime-local"></label><label>نهاية الخصم<input name="discount_ends_at" type="datetime-local"></label><label class="file-field">صورة المنتج (حتى 4MB)<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="wide-field">الوصف<textarea name="description_ar" rows="3" maxlength="1500"></textarea></label><label>عنوان صفحة المنتج في Google<input name="seo_title" maxlength="180" placeholder="اختياري — يُستخدم اسم المنتج تلقائيًا"></label><label class="wide-field">وصف صفحة المنتج في Google<textarea name="seo_description" rows="2" maxlength="320" placeholder="اختياري — يُستخدم وصف المنتج تلقائيًا"></textarea></label><label class="check-filter"><input name="is_active" type="checkbox" checked><span>عرض المنتج في الموقع</span></label></div><button class="button button-primary" type="submit">حفظ المنتج</button></form><div class="product-table-toolbar"><span>ترتيب الجدول</span><select id="product-table-sort"><option value="sort_order">ترتيب الظهور</option><option value="name_ar">الاسم</option><option value="price">السعر</option><option value="stock">المخزون</option></select><small>تغيير الترتيب من هنا للعرض فقط؛ رتّب المنتجات في الموقع من خانة «ترتيب الظهور» عند تعديل المنتج.</small></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>المنتج</th><th>التصنيف</th><th>السعر</th><th>المخزون</th><th>الترتيب</th><th>الظهور</th><th></th></tr></thead><tbody id="admin-product-rows">${activeAdminProducts.length ? activeAdminProducts.map(adminProductRow).join('') : '<tr><td colspan="7" class="table-empty">لا توجد منتجات بعد. أضف أول منتج من زر «منتج جديد».</td></tr>'}</tbody></table></div>`;
   document.querySelector('#product-form')?.addEventListener('submit', saveProductForm);
   document.querySelector('#product-table-sort')?.addEventListener('change',(e)=>{const key=e.target.value;const rows=[...activeAdminProducts].sort((a,b)=>key==='name_ar'?String(a.name_ar).localeCompare(String(b.name_ar),'ar'):Number(a[key]||0)-Number(b[key]||0));document.querySelector('#admin-product-rows').innerHTML=rows.length?rows.map(adminProductRow).join(''):'<tr><td colspan="7" class="table-empty">لا توجد منتجات بعد.</td></tr>';});
 }
@@ -559,33 +597,95 @@ async function renderOffersPanel() {
 }
 async function renderProductImportPanel() {
   const importCategories = await listAdminCategories();
+  categories = importCategories;
   activeAdminProducts = await listAdminProducts();
   const normalize = (value) => String(value || '').toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim();
   const existingNames = new Set(activeAdminProducts.map((product) => normalize(product.name_ar)));
   importCatalogRows.forEach((row) => { row.duplicate = existingNames.has(normalize(row.name_ar)); if (row.name_missing || row.duplicate) row.selected = false; });
-  const pageCounts = Object.fromEntries(Array.from({ length: 11 }, (_, index) => [index + 1, importCatalogRows.filter((row) => row.source_page === index + 1).length]));
-  const categoryOptions = (selected) => importCategories.map((category) => `<option value="${esc(category.name_ar)}" ${category.name_ar === selected ? 'selected' : ''}>${esc(category.name_ar)}</option>`).join('');
+  const pageValues = [...new Set(importCatalogRows.map((row) => Number(row.source_page) || 1))].sort((a, b) => a - b);
+  if (!pageValues.length) pageValues.push(1);
+  if (!pageValues.includes(activeImportPage)) activeImportPage = pageValues[0];
+  const pageCounts = Object.fromEntries(pageValues.map((page) => [page, importCatalogRows.filter((row) => row.source_page === page).length]));
+  const categoryOptions = (selected) => `<option value="" ${selected ? '' : 'selected'}>اختر التصنيف</option>${importCategories.map((category) => `<option value="${esc(category.name_ar)}" ${category.name_ar === selected ? 'selected' : ''}>${esc(category.name_ar)}</option>`).join('')}`;
   const renderPage = () => {
     const pageRows = importCatalogRows.map((row, index) => ({ ...row, index })).filter((row) => row.source_page === activeImportPage);
-    document.querySelector('#import-page-count').textContent = `${pageCounts[activeImportPage] || 0} منتج`;
-    document.querySelector('#import-product-rows').innerHTML = pageRows.map((row) => `<tr class="${row.name_missing?'import-row-review':''}"><td><input type="checkbox" aria-label="اختيار ${esc(row.name_ar)}" data-import-index="${row.index}" data-import-field="selected" ${row.selected?'checked':''}></td><td><input data-import-index="${row.index}" data-import-field="name_ar" value="${esc(row.name_ar)}" maxlength="180"></td><td><input data-import-index="${row.index}" data-import-field="price" type="number" min="0.01" step="0.01" value="${Number(row.price)}"></td><td><select data-import-index="${row.index}" data-import-field="category_name">${categoryOptions(row.category_name)}</select></td><td><input data-import-index="${row.index}" data-import-field="stock" type="number" min="0" step="1" value="${Number(row.stock)}"></td><td><small>صفحة ${row.source_page}${row.name_missing?' · الاسم يحتاج مراجعة':row.duplicate?' · موجود بالفعل':' · راجع الاسم'}</small></td></tr>`).join('');
+    const count = document.querySelector('#import-page-count');
+    if (count) count.textContent = `${pageCounts[activeImportPage] || 0} منتج`;
+    const pageText = importPdfPageTexts.find((entry) => entry.page === activeImportPage);
+    const textDetails = document.querySelector('#import-page-text-details');
+    if (textDetails) {
+      textDetails.hidden = !pageText;
+      textDetails.querySelector('summary').textContent = pageText ? `عرض النص المستخرج من صفحة ${activeImportPage} · ${pageText.mode}` : '';
+      textDetails.querySelector('pre').textContent = pageText?.text || '';
+    }
+    const tableBody = document.querySelector('#import-product-rows');
+    if (tableBody) tableBody.innerHTML = pageRows.map((row) => `<tr class="${row.name_missing || row.duplicate || row.price_needs_review ? 'import-row-review' : ''}"><td><input type="checkbox" aria-label="اختيار المنتج ${row.index + 1}" data-import-index="${row.index}" data-import-field="selected" ${row.selected ? 'checked' : ''} ${row.name_missing || row.duplicate || row.imported ? 'disabled' : ''}></td><td><input data-import-index="${row.index}" data-import-field="name_ar" value="${esc(row.name_ar)}" maxlength="180" placeholder="اكتب اسم المنتج"></td><td><input data-import-index="${row.index}" data-import-field="price" type="number" min="0.01" step="0.01" value="${Number(row.price) || ''}" placeholder="سعر المستهلك"></td><td><select data-import-index="${row.index}" data-import-field="category_name">${categoryOptions(row.category_name)}</select></td><td><input data-import-index="${row.index}" data-import-field="stock" type="number" min="0" step="1" value="${Number(row.stock) || 0}"></td><td><label class="import-image-picker">صورة<input data-import-index="${row.index}" data-import-field="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label><small data-import-image-name="${row.index}">${esc(row.image_file?.name || 'اختياري')}</small></td><td><small>صفحة ${row.source_page}${row.source_mode ? ` · ${row.source_mode}` : ''}${row.confidence != null ? ` · دقة القراءة ${Math.round(row.confidence)}%` : ''}${row.name_missing ? ' · اكتب الاسم' : row.duplicate ? ' · موجود بالفعل' : row.price_needs_review ? ' · راجع سعر المستهلك' : ' · راجع الاسم'}</small><button type="button" class="table-action import-row-delete" data-action="import-row-delete" data-import-index="${row.index}">حذف الصف</button></td></tr>`).join('') || '<tr><td colspan="7" class="table-empty">لا توجد منتجات في هذه الصفحة. أضف صفًا يدويًا أو ارفع ملف PDF.</td></tr>';
   };
   const selectedCount = importCatalogRows.filter((row) => row.selected).length;
-  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>معاينة استيراد ملف أكتوبر</h2><p>تم استخراج 652 صفًا. السعر مأخوذ من عمود «مستهلك» فقط. راجع الأسماء والتصنيفات قبل الاستيراد.</p></div><span class="summary-chip">${selectedCount} محدد</span></div><div class="import-preview-note"><b>مراجعة قبل الحفظ</b><p>الـOCR قرأ الأسماء العربية آليًا، لذلك قد تحتاج بعض الأسماء لتصحيح. الكمية تبدأ بصفر لأن الملف لا يحتوي على مخزون؛ حدّث الكمية من تبويب المخزون قبل استقبال الطلبات.</p></div><div class="import-preview-toolbar"><label>صفحة PDF<select id="import-page">${Object.entries(pageCounts).map(([page,count])=>`<option value="${page}" ${Number(page)===activeImportPage?'selected':''}>صفحة ${page} · ${count} منتج</option>`).join('')}</select></label><span id="import-page-count"></span><button class="button button-soft" data-action="import-select-page" data-selected="true">اختيار الصفحة</button><button class="button button-ghost" data-action="import-select-page" data-selected="false">إلغاء اختيار الصفحة</button><button class="button button-primary" data-action="import-save" ${selectedCount?'':'disabled'}>استيراد المحدد (${selectedCount})</button></div><div class="admin-table-wrap import-preview-table"><table class="admin-table"><thead><tr><th>اختيار</th><th>اسم المنتج</th><th>سعر المستهلك</th><th>التصنيف المقترح</th><th>الكمية</th><th>المراجعة</th></tr></thead><tbody id="import-product-rows"></tbody></table></div>`;
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إضافة المنتجات من ملف PDF</h2><p>${esc(importSourceName)} · ${importCatalogRows.length} منتجًا للمعاينة. السعر المعتمد هو «سعر المستهلك» فقط؛ السعر والخصم غير منقولين.</p></div><span class="summary-chip">${selectedCount} محدد</span></div><div class="import-pdf-controls"><label class="import-pdf-file-label">رفع ملف PDF<input id="import-pdf-file" type="file" accept="application/pdf,.pdf"></label><button class="button button-soft" data-action="import-add-manual">إضافة منتج يدوي</button><button class="button button-ghost" data-action="import-reset-sample">استعادة معاينة أكتوبر</button><div class="import-pdf-progress-wrap"><progress id="import-pdf-progress" max="1" value="${importPdfProgress}"></progress><small id="import-pdf-status" role="status">${esc(importPdfStatus)}</small></div></div><div class="import-preview-note"><b>راجع قبل الاستيراد</b><p>تقدر تعدل الاسم والسعر والتصنيف والكمية بنفسك. ملف PDF لا يحتوي صورًا فردية؛ ارفع صورة المنتج الأصلية من عمود الصورة أو بعد الإضافة. قراءة OCR مساعدة وتحتاج مراجعة.</p>${importPdfWarnings.map((warning) => `<p class="import-pdf-warning">${esc(warning)}</p>`).join('')}</div><details id="import-page-text-details" class="import-page-text-details" hidden><summary></summary><pre></pre></details><div class="import-preview-toolbar"><label>صفحة PDF<select id="import-page">${pageValues.map((page) => `<option value="${page}" ${page === activeImportPage ? 'selected' : ''}>صفحة ${page} · ${pageCounts[page]} منتج</option>`).join('')}</select></label><span id="import-page-count"></span><button class="button button-soft" data-action="import-select-page" data-selected="true">اختيار الصفحة</button><button class="button button-ghost" data-action="import-select-page" data-selected="false">إلغاء اختيار الصفحة</button><button class="button button-primary" data-action="import-save" ${selectedCount ? '' : 'disabled'}>إضافة المحدد وإتاحته للطلب (${selectedCount})</button></div><div class="admin-table-wrap import-preview-table"><table class="admin-table"><thead><tr><th>اختيار</th><th>اسم المنتج</th><th>سعر المستهلك</th><th>التصنيف</th><th>الكمية</th><th>صورة أصلية</th><th>المراجعة والحذف</th></tr></thead><tbody id="import-product-rows"></tbody></table></div>`;
   renderPage();
   document.querySelector('#import-page')?.addEventListener('change', (event) => { activeImportPage = Number(event.target.value); renderPage(); });
   const updateRow = (event) => {
     const field = event.target.dataset.importField;
     const row = importCatalogRows[Number(event.target.dataset.importIndex)];
     if (!row || !field) return;
+    if (field === 'image_file') {
+      row.image_file = event.target.files?.[0] || null;
+      const note = document.querySelector(`[data-import-image-name="${Number(event.target.dataset.importIndex)}"]`);
+      if (note) note.textContent = row.image_file?.name || 'اختياري';
+      return;
+    }
     row[field] = field === 'selected' ? event.target.checked : field === 'price' || field === 'stock' ? Number(event.target.value) : event.target.value;
-    if (field === 'name_ar') row.name_missing = normalize(row.name_ar).startsWith('[راجع الاسم');
+    if (field === 'name_ar') {
+      row.name_missing = !normalize(row.name_ar) || normalize(row.name_ar).startsWith('[راجع الاسم');
+      row.duplicate = existingNames.has(normalize(row.name_ar));
+      if (row.name_missing || row.duplicate) row.selected = false;
+      const checkbox = document.querySelector(`[data-import-index="${Number(event.target.dataset.importIndex)}"][data-import-field="selected"]`);
+      if (checkbox) { checkbox.disabled = row.name_missing || row.duplicate || row.imported; checkbox.checked = row.selected; }
+    }
     const count=importCatalogRows.filter((item)=>item.selected).length;
     const chip=document.querySelector('.panel-heading .summary-chip'); if(chip) chip.textContent=`${count} محدد`;
-    const importButton=document.querySelector('[data-action="import-save"]'); if(importButton){importButton.disabled=count===0;importButton.textContent=`استيراد المحدد (${count})`;}
+    const importButton=document.querySelector('[data-action="import-save"]'); if(importButton){importButton.disabled=count===0;importButton.textContent=`إضافة المحدد وإتاحته للطلب (${count})`;}
   };
   document.querySelector('#import-product-rows')?.addEventListener('input', updateRow);
   document.querySelector('#import-product-rows')?.addEventListener('change', updateRow);
+  document.querySelector('#import-pdf-file')?.addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const status = document.querySelector('#import-pdf-status');
+    const progress = document.querySelector('#import-pdf-progress');
+    event.target.disabled = true;
+    importPdfStatus = 'جارٍ فتح الملف…';
+    importPdfProgress = 0;
+    if (status) status.textContent = importPdfStatus;
+    if (progress) progress.value = importPdfProgress;
+    try {
+      const { extractProductRowsFromPdf } = await import('./lib/pdf-catalog-import.js');
+      const result = await extractProductRowsFromPdf(file, importCategories, (state) => {
+        importPdfStatus = state.message;
+        if (status) status.textContent = importPdfStatus;
+        if (progress && state.total) importPdfProgress = state.stage === 'ocr' && Number.isFinite(state.progress)
+          ? Math.min(1, ((state.page - 1 + state.progress) / state.total))
+          : Math.min(1, (state.page || 0) / state.total);
+        if (progress) progress.value = importPdfProgress;
+      });
+      if (!result.rows.length) throw new Error('لم أجد صفوفًا واضحة فيها اسم صنف وسعر. اكتب المنتجات يدويًا أو راجع النص المستخرج.');
+      importCatalogRows = result.rows;
+      importSourceName = file.name;
+      importPdfPageTexts = result.pageTexts;
+      importPdfWarnings = result.warnings;
+      activeImportPage = 1;
+      importPdfProgress = 1;
+      importPdfStatus = `تمت قراءة ${result.rows.length} صفًا من ${result.pageCount} صفحة؛ راجعها قبل الاستيراد.`;
+      showToast(`تمت قراءة ${importCatalogRows.length} صفًا من ${result.pageCount} صفحة · راجع الأسماء والسعر قبل الحفظ`);
+      await renderProductImportPanel();
+    } catch (error) {
+      importPdfStatus = error.message || 'تعذرت قراءة الملف.';
+      if (status) status.textContent = importPdfStatus;
+      showToast(error.message || 'تعذرت قراءة ملف PDF', 'error');
+      event.target.disabled = false;
+    }
+  });
 }
 
 async function renderInventoryPanel() {
@@ -621,7 +721,7 @@ async function renderSettingsPanel() {
   const designKeys=['hero','trust','catalog','about','contact'];
   const designColors={hero:['#f3f8fa','#173d58'],trust:['#ffffff','#173d58'],catalog:['#fbfdfe','#173d58'],about:['#123f58','#ffffff'],contact:['#ffffff','#173d58']};
   const siteDesign=data.site_design || {};
-  const designMarkup=`<section class="homepage-style-panel"><h3 class="settings-group-title">تصميم أقسام الصفحة الرئيسية</h3><p class="field-help">فعّل التخصيص لكل قسم لتغيير الخلفية ولون النص والحجم والمحاذاة. ترتيب الأقسام من القائمة أعلاه.</p><div class="homepage-style-grid">${designKeys.map((key)=>{const item=siteDesign[key]||{};return `<fieldset class="homepage-style-item"><legend>${sectionNames[key]}</legend><label class="check-filter"><input name="design_enabled_${key}" type="checkbox" ${siteDesign[key]?'checked':''}><span>تخصيص هذا القسم</span></label><div class="form-grid"><label>الخلفية<input name="design_bg_${key}" type="color" value="${/^#[0-9a-f]{6}$/i.test(item.background||'')?item.background:designColors[key][0]}"></label><label>لون النص<input name="design_text_${key}" type="color" value="${/^#[0-9a-f]{6}$/i.test(item.text||'')?item.text:designColors[key][1]}"></label><label>حجم الخط %<input name="design_size_${key}" type="number" min="85" max="125" step="1" value="${Math.min(125,Math.max(85,Number(item.font_scale)||100))}"></label><label>محاذاة النص<select name="design_align_${key}"><option value="right" ${item.align==='left'||item.align==='center'?'':'selected'}>يمين</option><option value="center" ${item.align==='center'?'selected':''}>وسط</option><option value="left" ${item.align==='left'?'selected':''}>يسار</option></select></label></div></fieldset>`;}).join('')}</div></section>`;
+  const designMarkup=`<section class="homepage-style-panel"><h3 class="settings-group-title">تصميم أقسام الصفحة الرئيسية</h3><p class="field-help">فعّل التخصيص لكل قسم لتغيير الخلفية ولون النص والحجم والمحاذاة. ترتيب الأقسام من القائمة أعلاه.</p><div class="homepage-style-grid">${designKeys.map((key)=>{const item=siteDesign[key]||{};return `<fieldset class="homepage-style-item"><legend>${sectionNames[key]}</legend><label class="check-filter"><input name="design_enabled_${key}" type="checkbox" ${['background','text','font_scale','align'].some((field)=>item[field]!==undefined)?'checked':''}><span>تخصيص هذا القسم</span></label><label class="check-filter"><input name="section_visible_${key}" type="checkbox" ${item.visible===false?'':'checked'}><span>عرض القسم</span></label><div class="form-grid"><label>الخلفية<input name="design_bg_${key}" type="color" value="${/^#[0-9a-f]{6}$/i.test(item.background||'')?item.background:designColors[key][0]}"></label><label>لون النص<input name="design_text_${key}" type="color" value="${/^#[0-9a-f]{6}$/i.test(item.text||'')?item.text:designColors[key][1]}"></label><label>حجم الخط %<input name="design_size_${key}" type="number" min="85" max="125" step="1" value="${Math.min(125,Math.max(85,Number(item.font_scale)||100))}"></label><label>محاذاة النص<select name="design_align_${key}"><option value="right" ${item.align==='left'||item.align==='center'?'':'selected'}>يمين</option><option value="center" ${item.align==='center'?'selected':''}>وسط</option><option value="left" ${item.align==='left'?'selected':''}>يسار</option></select></label></div></fieldset>`;}).join('')}</div></section>`;
   const groups=[
     {title:'مقدمة الصفحة',fields:[
       {key:'hero_eyebrow',label:'النص الصغير فوق العنوان',max:120},{key:'tagline',label:'العنوان الرئيسي',max:180},{key:'hero_highlight',label:'تكملة العنوان',max:180},
@@ -646,7 +746,9 @@ async function renderSettingsPanel() {
   ];
   const contentKeys=groups.flatMap((group)=>group.fields.map((field)=>field.key));
   const renderFields=(fields)=>fields.map((field)=>`<label class="${field.wide?'wide-field':''}">${field.label}${field.options?`<select name="${field.key}">${field.options.map(([value,label])=>`<option value="${value}" ${data[field.key]===value?'selected':''}>${label}</option>`).join('')}</select>`:field.rows?`<textarea name="${field.key}" rows="${field.rows}" maxlength="${field.max}">${esc(data[field.key]||'')}</textarea>`:`<input name="${field.key}" maxlength="${field.max}" value="${esc(data[field.key]||'')}">`}</label>`).join('');
-  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إعدادات الموقع</h2><p>عدّل الهوية والمحتوى والتوصيل من لوحة الشركة.</p></div></div><section class="section-order-panel"><div><h3>ترتيب أقسام الصفحة</h3><p>استخدم الأسهم لتغيير مكان القسم. يحفظ الموقع الترتيب ويعرضه للزوار بعد العودة للصفحة.</p></div><div class="section-order-list">${orderControls}</div></section><form id="settings-form" class="admin-form settings-form"><h3 class="settings-group-title">الهوية</h3><div class="form-grid"><label>اسم الشركة<input name="company_name" required maxlength="140" value="${esc(data.company_name || '')}"></label><label>اسم الطبيب<input name="doctor_name" required maxlength="140" value="${esc(data.doctor_name || '')}"></label><label class="wide-field">شعار الشركة (JPG أو PNG أو WebP، حتى 4MB)<input name="logo" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="logo-preview-field">الشعار الحالي${brandLogoMarkup('settings-logo-preview')}</label><label class="wide-field">شريط الإعلان<input name="announcement" maxlength="180" value="${esc(data.announcement || '')}"></label></div><h3 class="settings-group-title">التوصيل والأسعار</h3><div class="form-grid"><label>رسوم توصيل الصيدليات بالجنيه<input name="pharmacy_delivery_fee" type="number" min="0" max="1000000" step="0.01" value="${Number(data.pharmacy_delivery_fee || 0)}"></label><p class="field-help">التوصيل للصيدليات فقط. حساب الموزع يُسجّل للاستلام من مقر الشركة بلا رسوم توصيل.</p></div>${groups.map((group)=>`<h3 class="settings-group-title">${group.title}</h3><div class="form-grid">${renderFields(group.fields)}</div>`).join('')}${designMarkup}<h3 class="settings-group-title">بيانات التواصل</h3><div class="form-grid"><label>رقم الهاتف<input name="phone" maxlength="40" value="${esc(data.phone || '')}"></label><label>رقم واتساب الرسمي<input name="whatsapp_number" inputmode="tel" maxlength="24" value="${esc(data.whatsapp_number || '')}" placeholder="رقم الشركة مع مفتاح الدولة"></label><label>رسالة الترحيب لواتساب<input name="whatsapp_welcome" maxlength="240" value="${esc(data.whatsapp_welcome || '')}"></label><label class="wide-field">العنوان<input name="address" maxlength="240" value="${esc(data.address || '')}"></label></div><h3 class="settings-group-title">موقع الشركة الجغرافي</h3><div class="form-grid"><label>خط العرض (Latitude)<input name="location_latitude" type="number" min="-90" max="90" step="0.000001" value="${data.location_latitude ?? ''}"></label><label>خط الطول (Longitude)<input name="location_longitude" type="number" min="-180" max="180" step="0.000001" value="${data.location_longitude ?? ''}"></label></div><div id="settings-map-preview" class="settings-map-preview">${companyMapUrl()?`<iframe title="معاينة موقع الشركة" src="https://maps.google.com/maps?q=${Number(data.location_latitude)},${Number(data.location_longitude)}&z=15&output=embed" loading="lazy"></iframe><a href="${companyMapUrl()}" target="_blank" rel="noopener noreferrer">فتح الموقع على الخريطة ↗</a>`:'<p>أدخل خط العرض والطول لعرض موقع الشركة على الخريطة.</p>'}</div><button class="button button-primary" type="submit">حفظ التغييرات</button></form>`;
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إعدادات الموقع</h2><p>عدّل الهوية والمحتوى والتوصيل من لوحة الشركة.</p></div></div><section class="section-order-panel"><div><h3>ترتيب أقسام الصفحة</h3><p>استخدم الأسهم لتغيير مكان القسم. يحفظ الموقع الترتيب ويعرضه للزوار بعد العودة للصفحة.</p></div><div class="section-order-list">${orderControls}</div></section><form id="settings-form" class="admin-form settings-form"><h3 class="settings-group-title">الهوية</h3><div class="form-grid"><label>اسم الشركة<input name="company_name" required maxlength="140" value="${esc(data.company_name || '')}"></label><label>اسم الطبيب<input name="doctor_name" required maxlength="140" value="${esc(data.doctor_name || '')}"></label><label class="wide-field">شعار الشركة (JPG أو PNG أو WebP، حتى 4MB)<input name="logo" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="logo-preview-field">الشعار الحالي${brandLogoMarkup('settings-logo-preview')}</label><label class="wide-field">شريط الإعلان<input name="announcement" maxlength="180" value="${esc(data.announcement || '')}"></label></div><h3 class="settings-group-title">التوصيل والأسعار</h3><div class="form-grid"><label>رسوم توصيل الصيدليات بالجنيه<input name="pharmacy_delivery_fee" type="number" min="0" max="1000000" step="0.01" value="${Number(data.pharmacy_delivery_fee || 0)}"></label><p class="field-help">التوصيل للصيدليات فقط. حساب الموزع يُسجّل للاستلام من مقر الشركة بلا رسوم توصيل.</p></div>${groups.map((group)=>`<h3 class="settings-group-title">${group.title}</h3><div class="form-grid">${renderFields(group.fields)}</div>`).join('')}${designMarkup}<h3 class="settings-group-title">بيانات التواصل</h3><div class="form-grid"><label>رقم الهاتف<input name="phone" maxlength="40" value="${esc(data.phone || '')}"></label><label>رقم واتساب الرسمي<input name="whatsapp_number" inputmode="tel" maxlength="24" value="${esc(data.whatsapp_number || '')}" placeholder="رقم الشركة مع مفتاح الدولة"></label><label>رسالة الترحيب لواتساب<input name="whatsapp_welcome" maxlength="240" value="${esc(data.whatsapp_welcome || '')}"></label><label class="wide-field">العنوان<input name="address" maxlength="240" value="${esc(data.address || '')}"></label></div><h3 class="settings-group-title">موقع الشركة الجغرافي</h3><p class="field-help">ابحث عن عنوان الشركة، ثم اضغط على الخريطة أو حرّك الدبوس إلى المكان الدقيق. قرّب الخريطة قبل الاختيار.</p><div class="location-picker-toolbar"><label>عنوان البحث<input id="company-location-query" type="search" maxlength="240" value="${esc(data.address || '')}" placeholder="القرية، الشارع، أو معلم قريب"></label><button type="button" id="company-location-search" class="button button-soft">بحث على الخريطة</button><button type="button" id="company-location-clear" class="button button-ghost">مسح الموقع</button></div><small id="company-location-status" class="map-picker-status" role="status">اكتب العنوان واضغط بحث، أو اختر النقطة مباشرةً.</small><div id="company-map-picker" class="company-map-picker" role="application" aria-label="خريطة اختيار موقع الشركة"></div><p id="company-map-coordinates" class="map-picker-coordinates">${data.location_latitude != null && data.location_longitude != null ? `الموقع المحفوظ: ${Number(data.location_latitude).toFixed(6)}، ${Number(data.location_longitude).toFixed(6)}` : 'لم يتم اختيار الموقع بعد.'}</p><input type="hidden" name="location_latitude" value="${data.location_latitude ?? ''}"><input type="hidden" name="location_longitude" value="${data.location_longitude ?? ''}"><div id="settings-map-preview" class="settings-map-preview">${companyMapUrl()?`<iframe title="معاينة موقع الشركة" src="https://maps.google.com/maps?q=${Number(data.location_latitude)},${Number(data.location_longitude)}&z=15&output=embed" loading="lazy"></iframe><a href="${companyMapUrl()}" target="_blank" rel="noopener noreferrer">فتح الموقع على الخريطة ↗</a>`:'<p>أدخل خط العرض والطول لعرض موقع الشركة على الخريطة.</p>'}</div><button class="button button-primary" type="submit">حفظ التغييرات</button></form>`;
+  const { default: L } = await import('leaflet');
+  await import('leaflet/dist/leaflet.css');
   const settingsForm=document.querySelector('#settings-form');
   const refreshMapPreview=()=>{
     const lat=Number(settingsForm.elements.location_latitude.value); const lon=Number(settingsForm.elements.location_longitude.value);
@@ -654,8 +756,64 @@ async function renderSettingsPanel() {
     if(!settingsForm.elements.location_latitude.value||!settingsForm.elements.location_longitude.value||!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat > 90||lon < -180||lon > 180){preview.innerHTML='<p>أدخل خط العرض والطول لعرض موقع الشركة على الخريطة.</p>';return;}
     preview.innerHTML=`<iframe title="معاينة موقع الشركة" src="https://maps.google.com/maps?q=${lat},${lon}&z=15&output=embed" loading="lazy"></iframe><a href="https://www.google.com/maps?q=${lat},${lon}" target="_blank" rel="noopener noreferrer">فتح الموقع على الخريطة ↗</a>`;
   };
-  settingsForm.elements.location_latitude.addEventListener('input',refreshMapPreview);
-  settingsForm.elements.location_longitude.addEventListener('input',refreshMapPreview);
+  const latitudeField=settingsForm.elements.location_latitude;
+  const longitudeField=settingsForm.elements.location_longitude;
+  const mapStatus=document.querySelector('#company-location-status');
+  const mapCoordinates=document.querySelector('#company-map-coordinates');
+  const savedLatitude=Number(latitudeField.value);
+  const savedLongitude=Number(longitudeField.value);
+  const hasSavedLocation=latitudeField.value!==''&&longitudeField.value!==''&&Number.isFinite(savedLatitude)&&Number.isFinite(savedLongitude);
+  const initialCenter=hasSavedLocation?[savedLatitude,savedLongitude]:[26.5,31.5];
+  const map=L.map('company-map-picker',{scrollWheelZoom:true}).setView(initialCenter,hasSavedLocation?17:6);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'}).addTo(map);
+  let locationMarker=null;
+  const updateMarker=(lat,lon,zoom=false,message='تم تحديد الموقع. حرّك الدبوس أو اضغط على مكان آخر للتعديل.')=>{
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat > 90||lon < -180||lon > 180) return;
+    latitudeField.value=lat.toFixed(6);
+    longitudeField.value=lon.toFixed(6);
+    if(!locationMarker){locationMarker=L.marker([lat,lon],{draggable:true}).addTo(map);locationMarker.on('dragend',()=>{const point=locationMarker.getLatLng();updateMarker(point.lat,point.lng,false);});}
+    else locationMarker.setLatLng([lat,lon]);
+    if(zoom) map.setView([lat,lon],Math.max(17,map.getZoom()));
+    if(mapCoordinates) mapCoordinates.textContent=`تم تحديد الموقع: ${lat.toFixed(6)}، ${lon.toFixed(6)} · حرّك الدبوس للتدقيق`;
+    if(mapStatus) mapStatus.textContent=message;
+    refreshMapPreview();
+  };
+  if(hasSavedLocation) updateMarker(savedLatitude,savedLongitude,false,'هذا هو الموقع المحفوظ. حرّك الدبوس أو اضغط لاختيار نقطة أدق.');
+  map.on('click',(event)=>updateMarker(event.latlng.lat,event.latlng.lng,false));
+  requestAnimationFrame(()=>map.invalidateSize());
+  const geocodeCache=new Map();
+  let lastGeocodeRequest=0;
+  document.querySelector('#company-location-search')?.addEventListener('click',async(event)=>{
+    const button=event.currentTarget;
+    const query=document.querySelector('#company-location-query')?.value.trim();
+    if(!query){if(mapStatus) mapStatus.textContent='اكتب اسم القرية أو الشارع أو معلمًا قريبًا أولًا.';return;}
+    if(Date.now()-lastGeocodeRequest<1100&&!geocodeCache.has(query.toLowerCase())){if(mapStatus) mapStatus.textContent='انتظر لحظة قبل إجراء بحث جديد.';return;}
+    button.disabled=true;
+    if(mapStatus) mapStatus.textContent='جارٍ البحث عن أقرب مكان مطابق…';
+    try{
+      const broaderLocation=query.split(/\s+(?:شارع|شرق|غرب|قدام|بجوار|أمام)\s+/)[0].trim();
+      const fallbackQuery=/شطورة/.test(query)&&!/سوهاج/.test(query)?'شطورة سوهاج مصر':broaderLocation&&broaderLocation!==query?`${broaderLocation} مصر`:'';
+      const variants=[query,...(fallbackQuery?[fallbackQuery]:[])];
+      let result=null;
+      let usedFallback=false;
+      for(const [index,variant] of variants.entries()){
+        const cacheKey=variant.toLowerCase();
+        result=geocodeCache.get(cacheKey)||null;
+        if(!result){const wait=1100-(Date.now()-lastGeocodeRequest);if(lastGeocodeRequest&&wait>0) await new Promise((resolve)=>setTimeout(resolve,wait));lastGeocodeRequest=Date.now();const response=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=eg&q=${encodeURIComponent(variant)}`,{headers:{Accept:'application/json'}});if(!response.ok) throw new Error('خدمة البحث عن العنوان غير متاحة الآن. حرّك الخريطة وحدد الموقع يدويًا.');const matches=await response.json();result=matches[0]||null;if(result) geocodeCache.set(cacheKey,result);}
+        if(result){usedFallback=index>0;break;}
+      }
+      if(!result) throw new Error('لم نعثر على العنوان. جرّب اسم القرية والمحافظة أو كبّر الخريطة وحدد المكان يدويًا.');
+      updateMarker(Number(result.lat),Number(result.lon),true,usedFallback?'ظهر موقع القرية تقريبيًا؛ قرّب الخريطة وحرّك الدبوس إلى الشركة.':'نتيجة العنوان تقريبية؛ راجع الدبوس وحرّكه لنقطة الشركة الدقيقة.');
+    }catch(error){if(mapStatus) mapStatus.textContent=error.message||'تعذر البحث عن العنوان.';}
+    finally{button.disabled=false;}
+  });
+  document.querySelector('#company-location-clear')?.addEventListener('click',()=>{
+    latitudeField.value='';longitudeField.value='';
+    if(locationMarker){locationMarker.remove();locationMarker=null;}
+    if(mapCoordinates) mapCoordinates.textContent='لم يتم اختيار الموقع بعد.';
+    if(mapStatus) mapStatus.textContent='اختر نقطة على الخريطة أو ابحث عن العنوان.';
+    refreshMapPreview();
+  });
   settingsForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const form=e.currentTarget; const button=form.querySelector('button[type="submit"]'); button.disabled=true;
@@ -671,7 +829,7 @@ async function renderSettingsPanel() {
       if(latitude){payload.location_latitude=Number(latitude);payload.location_longitude=Number(longitude);if(!Number.isFinite(payload.location_latitude)||payload.location_latitude < -90||payload.location_latitude > 90||!Number.isFinite(payload.location_longitude)||payload.location_longitude < -180||payload.location_longitude > 180) throw new Error('إحداثيات موقع الشركة غير صحيحة.');}
       else {payload.location_latitude=null;payload.location_longitude=null;}
       payload.site_design={};
-      for(const key of designKeys){if(d.get(`design_enabled_${key}`)==='on') payload.site_design[key]={background:String(d.get(`design_bg_${key}`)),text:String(d.get(`design_text_${key}`)),font_scale:Number(d.get(`design_size_${key}`)||100),align:String(d.get(`design_align_${key}`)||'right')};}
+      for(const key of designKeys){const section={visible:d.get(`section_visible_${key}`)==='on'};if(d.get(`design_enabled_${key}`)==='on') Object.assign(section,{background:String(d.get(`design_bg_${key}`)),text:String(d.get(`design_text_${key}`)),font_scale:Number(d.get(`design_size_${key}`)||100),align:String(d.get(`design_align_${key}`)||'right')});payload.site_design[key]=section;}
       const logo=d.get('logo'); if(logo?.size) payload.logo_path=await uploadCompanyLogo(logo);
       await saveSettings(payload); settings={...settings,...payload};
       document.querySelectorAll('.brand-logo').forEach((img)=>{img.src=companyLogoUrl(settings.logo_path);});
@@ -705,6 +863,8 @@ async function importSelectedProducts(button) {
   if (selected.some((row) => !row.name_ar.trim() || row.name_missing || !Number.isFinite(Number(row.price)) || Number(row.price) <= 0 || !Number.isInteger(Number(row.stock)) || Number(row.stock) < 0)) {
     return showToast('راجع اسم كل منتج وسعره وكميته قبل الاستيراد.', 'error');
   }
+  if (selected.some((row) => !row.category_name)) return showToast('اختر تصنيفًا لكل منتج محدد.', 'error');
+  if (selected.some((row) => row.image_file && (!['image/jpeg', 'image/png', 'image/webp'].includes(row.image_file.type) || row.image_file.size > 4 * 1024 * 1024))) return showToast('صورة المنتج يجب أن تكون JPG أو PNG أو WebP وبحجم لا يتجاوز 4MB.', 'error');
   const importCategories = await listAdminCategories();
   const categoryIds = new Map(importCategories.map((category) => [category.name_ar, category.id]));
   const knownNames = new Set(activeAdminProducts.map((product) => String(product.name_ar).toLowerCase().replace(/\s+/g, ' ').trim()));
@@ -714,16 +874,25 @@ async function importSelectedProducts(button) {
   const missingCategories = [...new Set(rows.map((row) => row.category_name).filter((name) => !categoryIds.has(name)))];
   if (missingCategories.length) return showToast(`التصنيفات غير موجودة: ${missingCategories.join('، ')}`, 'error');
   const payload = rows.map((row) => ({
-    name_ar: row.name_ar.trim(), price: Number(row.price), category_id: categoryIds.get(row.category_name),
+    id: crypto.randomUUID(), name_ar: row.name_ar.trim(), price: Number(row.price), category_id: categoryIds.get(row.category_name),
     stock: Number(row.stock), sort_order: row.source_page * 10000 + row.source_row * 10 + (row.source_side === 'right' ? 1 : 0), is_active: true,
   }));
   button.disabled = true; button.textContent = 'جارٍ الاستيراد...';
   try {
     await importProductsBatch(payload);
+    let imageErrors = 0;
+    for (const [index, row] of rows.entries()) {
+      if (!row.image_file) continue;
+      button.textContent = `تمت الإضافة · رفع الصور ${index + 1}/${rows.length}`;
+      try {
+        const image_path = await uploadProductImage(row.image_file);
+        await saveProduct({ image_path }, payload[index].id);
+      } catch { imageErrors += 1; }
+    }
     rows.forEach((row) => { row.selected = false; row.imported = true; });
-    showToast(`تم استيراد ${rows.length} منتج${skipped.length ? ` وتجاوز ${skipped.length} مكرر` : ''}`);
+    showToast(`تمت إضافة ${rows.length} منتج وإتاحتها للطلب فورًا${skipped.length ? ` · تم تجاوز ${skipped.length} مكرر` : ''}${imageErrors ? ` · تعذر رفع ${imageErrors} صورة` : ''}`);
     await renderProductImportPanel();
-  } catch (error) { showToast(error.message || 'تعذر استيراد المنتجات', 'error'); button.disabled = false; button.textContent = 'استيراد المحدد'; }
+  } catch (error) { showToast(error.message || 'تعذر استيراد المنتجات', 'error'); button.disabled = false; button.textContent = 'إضافة المحدد وإتاحته للطلب'; }
 }
 
 async function onAdminClick(e) {
@@ -744,6 +913,31 @@ async function onAdminClick(e) {
     const selected = b.dataset.selected === 'true';
     importCatalogRows.filter((row) => row.source_page === activeImportPage).forEach((row) => { row.selected = selected && !row.name_missing && !row.duplicate && !row.imported; });
     await renderProductImportPanel();
+  }
+  if (b.dataset.action === 'import-add-manual') {
+    const pageRows = importCatalogRows.filter((row) => row.source_page === activeImportPage);
+    const nextRow = Math.max(0, ...pageRows.map((row) => Number(row.source_row) || 0)) + 1;
+    importCatalogRows.push({ name_ar: '', price: '', category_name: categories[0]?.name_ar || '', stock: 0, source_page: activeImportPage, source_side: 'manual', source_row: nextRow, selected: false, name_missing: true, name_needs_review: true });
+    await renderProductImportPanel();
+    const newRow = importCatalogRows.length - 1;
+    const input = document.querySelector(`[data-import-index="${newRow}"][data-import-field="name_ar"]`);
+    input?.focus();
+    input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  if (b.dataset.action === 'import-row-delete') {
+    const row = importCatalogRows[Number(b.dataset.importIndex)];
+    if (row) { importCatalogRows.splice(Number(b.dataset.importIndex), 1); await renderProductImportPanel(); showToast('تم حذف الصف من المعاينة'); }
+  }
+  if (b.dataset.action === 'import-reset-sample') {
+    importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
+    importSourceName = 'معاينة ملف أكتوبر المحفوظة';
+    importPdfPageTexts = [];
+    importPdfWarnings = [];
+    importPdfStatus = 'الملف يُقرأ داخل المتصفح ولا يُرسل إلى الخادم.';
+    importPdfProgress = 0;
+    activeImportPage = 1;
+    await renderProductImportPanel();
+    showToast('تمت استعادة معاينة أكتوبر');
   }
   if (b.dataset.action === 'import-save') await importSelectedProducts(b);
   if (b.dataset.action === 'order-save') { const id=b.dataset.id; const status=document.querySelector(`[data-order-status="${CSS.escape(id)}"]`).value; const note=document.querySelector(`[data-order-note="${CSS.escape(id)}"]`).value; b.disabled=true; try { await changeOrderStatus(id,status,note); showToast('تم تحديث حالة الطلب وتسجيل التغيير'); await renderOrdersPanel(); } catch (error) { showToast(error.message,'error'); b.disabled=false; } }
