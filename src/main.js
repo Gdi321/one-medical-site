@@ -378,7 +378,7 @@ function showQuickView(p) {
 
 async function openAuth() {
   const d = document.querySelector('#auth-dialog');
-  d.showModal();
+  if (!d.open) d.showModal();
   if (session) {
     if (!profile) { try { profile = await getProfile(session.user.id); } catch { profile = null; } }
     if (['owner','staff'].includes(profile?.role)) {
