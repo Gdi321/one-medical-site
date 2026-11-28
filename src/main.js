@@ -10,7 +10,6 @@ import {
 } from './lib/api.js';
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
-import catalogImportRows from './data/catalog-import-preview.json';
 
 const app = document.querySelector('#app');
 const toastEl = document.querySelector('#toast');
@@ -98,9 +97,9 @@ let activeAdminProducts = [];
 let activeOrders = [];
 let activeOrderSort = 'newest';
 let activeOrdersMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
-let importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
+let importCatalogRows = [];
 let activeImportPage = 1;
-let importSourceName = 'معاينة ملف أكتوبر المحفوظة';
+let importSourceName = 'لم يتم رفع ملف بعد';
 let importPdfPageTexts = [];
 let importPdfWarnings = [];
 let importPdfStatus = 'الملف يُقرأ داخل المتصفح ولا يُرسل إلى الخادم.';
