@@ -107,6 +107,9 @@ let importPdfStatus = 'الملف يُقرأ داخل المتصفح ولا يُ
 let importPdfProgress = 0;
 let siteClickInstalled = false;
 let adminClickInstalled = false;
+let catalogRequestRevision = 0;
+let publicDataRefreshTimer = null;
+let publicDataChannel = null;
 
 function readCart() {
   try { return JSON.parse(localStorage.getItem('medical-cart') || '{}'); }
@@ -267,6 +270,7 @@ function setupSiteEvents() {
 
 async function runSearch(query = '', showSuggestions = false) {
   if (!isConfigured) return;
+  const requestRevision = ++catalogRequestRevision;
   const grid = document.querySelector('#product-grid');
   if (grid) grid.innerHTML = '<div class="loading-state"><span class="loader"></span><p>نبحث في الكتالوج...</p></div>';
   try {
@@ -278,6 +282,7 @@ async function runSearch(query = '', showSuggestions = false) {
       limit: showSuggestions ? 6 : 48,
     };
     const rows = await searchProducts(query, opts);
+    if (requestRevision !== catalogRequestRevision) return;
     if (showSuggestions && query.trim().length > 1) {
       const suggestion = document.querySelector('#suggestions');
       suggestion.innerHTML = rows.slice(0, 5).map((p) => `<button class="suggestion-item" data-action="suggestion" data-id="${esc(p.id)}"><img src="${esc(productImage(p))}" alt=""><span>${esc(p.name_ar)}<small>${esc(p.category_name || '')}</small></span><b>${fmt(productPrice(p))}</b></button>`).join('') || '<div class="suggestion-empty">لا توجد اقتراحات مطابقة</div>';
@@ -291,6 +296,7 @@ async function runSearch(query = '', showSuggestions = false) {
     grid.innerHTML = rows.length ? rows.map(productCard).join('') : `<div class="empty-state"><span>⌕</span><h3>لا توجد منتجات مطابقة</h3><p>جرّب كلمات أخرى أو خفف الفلاتر.</p><button class="button button-soft" data-action="reset-filters">إعادة ضبط البحث</button></div>`;
     document.querySelector('#catalog-footnote').textContent = rows.length ? `يعرض ${rows.length} منتجًا من قاعدة بيانات الشركة.` : '';
   } catch (error) {
+    if (requestRevision !== catalogRequestRevision) return;
     if (grid) grid.innerHTML = `<div class="empty-state error-state"><span>!</span><h3>تعذر تحميل الكتالوج</h3><p>${esc(error.message || 'تحقق من اتصال قاعدة البيانات وإعداداتها.')}</p></div>`;
   }
 }
@@ -1042,6 +1048,40 @@ async function saveProductForm(e) {
   finally { if(submit.isConnected){submit.disabled=false;submit.textContent='حفظ المنتج';} }
 }
 
+function subscribeToPublicDataChanges() {
+  if (!isConfigured || publicDataChannel) return;
+  const refresh = (table) => {
+    clearTimeout(publicDataRefreshTimer);
+    publicDataRefreshTimer = setTimeout(async () => {
+      try {
+        if (table === 'categories' || table === 'site_public_settings') {
+          const [nextCategories, nextSettings] = await Promise.all([loadCategories(), loadSettings()]);
+          categories = nextCategories;
+          settings = nextSettings;
+          if (location.hash !== '#admin' && document.querySelector('#category-filter')) {
+            const selected = document.querySelector('#category-filter').value;
+            renderCategories();
+            document.querySelector('#category-filter').value = categories.some((item) => item.id === selected) ? selected : '';
+          }
+        }
+        if (location.hash === '#admin') {
+          const panel = document.querySelector('#admin-panel');
+          if (panel && !panel.contains(document.activeElement)) await renderAdminTab();
+          return;
+        }
+        if (document.querySelector('#product-grid')) {
+          await Promise.all([runSearch(document.querySelector('#search')?.value || ''), renderOffers()]);
+        }
+      } catch (error) { console.warn('Live catalog refresh:', error); }
+    }, 350);
+  };
+  publicDataChannel = supabase.channel('one-medical-public-data')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refresh('products'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => refresh('categories'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'site_public_settings' }, () => refresh('site_public_settings'))
+    .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live updates are temporarily unavailable:', status); });
+}
+
 async function initialize() {
   if (isConfigured) {
     supabase.auth.onAuthStateChange(handleAuthStateChange);
@@ -1049,6 +1089,7 @@ async function initialize() {
     catch (error) { console.error('Auth session:', error); }
     try { [settings,categories] = await Promise.all([loadSettings(),loadCategories()]); }
     catch (error) { console.error('Supabase bootstrap:', error); }
+    subscribeToPublicDataChanges();
   }
   window.addEventListener('hashchange', () => {
     if (location.hash === '#admin') void renderAdmin();
