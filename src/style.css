@@ -849,3 +849,10 @@ body { color: var(--ink); background: #fff; }
   .import-pdf-file-label, .import-pdf-progress-wrap { width: 100%; flex-basis: 100%; }
   .company-map { min-height: 210px; }
 }
+
+/* Header account shortcuts */
+.header-auth-button,.my-products-button{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.header-auth-button{background:var(--ink);border-color:var(--ink);color:#fff}
+.my-products-button{color:#126e82}
+.header-auth-button:hover,.my-products-button:hover{transform:translateY(-1px);box-shadow:0 6px 18px #173d5814}
+@media(max-width:760px){.header-auth-button,.my-products-button{min-height:36px;padding:0 9px;font-size:10px}.header-actions{gap:5px}.cart-button{width:auto;min-width:38px}.cart-button span{display:none}}
