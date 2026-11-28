@@ -968,6 +968,15 @@ async function onAdminClick(e) {
     const row = importCatalogRows[Number(b.dataset.importIndex)];
     if (row) { importCatalogRows.splice(Number(b.dataset.importIndex), 1); await renderProductImportPanel(); showToast('تم حذف الصف من المعاينة'); }
   }
+  if (b.dataset.action === 'import-assign-category') {
+    const categoryId = document.querySelector('#import-bulk-category')?.value || '';
+    if (!categoryId) return showToast('اختر التصنيف الذي تريد التوزيع عليه.', 'error');
+    const selectedRows = importCatalogRows.filter((row) => row.selected && !row.imported);
+    if (!selectedRows.length) return showToast('حدد المنتجات التي تريد توزيعها أولًا.', 'error');
+    selectedRows.forEach((row) => { row.category_id = categoryId; });
+    await renderProductImportPanel();
+    showToast('تم تعيين التصنيف على ' + selectedRows.length + ' منتج');
+  }
   if (b.dataset.action === 'import-save') await importSelectedProducts(b);
   if (b.dataset.action === 'order-save') { const id=b.dataset.id; const status=document.querySelector(`[data-order-status="${CSS.escape(id)}"]`).value; const note=document.querySelector(`[data-order-note="${CSS.escape(id)}"]`).value; b.disabled=true; try { await changeOrderStatus(id,status,note); showToast('تم تحديث حالة الطلب وتسجيل التغيير'); await renderOrdersPanel(); } catch (error) { showToast(error.message,'error'); b.disabled=false; } }
   if (b.dataset.action === 'order-details-save') {
