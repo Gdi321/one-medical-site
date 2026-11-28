@@ -45,6 +45,7 @@ test('customer signup and staff access requests are owner-reviewed', async () =>
   const source = await text('../src/main.js');
   const api = await text('../src/lib/api.js');
   const migration = await text('../supabase/migrations/20261128000100_staff_access_requests.sql');
+  assert.match(source, /if \(!d\.open\) d\.showModal\(\)/);
   assert.match(source, /data-mode="signup"/);
   assert.match(source, /if \(authMode === 'signup'\)/);
   assert.match(source, /await signUp\(/);
