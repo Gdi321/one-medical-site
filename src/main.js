@@ -1078,7 +1078,7 @@ function subscribeToPublicDataChanges() {
   publicDataChannel = supabase.channel('one-medical-public-data')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refresh('products'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => refresh('categories'))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'site_public_settings' }, () => refresh('site_public_settings'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings' }, () => refresh('company_settings'))
     .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live updates are temporarily unavailable:', status); });
 }
 
