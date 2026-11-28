@@ -39,8 +39,18 @@ export async function createOrder(order) {
   return data;
 }
 
-export async function signIn(email, password) {
-  const { data, error } = await requireSupabase().auth.signInWithPassword({ email, password });
+export async function signIn(identifier, password) {
+  const value = String(identifier || '').trim();
+  const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value);
+  let phone = value.replace(/[^\\d+]/g, '');
+  if (!isEmail) {
+    if (phone.startsWith('00')) phone = `+${phone.slice(2)}`;
+    else if (phone.startsWith('20')) phone = `+${phone}`;
+    else if (phone.startsWith('0')) phone = `+20${phone.slice(1)}`;
+    else if (!phone.startsWith('+')) phone = `+${phone}`;
+  }
+  const credentials = isEmail ? { email: value, password } : { phone, password };
+  const { data, error } = await requireSupabase().auth.signInWithPassword(credentials);
   if (error) throw error;
   return data;
 }
