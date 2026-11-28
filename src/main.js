@@ -905,18 +905,16 @@ async function importSelectedProducts(button) {
   if (selected.some((row) => !row.name_ar.trim() || row.name_missing || !Number.isFinite(Number(row.price)) || Number(row.price) <= 0 || !Number.isInteger(Number(row.stock)) || Number(row.stock) < 0)) {
     return showToast('راجع اسم كل منتج وسعره وكميته قبل الاستيراد.', 'error');
   }
-  if (selected.some((row) => !row.category_name)) return showToast('اختر تصنيفًا لكل منتج محدد.', 'error');
+  if (selected.some((row) => !row.category_id || !validCategoryIds.has(row.category_id))) return showToast('وزّع المنتجات المحددة على تصنيف موجود قبل الاعتماد.', 'error');
   if (selected.some((row) => row.image_file && (!['image/jpeg', 'image/png', 'image/webp'].includes(row.image_file.type) || row.image_file.size > 4 * 1024 * 1024))) return showToast('صورة المنتج يجب أن تكون JPG أو PNG أو WebP وبحجم لا يتجاوز 4MB.', 'error');
   const importCategories = await listAdminCategories();
-  const categoryIds = new Map(importCategories.map((category) => [category.name_ar, category.id]));
+  const validCategoryIds = new Set(importCategories.map((category) => category.id));
   const knownNames = new Set(activeAdminProducts.map((product) => String(product.name_ar).toLowerCase().replace(/\s+/g, ' ').trim()));
   const skipped = selected.filter((row) => knownNames.has(row.name_ar.toLowerCase().replace(/\s+/g, ' ').trim()));
   const rows = selected.filter((row) => !knownNames.has(row.name_ar.toLowerCase().replace(/\s+/g, ' ').trim()));
   if (!rows.length) return showToast('المنتجات المحددة موجودة بالفعل في الكتالوج.', 'error');
-  const missingCategories = [...new Set(rows.map((row) => row.category_name).filter((name) => !categoryIds.has(name)))];
-  if (missingCategories.length) return showToast(`التصنيفات غير موجودة: ${missingCategories.join('، ')}`, 'error');
   const payload = rows.map((row) => ({
-    id: crypto.randomUUID(), name_ar: row.name_ar.trim(), price: Number(row.price), category_id: categoryIds.get(row.category_name),
+    id: crypto.randomUUID(), name_ar: row.name_ar.trim(), price: Number(row.price), category_id: row.category_id,
     stock: Number(row.stock), sort_order: row.source_page * 10000 + row.source_row * 10 + (row.source_side === 'right' ? 1 : 0), is_active: true,
   }));
   button.disabled = true; button.textContent = 'جارٍ الاستيراد...';
@@ -969,17 +967,6 @@ async function onAdminClick(e) {
   if (b.dataset.action === 'import-row-delete') {
     const row = importCatalogRows[Number(b.dataset.importIndex)];
     if (row) { importCatalogRows.splice(Number(b.dataset.importIndex), 1); await renderProductImportPanel(); showToast('تم حذف الصف من المعاينة'); }
-  }
-  if (b.dataset.action === 'import-reset-sample') {
-    importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
-    importSourceName = 'معاينة ملف أكتوبر المحفوظة';
-    importPdfPageTexts = [];
-    importPdfWarnings = [];
-    importPdfStatus = 'الملف يُقرأ داخل المتصفح ولا يُرسل إلى الخادم.';
-    importPdfProgress = 0;
-    activeImportPage = 1;
-    await renderProductImportPanel();
-    showToast('تمت استعادة معاينة أكتوبر');
   }
   if (b.dataset.action === 'import-save') await importSelectedProducts(b);
   if (b.dataset.action === 'order-save') { const id=b.dataset.id; const status=document.querySelector(`[data-order-status="${CSS.escape(id)}"]`).value; const note=document.querySelector(`[data-order-note="${CSS.escape(id)}"]`).value; b.disabled=true; try { await changeOrderStatus(id,status,note); showToast('تم تحديث حالة الطلب وتسجيل التغيير'); await renderOrdersPanel(); } catch (error) { showToast(error.message,'error'); b.disabled=false; } }
