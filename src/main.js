@@ -734,7 +734,7 @@ async function renderProductImportPanel() {
     }
     const count=importCatalogRows.filter((item)=>item.selected).length;
     const chip=document.querySelector('.panel-heading .summary-chip'); if(chip) chip.textContent=`${count} محدد`;
-    const importButton=document.querySelector('[data-action="import-save"]'); if(importButton){importButton.disabled=count===0;importButton.textContent=`إضافة المحدد وإتاحته للطلب (${count})`;}
+    const importButton=document.querySelector('[data-action="import-save"]'); if(importButton){importButton.disabled=count===0;importButton.textContent=`إضافة المحدد كمسودات مخفية (${count})`;}
   };
   document.querySelector('#import-product-rows')?.addEventListener('input', updateRow);
   document.querySelector('#import-product-rows')?.addEventListener('change', updateRow);
