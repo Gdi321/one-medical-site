@@ -36,6 +36,11 @@ begin
     return v_order;
   end if;
 
+  -- Completed orders are terminal: reopening them could consume inventory twice.
+  if v_order.status = 'completed' then
+    raise exception 'الطلب المكتمل لا يمكن تغيير حالته.' using errcode = '22023';
+  end if;
+
   -- Completed orders have already consumed their stock. Moving them between
   -- statuses must never deduct stock a second time.
   v_should_reserve := p_new_status in ('confirmed','preparing','completed')
