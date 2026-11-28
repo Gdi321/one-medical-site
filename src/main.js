@@ -1054,7 +1054,7 @@ function subscribeToPublicDataChanges() {
     clearTimeout(publicDataRefreshTimer);
     publicDataRefreshTimer = setTimeout(async () => {
       try {
-        if (table === 'categories' || table === 'site_public_settings') {
+        if (table === 'categories' || table === 'company_settings') {
           const [nextCategories, nextSettings] = await Promise.all([loadCategories(), loadSettings()]);
           categories = nextCategories;
           settings = nextSettings;
