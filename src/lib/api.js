@@ -41,8 +41,8 @@ export async function createOrder(order) {
 
 export async function signIn(identifier, password) {
   const value = String(identifier || '').trim();
-  const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value);
-  let phone = value.replace(/[^\\d+]/g, '');
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  let phone = value.replace(/[^\d+]/g, '');
   if (!isEmail) {
     if (phone.startsWith('00')) phone = `+${phone.slice(2)}`;
     else if (phone.startsWith('20')) phone = `+${phone}`;
