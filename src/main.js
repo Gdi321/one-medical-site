@@ -328,7 +328,7 @@ async function onSiteClick(e) {
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
   if (action === 'staff-request-open') {
     const form = document.querySelector('#auth-form');
-    form.innerHTML = '<div class="field"><label for="staff-request-message">رسالة للمالك (اختياري)</label><textarea id="staff-request-message" maxlength="1000" rows="4" placeholder="اكتب خبرتك أو القسم الذي ترغب في العمل به"></textarea></div><button class="button button-primary full-button" data-action="staff-request-submit">إرسال طلب الانضمام</button><button class="text-link" data-action="account-home">رجوع</button>';
+    form.innerHTML = '<div class="field"><label for="staff-request-message">رسالة للمالك (اختياري)</label><textarea id="staff-request-message" maxlength="1000" rows="4" placeholder="اكتب خبرتك أو القسم الذي ترغب في العمل به"></textarea></div><button class="button button-primary full-button" data-action="staff-request-submit" type="button">إرسال طلب الانضمام</button><button class="text-link" data-action="account-home">رجوع</button>';
   }
   if (action === 'staff-request-submit') {
     button.disabled = true;
