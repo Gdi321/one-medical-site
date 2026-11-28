@@ -32,6 +32,16 @@ export async function searchProducts(query, options = {}) {
   return data || [];
 }
 
+export async function searchAllProducts(query, options = {}) {
+  const rows = [];
+  for (let offset = 0; ; offset += 100) {
+    const page = await searchProducts(query, { ...options, limit: 100, offset });
+    rows.push(...page);
+    if (page.length < 100) break;
+  }
+  return rows;
+}
+
 export async function createOrder(order) {
   const { data, error } = await requireSupabase().rpc('submit_customer_order', { p_order: order });
   if (error) throw error;
