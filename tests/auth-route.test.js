@@ -39,3 +39,19 @@ test('Auth redirects are scoped to the live site and local development, with ema
   assert.match(config, /enable_anonymous_sign_ins = false/);
   assert.match(client, /flowType: 'pkce'/);
 });
+
+
+test('customer signup and staff access requests are owner-reviewed', async () => {
+  const source = await text('../src/main.js');
+  const api = await text('../src/lib/api.js');
+  const migration = await text('../supabase/migrations/20261128000100_staff_access_requests.sql');
+  assert.match(source, /data-mode="signup"/);
+  assert.match(source, /if \(authMode === 'signup'\)/);
+  assert.match(source, /await signUp\(/);
+  assert.match(source, /data-action="staff-request-submit" type="button"/);
+  assert.match(api, /rpc\('submit_staff_access_request'/);
+  assert.match(api, /rpc\('review_staff_access_request'/);
+  assert.match(migration, /role = 'staff'/);
+  assert.match(migration, /current_profile_role\(\) is distinct from 'owner'/);
+  assert.match(migration, /status in \('pending','approved','rejected'\)/);
+});
