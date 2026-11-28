@@ -56,3 +56,17 @@ test('customer signup and staff access requests are owner-reviewed', async () =>
   assert.match(migration, /current_profile_role\(\) is distinct from 'owner'/);
   assert.match(migration, /status in \('pending','approved','rejected'\)/);
 });
+
+
+test('login uses one email-or-phone identifier and signup returns to login', async () => {
+  const source = await text('../src/main.js');
+  const api = await text('../src/lib/api.js');
+  const styles = await text('../src/style.css');
+  assert.match(source, /name="identifier" type="text"/);
+  assert.match(source, /رقم الموبايل أو البريد الإلكتروني/);
+  assert.match(source, /setAuthMode\('login'\)/);
+  assert.match(source, /if \(data\.session\) \{[\s\S]*?await signOut\(\)/);
+  assert.match(api, /signInWithPassword\(credentials\)/);
+  assert.match(api, /\{ phone, password \}/);
+  assert.match(styles, /\[hidden\] \{ display: none !important; \}/);
+});
