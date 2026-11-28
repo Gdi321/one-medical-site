@@ -55,6 +55,17 @@ export async function signIn(identifier, password) {
   return data;
 }
 
+export async function signUp(email, password, profile) {
+  const { data, error } = await requireSupabase().auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/`, data: {
+    full_name: profile.full_name,
+    organization_name: profile.organization_name,
+    organization_type: profile.organization_type,
+    phone: profile.phone,
+  } } });
+  if (error) throw error;
+  return data;
+}
+
 export async function sendPasswordReset(email) {
   const { error } = await requireSupabase().auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/` });
   if (error) throw error;
