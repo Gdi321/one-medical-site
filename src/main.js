@@ -1,8 +1,8 @@
 import './style.css';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
-  loadSettings, loadCategories, searchProducts, createOrder, signIn,
-  sendPasswordReset, signOut, getProfile, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
+  loadSettings, loadCategories, searchProducts, createOrder, signIn, signUp,
+  sendPasswordReset, signOut, getProfile, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
   replaceOrderItems, updateOrderDetails, listCustomerOrders,
@@ -231,7 +231,7 @@ function siteShell() {
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p><button class="text-link" data-action="admin-open">دخول الإدارة <span>←</span></button></footer>
     ${whatsappUrl() ? `<a class="floating-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">${icons.whatsapp}<span>تواصل معنا</span></a>` : ''}
     <div class="drawer-backdrop" data-action="cart-close"></div><aside class="cart-drawer" aria-label="طلب المنتجات" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">طلب المنتجات</span><h2>قائمة طلبك</h2></div><button class="close-button" data-action="cart-close" aria-label="إغلاق">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="checkout-area" class="checkout-area"></div></aside>
-        <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'دخول الإدارة')}</b><small>خاص بموظفي الإدارة</small></div></div><form id="auth-form"><div class="field"><label for="auth-email">البريد الإلكتروني للموظف</label><input id="auth-email" name="email" type="email" autocomplete="username" required maxlength="254"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول للإدارة</button></form><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">الطلب لا يحتاج بريدًا إلكترونيًا. الدخول هنا لموظفي الشركة فقط.</p></dialog>
+        <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة</label><select id="auth-organization-type" name="organization_type"><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف</label><input id="auth-phone" name="phone" type="tel" maxlength="30"></div><div class="field"><label for="auth-email">البريد الإلكتروني</label><input id="auth-email" name="email" type="email" autocomplete="username" required maxlength="254"></div><div class="field"><label for="auth-password">كلمة المرور (8 أحرف على الأقل)</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
     <dialog id="quick-dialog" class="quick-dialog"><button class="close-button dialog-close" data-action="quick-close" aria-label="إغلاق">×</button><div id="quick-content"></div></dialog>`;
   const sectionKeys=['hero','trust','catalog','about','contact'];
   const requestedOrder=Array.isArray(settings.section_order)?settings.section_order:sectionKeys;
@@ -326,6 +326,27 @@ async function onSiteClick(e) {
   if (action === 'auth-open') openAuth();
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
+  if (action === 'staff-request-open') {
+    const form = document.querySelector('#auth-form');
+    form.innerHTML = '<div class="field"><label for="staff-request-message">رسالة للمالك (اختياري)</label><textarea id="staff-request-message" maxlength="1000" rows="4" placeholder="اكتب خبرتك أو القسم الذي ترغب في العمل به"></textarea></div><button class="button button-primary full-button" data-action="staff-request-submit">إرسال طلب الانضمام</button><button class="text-link" data-action="account-home">رجوع</button>';
+  }
+  if (action === 'staff-request-submit') {
+    button.disabled = true;
+    try {
+      await submitStaffAccessRequest(document.querySelector('#staff-request-message')?.value || '');
+      showToast('تم إرسال طلبك للمالك للمراجعة');
+      await renderCustomerAccount();
+    } catch (error) { showToast(error.message || 'تعذر إرسال الطلب', 'error'); button.disabled = false; }
+  }
+  if (action === 'review-staff-request') {
+    button.disabled = true;
+    try {
+      const approved = button.dataset.approved === 'true';
+      await reviewStaffAccessRequest(button.dataset.id, approved, approved ? ['orders.manage'] : []);
+      showToast(approved ? 'تمت الموافقة على الطلب ومنح صلاحية إدارة الطلبات' : 'تم رفض طلب الانضمام');
+      await renderTeamPanel();
+    } catch (error) { showToast(error.message || 'تعذرت مراجعة الطلب', 'error'); button.disabled = false; }
+  }
   if (action === 'reset-password') resetPassword();
   if (action === 'cart-open') openCart();
   if (action === 'cart-close') closeCart();
@@ -360,13 +381,32 @@ async function openAuth() {
   d.showModal();
   if (session) {
     if (!profile) { try { profile = await getProfile(session.user.id); } catch { profile = null; } }
-    if (!['owner','staff'].includes(profile?.role)) {
-      document.querySelector('#auth-form').innerHTML = '<div class="signed-in"><h3>الطلب لا يحتاج حسابًا</h3><p>أرسل طلبك من السلة برقم الهاتف فقط.</p><button class="text-link" data-action="sign-out">إنهاء الجلسة القديمة</button></div>';
+    if (['owner','staff'].includes(profile?.role)) {
+      document.querySelector('#auth-form').innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-ghost full-button" data-action="admin-open">فتح لوحة الإدارة</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+      document.querySelector('.auth-tabs').hidden = true;
+      document.querySelector('.reset-link').hidden = true;
       return;
     }
-    document.querySelector('#auth-form').innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-ghost full-button" data-action="admin-open">فتح لوحة الإدارة</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+    await renderCustomerAccount();
+    return;
   }
+  document.querySelector('.auth-tabs').hidden = false;
+  setAuthMode('login');
   setTimeout(() => document.querySelector('#auth-email')?.focus(), 50);
+}
+async function renderCustomerAccount() {
+  const form = document.querySelector('#auth-form');
+  document.querySelector('.auth-tabs').hidden = true;
+  document.querySelector('.reset-link').hidden = true;
+  form.innerHTML = '<div class="loading-state compact"><span class="loader"></span><p>نحمّل حسابك...</p></div>';
+  try {
+    const requests = await listStaffAccessRequests();
+    const latest = requests[0];
+    const requestLabel = latest?.status === 'pending' ? 'طلب الانضمام قيد مراجعة المالك' : latest?.status === 'approved' ? 'تمت الموافقة على طلب الانضمام' : latest?.status === 'rejected' ? 'تم رفض الطلب السابق، ويمكنك التقديم مجددًا' : 'لم ترسل طلب انضمام للفريق بعد';
+    form.innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile?.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-ghost full-button" data-action="my-orders">متابعة طلباتي</button><p class="fine-print">${requestLabel}</p><button class="button button-soft full-button" data-action="staff-request-open">${latest?.status === 'pending' ? 'عرض حالة طلب الانضمام' : 'طلب الانضمام لفريق العمل'}</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+  } catch (error) {
+    form.innerHTML = `<div class="signed-in"><h3>تعذر تحميل الحساب</h3><p>${esc(error.message)}</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+  }
 }async function showCustomerOrders() {
   const form = document.querySelector('#auth-form');
   form.innerHTML = '<div class="loading-state compact"><span class="loader"></span><p>نحمّل طلباتك...</p></div>';
@@ -379,7 +419,6 @@ async function openAuth() {
 function setAuthMode(mode) {
   authMode = mode;
   document.querySelectorAll('.auth-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
-  const form = document.querySelector('#auth-form');
   if (session) return;
   document.querySelectorAll('.signup-field').forEach((field) => { field.hidden = mode !== 'signup'; const input=field.querySelector('input,select'); if(input) input.required=mode==='signup'; });
   document.querySelector('#auth-password').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
@@ -393,18 +432,43 @@ async function submitAuth(e) {
   const submit = document.querySelector('#auth-submit');
   submit.disabled = true; submit.textContent = 'جارٍ الاتصال...';
   try {
-    const data = await signIn(String(fd.get('email')).trim(), String(fd.get('password')));
-    const nextProfile = await getProfile(data.session.user.id);
-    if (!['owner','staff'].includes(nextProfile.role)) {
-      await signOut();
-      throw new Error('هذا الدخول مخصص لموظفي الإدارة فقط. العملاء يرسلون الطلب برقم الهاتف بدون حساب.');
+    const email = String(fd.get('email')).trim();
+    const password = String(fd.get('password'));
+    if (authMode === 'signup') {
+      const data = await signUp(email, password, {
+        full_name: String(fd.get('full_name') || '').trim(),
+        organization_name: String(fd.get('organization_name') || '').trim(),
+        organization_type: String(fd.get('organization_type') || ''),
+        phone: String(fd.get('phone') || '').trim(),
+      });
+      if (!data.session) {
+        showToast('تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيده قبل تسجيل الدخول.');
+        e.currentTarget.reset();
+        setAuthMode('login');
+        return;
+      }
+      session = data.session;
+      profile = await getProfile(data.user.id);
+      showToast('تم إنشاء حسابك بنجاح');
+      await openAuth();
+      return;
     }
+    const data = await signIn(email, password);
+    const nextProfile = await getProfile(data.session.user.id);
     session = data.session; profile = nextProfile;
-    document.querySelector('#auth-dialog').close();
-    location.hash = 'admin';
-    showToast('تم تسجيل الدخول للإدارة');
-  } catch (error) { showToast(error.message || 'تعذر تسجيل الدخول', 'error'); }
-  finally { if (document.querySelector('#auth-submit')) { submit.disabled = false; submit.textContent = 'تسجيل الدخول للإدارة'; } }
+    if (['owner','staff'].includes(nextProfile.role)) {
+      document.querySelector('#auth-dialog').close();
+      location.hash = 'admin';
+      showToast('تم تسجيل الدخول للإدارة');
+    } else {
+      await openAuth();
+      showToast('تم تسجيل الدخول إلى حسابك');
+    }
+  } catch (error) { showToast(error.message || 'تعذر إكمال العملية', 'error'); }
+  finally {
+    const currentSubmit = document.querySelector('#auth-submit');
+    if (currentSubmit) { currentSubmit.disabled = false; currentSubmit.textContent = authMode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول'; }
+  }
 }async function resetPassword() {
   const email = document.querySelector('#auth-email').value.trim();
   if (!email) { showToast('أدخل بريدك الإلكتروني أولًا', 'error'); document.querySelector('#auth-email').focus(); return; }
@@ -839,9 +903,10 @@ async function renderSettingsPanel() {
   });
 }
 async function renderTeamPanel() {
-  const users = await listProfiles();
+  const [users, requests] = await Promise.all([listProfiles(), listStaffAccessRequests()]);
   const orgTypes={pharmacy:'صيدلية',distributor:'موزع'};
-  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>الفريق وحسابات المنشآت</h2><p>اعتماد الصيدليات والموزعين يدويًا بعد مراجعة بيانات التواصل، وإدارة أدوار فريق العمل.</p></div></div><form id="team-form" class="inline-form"><label>معرّف الحساب (UUID)<input name="user_id" required placeholder="من جدول الحسابات أدناه"></label><label>الدور<select name="role"><option value="staff">موظف</option><option value="customer">عميل</option></select></label><label>الصلاحيات<select name="permissions" multiple size="4"><option value="products.manage">إدارة المنتجات</option><option value="orders.manage">إدارة الطلبات</option><option value="settings.manage">إدارة الإعدادات</option><option value="users.manage">إدارة الفريق</option></select></label><button class="button button-primary">تحديث الدور</button></form><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>الاسم والمنشأة</th><th>رقم التواصل</th><th>الدور</th><th>اعتماد المنشأة</th><th>الصلاحيات</th><th>معرّف الحساب</th></tr></thead><tbody>${users.map((u) => `<tr><td><b>${esc(u.full_name || '—')}</b><small class="sub-cell">${esc(u.organization_name || '—')} · ${esc(orgTypes[u.organization_type] || '—')}</small></td><td>${esc(u.phone || '—')}</td><td>${u.role==='owner'?'مالك':u.role==='staff'?'موظف':'عميل'}</td><td>${u.role==='customer' ? `<button class="verify-button ${u.business_verified?'verified':''}" data-action="verify-user" data-id="${esc(u.id)}" data-verified="${u.business_verified}">${u.business_verified?'معتمد · إلغاء':'بانتظار الاعتماد · اعتماد'}</button>` : '—'}</td><td>${esc((u.staff_permissions || []).join('، ') || '—')}</td><td class="uuid-cell">${esc(u.id)}</td></tr>`).join('') || '<tr><td colspan="6" class="table-empty">لا توجد حسابات بعد.</td>'}</tbody></table></div>`;
+  const pending = requests.filter((request) => request.status === 'pending');
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>طلبات الانضمام للفريق</h2><p>راجع الطلبات ووافق أو ارفض. الموافقة تمنح صلاحية إدارة الطلبات فقط ويمكن تعديلها لاحقًا.</p></div><span class="summary-chip">${pending.length} طلب قيد المراجعة</span></div><div class="orders-list">${pending.map((request) => `<article class="order-card"><div class="order-card-head"><b>${esc(request.full_name)}</b><small>${new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium'}).format(new Date(request.created_at))}</small></div><p>${esc(request.email)} · ${esc(request.phone)}</p><p>${esc(request.message || 'بدون رسالة إضافية')}</p><div class="order-actions"><button class="button button-primary" data-action="review-staff-request" data-id="${esc(request.id)}" data-approved="true">موافقة ومنح صلاحية الطلبات</button><button class="button button-soft" data-action="review-staff-request" data-id="${esc(request.id)}" data-approved="false">رفض الطلب</button></div></article>`).join('') || '<p class="table-empty">لا توجد طلبات انضمام معلّقة.</p>'}</div><div class="panel-heading"><div><h2>إدارة الحسابات والصلاحيات</h2><p>تعديل الأدوار والصلاحيات للحسابات الموجودة.</p></div></div><form id="team-form" class="inline-form"><label>معرّف الحساب (UUID)<input name="user_id" required placeholder="من جدول الحسابات أدناه"></label><label>الدور<select name="role"><option value="staff">موظف</option><option value="customer">عميل</option></select></label><label>الصلاحيات<select name="permissions" multiple size="4"><option value="products.manage">إدارة المنتجات</option><option value="orders.manage">إدارة الطلبات</option><option value="settings.manage">إدارة الإعدادات</option><option value="users.manage">إدارة الفريق</option></select></label><button class="button button-primary">تحديث الدور</button></form><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>الاسم والمنشأة</th><th>رقم التواصل</th><th>الدور</th><th>اعتماد المنشأة</th><th>الصلاحيات</th><th>معرّف الحساب</th></tr></thead><tbody>${users.map((u) => `<tr><td><b>${esc(u.full_name || '—')}</b><small class="sub-cell">${esc(u.organization_name || '—')} · ${esc(orgTypes[u.organization_type] || '—')}</small></td><td>${esc(u.phone || '—')}</td><td>${u.role==='owner'?'مالك':u.role==='staff'?'موظف':'عميل'}</td><td>${u.role==='customer' ? `<button class="verify-button ${u.business_verified?'verified':''}" data-action="verify-user" data-id="${esc(u.id)}" data-verified="${u.business_verified}">${u.business_verified?'معتمد · إلغاء':'بانتظار الاعتماد · اعتماد'}</button>` : '—'}</td><td>${esc((u.staff_permissions || []).join('، ') || '—')}</td><td class="uuid-cell">${esc(u.id)}</td></tr>`).join('') || '<tr><td colspan="6" class="table-empty">لا توجد حسابات بعد.</td>'}</tbody></table></div>`;
   document.querySelector('#team-form').addEventListener('submit', async (e) => { e.preventDefault(); const d = new FormData(e.currentTarget); try { await setStaffPermissions(String(d.get('user_id')).trim(), String(d.get('role')), d.getAll('permissions')); showToast('تم تحديث صلاحيات الحساب'); await renderTeamPanel(); } catch (error) { showToast(error.message,'error'); } });
 }
 function downloadMonthlyOrdersCsv() {
