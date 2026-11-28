@@ -1055,11 +1055,27 @@ function subscribeToPublicDataChanges() {
     publicDataRefreshTimer = setTimeout(async () => {
       try {
         if (table === 'categories' || table === 'company_settings') {
+          const selected = document.querySelector('#category-filter')?.value || '';
+          const settingsChanged = table === 'company_settings';
+          const viewState = settingsChanged ? {
+            query: document.querySelector('#search')?.value || '',
+            price: document.querySelector('#price-filter')?.value || '50000',
+            stock: Boolean(document.querySelector('#stock-filter')?.checked),
+            discounted: Boolean(document.querySelector('#discount-filter')?.checked),
+            scrollY: window.scrollY,
+          } : null;
           const [nextCategories, nextSettings] = await Promise.all([loadCategories(), loadSettings()]);
           categories = nextCategories;
           settings = nextSettings;
-          if (location.hash !== '#admin' && document.querySelector('#category-filter')) {
-            const selected = document.querySelector('#category-filter').value;
+          if (location.hash !== '#admin' && settingsChanged && document.querySelector('#product-grid')) {
+            siteShell();
+            renderCategories();
+            document.querySelector('#search').value = viewState.query;
+            document.querySelector('#price-filter').value = viewState.price;
+            document.querySelector('#stock-filter').checked = viewState.stock;
+            document.querySelector('#discount-filter').checked = viewState.discounted;
+            window.scrollTo({ top: viewState.scrollY, behavior: 'instant' });
+          } else if (location.hash !== '#admin' && document.querySelector('#category-filter')) {
             renderCategories();
             document.querySelector('#category-filter').value = categories.some((item) => item.id === selected) ? selected : '';
           }
