@@ -100,7 +100,7 @@ let activeOrderSort = 'newest';
 let activeOrdersMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
 let importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
 let activeImportPage = 1;
-let importSourceName = 'معاينة ملف أكتوبر المحفوظة';
+let importSourceName = 'قائمة المنتجات المحفوظة للمراجعة';
 let importPdfPageTexts = [];
 let importPdfWarnings = [];
 let importPdfStatus = 'الملف يُقرأ داخل المتصفح ولا يُرسل إلى الخادم.';
@@ -679,7 +679,18 @@ async function renderProductImportPanel() {
   activeAdminProducts = await listAdminProducts();
   const normalize = (value) => String(value || '').toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim();
   const existingNames = new Set(activeAdminProducts.map((product) => normalize(product.name_ar)));
-  importCatalogRows.forEach((row) => { row.duplicate = existingNames.has(normalize(row.name_ar)); if (row.name_missing || row.duplicate) row.selected = false; });
+  const seenImportNames = new Set();
+  const categoryAliases = new Map([['العناية بالبشرة', 'العناية']]);
+  importCatalogRows.forEach((row) => {
+    const nameKey = normalize(row.name_ar);
+    row.duplicate = Boolean(nameKey && existingNames.has(nameKey));
+    row.duplicateInFile = Boolean(nameKey && seenImportNames.has(nameKey));
+    if (nameKey) seenImportNames.add(nameKey);
+    const categoryKey = normalize(row.category_name);
+    const canonicalCategory = categoryAliases.get(categoryKey);
+    if (canonicalCategory && importCategories.some((category) => normalize(category.name_ar) === normalize(canonicalCategory))) row.category_name = canonicalCategory;
+    if (row.name_missing || row.duplicate || row.duplicateInFile) row.selected = false;
+  });
   const pageValues = [...new Set(importCatalogRows.map((row) => Number(row.source_page) || 1))].sort((a, b) => a - b);
   if (!pageValues.length) pageValues.push(1);
   if (!pageValues.includes(activeImportPage)) activeImportPage = pageValues[0];
@@ -697,10 +708,10 @@ async function renderProductImportPanel() {
       textDetails.querySelector('pre').textContent = pageText?.text || '';
     }
     const tableBody = document.querySelector('#import-product-rows');
-    if (tableBody) tableBody.innerHTML = pageRows.map((row) => `<tr class="${row.name_missing || row.duplicate || row.price_needs_review ? 'import-row-review' : ''}"><td><input type="checkbox" aria-label="اختيار المنتج ${row.index + 1}" data-import-index="${row.index}" data-import-field="selected" ${row.selected ? 'checked' : ''} ${row.name_missing || row.duplicate || row.imported ? 'disabled' : ''}></td><td><input data-import-index="${row.index}" data-import-field="name_ar" value="${esc(row.name_ar)}" maxlength="180" placeholder="اكتب اسم المنتج"></td><td><input data-import-index="${row.index}" data-import-field="price" type="number" min="0.01" step="0.01" value="${Number(row.price) || ''}" placeholder="سعر المستهلك"></td><td><select data-import-index="${row.index}" data-import-field="category_name">${categoryOptions(row.category_name)}</select></td><td><input data-import-index="${row.index}" data-import-field="stock" type="number" min="0" step="1" value="${Number(row.stock) || 0}"></td><td><label class="import-image-picker">صورة<input data-import-index="${row.index}" data-import-field="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label><small data-import-image-name="${row.index}">${esc(row.image_file?.name || 'اختياري')}</small></td><td><small>صفحة ${row.source_page}${row.source_mode ? ` · ${row.source_mode}` : ''}${row.confidence != null ? ` · دقة القراءة ${Math.round(row.confidence)}%` : ''}${row.name_missing ? ' · اكتب الاسم' : row.duplicate ? ' · موجود بالفعل' : row.price_needs_review ? ' · راجع سعر المستهلك' : ' · راجع الاسم'}</small><button type="button" class="table-action import-row-delete" data-action="import-row-delete" data-import-index="${row.index}">حذف الصف</button></td></tr>`).join('') || '<tr><td colspan="7" class="table-empty">لا توجد منتجات في هذه الصفحة. أضف صفًا يدويًا أو ارفع ملف PDF.</td></tr>';
+    if (tableBody) tableBody.innerHTML = pageRows.map((row) => `<tr class="${row.name_missing || row.duplicate || row.duplicateInFile || row.price_needs_review ? 'import-row-review' : ''}"><td><input type="checkbox" aria-label="اختيار المنتج ${row.index + 1}" data-import-index="${row.index}" data-import-field="selected" ${row.selected ? 'checked' : ''} ${row.name_missing || row.duplicate || row.duplicateInFile || row.imported ? 'disabled' : ''}></td><td><input data-import-index="${row.index}" data-import-field="name_ar" value="${esc(row.name_ar)}" maxlength="180" placeholder="اكتب اسم المنتج"></td><td><input data-import-index="${row.index}" data-import-field="price" type="number" min="0.01" step="0.01" value="${Number(row.price) || ''}" placeholder="سعر المستهلك"></td><td><select data-import-index="${row.index}" data-import-field="category_name">${categoryOptions(row.category_name)}</select></td><td><input data-import-index="${row.index}" data-import-field="stock" type="number" min="0" step="1" value="${Number(row.stock) || 0}"></td><td><label class="import-image-picker">صورة<input data-import-index="${row.index}" data-import-field="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label><small data-import-image-name="${row.index}">${esc(row.image_file?.name || 'اختياري')}</small></td><td><small>صفحة ${row.source_page}${row.source_mode ? ` · ${row.source_mode}` : ''}${row.confidence != null ? ` · دقة القراءة ${Math.round(row.confidence)}%` : ''}${row.name_missing ? ' · اكتب الاسم' : row.duplicate ? ' · موجود بالفعل' : row.duplicateInFile ? ' · اسم مكرر في الملف' : row.price_needs_review ? ' · راجع سعر المستهلك' : ' · راجع الاسم'}</small><button type="button" class="table-action import-row-delete" data-action="import-row-delete" data-import-index="${row.index}">حذف الصف</button></td></tr>`).join('') || '<tr><td colspan="7" class="table-empty">لا توجد منتجات في هذه الصفحة. أضف صفًا يدويًا أو ارفع ملف PDF.</td></tr>';
   };
   const selectedCount = importCatalogRows.filter((row) => row.selected).length;
-  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إضافة المنتجات من ملف PDF</h2><p>${esc(importSourceName)} · ${importCatalogRows.length} منتجًا للمعاينة. السعر المعتمد هو «سعر المستهلك» فقط؛ السعر والخصم غير منقولين.</p></div><span class="summary-chip">${selectedCount} محدد</span></div><div class="import-pdf-controls"><label class="import-pdf-file-label">رفع ملف PDF<input id="import-pdf-file" type="file" accept="application/pdf,.pdf"></label><button class="button button-soft" data-action="import-add-manual">إضافة منتج يدوي</button><button class="button button-ghost" data-action="import-reset-sample">استعادة معاينة أكتوبر</button><div class="import-pdf-progress-wrap"><progress id="import-pdf-progress" max="1" value="${importPdfProgress}"></progress><small id="import-pdf-status" role="status">${esc(importPdfStatus)}</small></div></div><div class="import-preview-note"><b>راجع قبل الاستيراد</b><p>تقدر تعدل الاسم والسعر والتصنيف والكمية بنفسك. ملف PDF لا يحتوي صورًا فردية؛ ارفع صورة المنتج الأصلية من عمود الصورة أو بعد الإضافة. قراءة OCR مساعدة وتحتاج مراجعة.</p>${importPdfWarnings.map((warning) => `<p class="import-pdf-warning">${esc(warning)}</p>`).join('')}</div><details id="import-page-text-details" class="import-page-text-details" hidden><summary></summary><pre></pre></details><div class="import-preview-toolbar"><label>صفحة PDF<select id="import-page">${pageValues.map((page) => `<option value="${page}" ${page === activeImportPage ? 'selected' : ''}>صفحة ${page} · ${pageCounts[page]} منتج</option>`).join('')}</select></label><span id="import-page-count"></span><button class="button button-soft" data-action="import-select-page" data-selected="true">اختيار الصفحة</button><button class="button button-ghost" data-action="import-select-page" data-selected="false">إلغاء اختيار الصفحة</button><button class="button button-primary" data-action="import-save" ${selectedCount ? '' : 'disabled'}>إضافة المحدد وإتاحته للطلب (${selectedCount})</button></div><div class="admin-table-wrap import-preview-table"><table class="admin-table"><thead><tr><th>اختيار</th><th>اسم المنتج</th><th>سعر المستهلك</th><th>التصنيف</th><th>الكمية</th><th>صورة أصلية</th><th>المراجعة والحذف</th></tr></thead><tbody id="import-product-rows"></tbody></table></div>`;
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إضافة المنتجات من ملف PDF</h2><p>${esc(importSourceName)} · ${importCatalogRows.length} منتجًا للمعاينة. السعر المعتمد هو «سعر المستهلك» فقط؛ السعر والخصم غير منقولين.</p></div><span class="summary-chip">${selectedCount} محدد</span></div><div class="import-pdf-controls"><label class="import-pdf-file-label">رفع ملف PDF<input id="import-pdf-file" type="file" accept="application/pdf,.pdf"></label><button class="button button-soft" data-action="import-add-manual">إضافة منتج يدوي</button><div class="import-pdf-progress-wrap"><progress id="import-pdf-progress" max="1" value="${importPdfProgress}"></progress><small id="import-pdf-status" role="status">${esc(importPdfStatus)}</small></div></div><div class="import-preview-note"><b>راجع قبل الاستيراد</b><p>تقدر تعدل الاسم والسعر والتصنيف والكمية بنفسك. ملف PDF لا يحتوي صورًا فردية؛ ارفع صورة المنتج الأصلية من عمود الصورة أو بعد الإضافة. قراءة OCR مساعدة وتحتاج مراجعة.</p>${importPdfWarnings.map((warning) => `<p class="import-pdf-warning">${esc(warning)}</p>`).join('')}</div><details id="import-page-text-details" class="import-page-text-details" hidden><summary></summary><pre></pre></details><div class="import-preview-toolbar"><label>صفحة PDF<select id="import-page">${pageValues.map((page) => `<option value="${page}" ${page === activeImportPage ? 'selected' : ''}>صفحة ${page} · ${pageCounts[page]} منتج</option>`).join('')}</select></label><span id="import-page-count"></span><button class="button button-soft" data-action="import-select-page" data-selected="true">اختيار الصفحة</button><button class="button button-ghost" data-action="import-select-page" data-selected="false">إلغاء اختيار الصفحة</button><button class="button button-primary" data-action="import-save" ${selectedCount ? '' : 'disabled'}>إضافة المحدد كمسودات مخفية (${selectedCount})</button></div><div class="admin-table-wrap import-preview-table"><table class="admin-table"><thead><tr><th>اختيار</th><th>اسم المنتج</th><th>سعر المستهلك</th><th>التصنيف</th><th>الكمية</th><th>صورة أصلية</th><th>المراجعة والحذف</th></tr></thead><tbody id="import-product-rows"></tbody></table></div>`;
   renderPage();
   document.querySelector('#import-page')?.addEventListener('change', (event) => { activeImportPage = Number(event.target.value); renderPage(); });
   const updateRow = (event) => {
@@ -945,16 +956,20 @@ async function importSelectedProducts(button) {
   if (selected.some((row) => !row.category_name)) return showToast('اختر تصنيفًا لكل منتج محدد.', 'error');
   if (selected.some((row) => row.image_file && (!['image/jpeg', 'image/png', 'image/webp'].includes(row.image_file.type) || row.image_file.size > 4 * 1024 * 1024))) return showToast('صورة المنتج يجب أن تكون JPG أو PNG أو WebP وبحجم لا يتجاوز 4MB.', 'error');
   const importCategories = await listAdminCategories();
-  const categoryIds = new Map(importCategories.map((category) => [category.name_ar, category.id]));
-  const knownNames = new Set(activeAdminProducts.map((product) => String(product.name_ar).toLowerCase().replace(/\s+/g, ' ').trim()));
-  const skipped = selected.filter((row) => knownNames.has(row.name_ar.toLowerCase().replace(/\s+/g, ' ').trim()));
-  const rows = selected.filter((row) => !knownNames.has(row.name_ar.toLowerCase().replace(/\s+/g, ' ').trim()));
+  const categoryAliases = new Map([['العناية بالبشرة', 'العناية']]);
+  const categoryIds = new Map(importCategories.map((category) => [String(category.name_ar).toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim(), category.id]));
+  const knownNames = new Set(activeAdminProducts.map((product) => String(product.name_ar).toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim()));
+  const selectedNameKeys = selected.map((row) => row.name_ar.toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim());
+  if (new Set(selectedNameKeys).size !== selectedNameKeys.length) return showToast('يوجد اسم مكرر ضمن المنتجات المحددة. راجع الصفوف المكررة قبل الاستيراد.', 'error');
+  const skipped = selected.filter((row) => knownNames.has(row.name_ar.toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim()));
+  const rows = selected.filter((row) => !knownNames.has(row.name_ar.toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim()));
   if (!rows.length) return showToast('المنتجات المحددة موجودة بالفعل في الكتالوج.', 'error');
-  const missingCategories = [...new Set(rows.map((row) => row.category_name).filter((name) => !categoryIds.has(name)))];
+  const canonicalCategoryName = (name) => categoryAliases.get(String(name || '').toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim()) || String(name || '').toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim();
+  const missingCategories = [...new Set(rows.map((row) => row.category_name).filter((name) => !categoryIds.has(canonicalCategoryName(name))))];
   if (missingCategories.length) return showToast(`التصنيفات غير موجودة: ${missingCategories.join('، ')}`, 'error');
   const payload = rows.map((row) => ({
-    id: crypto.randomUUID(), name_ar: row.name_ar.trim(), price: Number(row.price), category_id: categoryIds.get(row.category_name),
-    stock: Number(row.stock), sort_order: row.source_page * 10000 + row.source_row * 10 + (row.source_side === 'right' ? 1 : 0), is_active: true,
+    id: crypto.randomUUID(), name_ar: row.name_ar.trim(), price: Number(row.price), category_id: categoryIds.get(canonicalCategoryName(row.category_name)),
+    stock: Number(row.stock), sort_order: row.source_page * 10000 + row.source_row * 10 + (row.source_side === 'right' ? 1 : 0), is_active: false,
   }));
   button.disabled = true; button.textContent = 'جارٍ الاستيراد...';
   try {
@@ -969,9 +984,9 @@ async function importSelectedProducts(button) {
       } catch { imageErrors += 1; }
     }
     rows.forEach((row) => { row.selected = false; row.imported = true; });
-    showToast(`تمت إضافة ${rows.length} منتج وإتاحتها للطلب فورًا${skipped.length ? ` · تم تجاوز ${skipped.length} مكرر` : ''}${imageErrors ? ` · تعذر رفع ${imageErrors} صورة` : ''}`);
+    showToast(`تمت إضافة ${rows.length} منتج كمسودات مخفية${skipped.length ? ` · تم تجاوز ${skipped.length} موجود بالفعل` : ''}${imageErrors ? ` · تعذر رفع ${imageErrors} صورة` : ''}`);
     await renderProductImportPanel();
-  } catch (error) { showToast(error.message || 'تعذر استيراد المنتجات', 'error'); button.disabled = false; button.textContent = 'إضافة المحدد وإتاحته للطلب'; }
+  } catch (error) { showToast(error.message || 'تعذر استيراد المنتجات', 'error'); button.disabled = false; button.textContent = 'إضافة المحدد كمسودات مخفية'; }
 }
 
 async function onAdminClick(e) {
@@ -1007,18 +1022,7 @@ async function onAdminClick(e) {
     const row = importCatalogRows[Number(b.dataset.importIndex)];
     if (row) { importCatalogRows.splice(Number(b.dataset.importIndex), 1); await renderProductImportPanel(); showToast('تم حذف الصف من المعاينة'); }
   }
-  if (b.dataset.action === 'import-reset-sample') {
-    importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
-    importSourceName = 'معاينة ملف أكتوبر المحفوظة';
-    importPdfPageTexts = [];
-    importPdfWarnings = [];
-    importPdfStatus = 'الملف يُقرأ داخل المتصفح ولا يُرسل إلى الخادم.';
-    importPdfProgress = 0;
-    activeImportPage = 1;
-    await renderProductImportPanel();
-    showToast('تمت استعادة معاينة أكتوبر');
-  }
-  if (b.dataset.action === 'import-save') await importSelectedProducts(b);
+    if (b.dataset.action === 'import-save') await importSelectedProducts(b);
   if (b.dataset.action === 'order-save') { const id=b.dataset.id; const status=document.querySelector(`[data-order-status="${CSS.escape(id)}"]`).value; const note=document.querySelector(`[data-order-note="${CSS.escape(id)}"]`).value; b.disabled=true; try { await changeOrderStatus(id,status,note); showToast('تم تحديث حالة الطلب وتسجيل التغيير'); await renderOrdersPanel(); } catch (error) { showToast(error.message,'error'); b.disabled=false; } }
   if (b.dataset.action === 'order-details-save') {
     const id=b.dataset.id; const card=b.closest('.order-card'); const get=(key)=>card.querySelector(`[data-detail="${key}"]`).value;
