@@ -915,10 +915,10 @@ async function importSelectedProducts(button) {
   if (selected.some((row) => !row.name_ar.trim() || row.name_missing || !Number.isFinite(Number(row.price)) || Number(row.price) <= 0 || !Number.isInteger(Number(row.stock)) || Number(row.stock) < 0)) {
     return showToast('راجع اسم كل منتج وسعره وكميته قبل الاستيراد.', 'error');
   }
-  if (selected.some((row) => !row.category_id || !validCategoryIds.has(row.category_id))) return showToast('وزّع المنتجات المحددة على تصنيف موجود قبل الاعتماد.', 'error');
-  if (selected.some((row) => row.image_file && (!['image/jpeg', 'image/png', 'image/webp'].includes(row.image_file.type) || row.image_file.size > 4 * 1024 * 1024))) return showToast('صورة المنتج يجب أن تكون JPG أو PNG أو WebP وبحجم لا يتجاوز 4MB.', 'error');
   const importCategories = await listAdminCategories();
   const validCategoryIds = new Set(importCategories.map((category) => category.id));
+  if (selected.some((row) => !row.category_id || !validCategoryIds.has(row.category_id))) return showToast('وزّع المنتجات المحددة على تصنيف موجود قبل الاعتماد.', 'error');
+  if (selected.some((row) => row.image_file && (!['image/jpeg', 'image/png', 'image/webp'].includes(row.image_file.type) || row.image_file.size > 4 * 1024 * 1024))) return showToast('صورة المنتج يجب أن تكون JPG أو PNG أو WebP وبحجم لا يتجاوز 4MB.', 'error');
   const knownNames = new Set(activeAdminProducts.map((product) => String(product.name_ar).toLowerCase().replace(/\s+/g, ' ').trim()));
   const skipped = selected.filter((row) => knownNames.has(row.name_ar.toLowerCase().replace(/\s+/g, ' ').trim()));
   const rows = selected.filter((row) => !knownNames.has(row.name_ar.toLowerCase().replace(/\s+/g, ' ').trim()));
