@@ -392,7 +392,7 @@ async function openAuth() {
   }
   document.querySelector('.auth-tabs').hidden = false;
   setAuthMode('login');
-  setTimeout(() => document.querySelector('#auth-email')?.focus(), 50);
+  setTimeout(() => document.querySelector('#auth-identifier')?.focus(), 50);
 }
 async function renderCustomerAccount() {
   const form = document.querySelector('#auth-form');
