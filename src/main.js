@@ -653,7 +653,7 @@ async function renderProductImportPanel() {
     const name = String(value || '').normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
     const exact = importCategories.find((category) => category.name_ar.normalize('NFKC').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').trim() === name);
     if (exact) return exact.id;
-    if (/بشره|شعر|عنايه|جلد/.test(name)) return importCategories.find((category) => /عنايه/.test(category.name_ar))?.id || '';
+    if (/بشر|شعر|عناي|جلد/.test(name)) return importCategories.find((category) => /عناي/.test(category.name_ar))?.id || '';
     if (/طبي|مستلزمات|مشرط|سرنج|حقن|شاش|كمام|جوانتي/.test(name)) return importCategories.find((category) => /طبي|مستلزمات/.test(category.name_ar))?.id || '';
     if (/تجميل|عطور|beauty/.test(name)) return importCategories.find((category) => /تجميل|عطور/.test(category.name_ar))?.id || '';
     return '';
