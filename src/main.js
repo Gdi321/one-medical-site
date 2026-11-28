@@ -279,17 +279,15 @@ async function runSearch(query = '', showSuggestions = false) {
       maxPrice: Number(document.querySelector('#price-filter')?.value || 50000),
       onlyAvailable: Boolean(document.querySelector('#stock-filter')?.checked),
       onlyDiscounted: Boolean(document.querySelector('#discount-filter')?.checked),
-      limit: showSuggestions ? 6 : 100,
+      limit: 100,
     };
-    const rows = showSuggestions ? await searchProducts(query, opts) : await searchAllProducts(query, opts);
+    const rows = await searchAllProducts(query, opts);
     if (requestRevision !== catalogRequestRevision) return;
     if (showSuggestions && query.trim().length > 1) {
       const suggestion = document.querySelector('#suggestions');
       suggestion.innerHTML = rows.slice(0, 5).map((p) => `<button class="suggestion-item" data-action="suggestion" data-id="${esc(p.id)}"><img src="${esc(productImage(p))}" alt=""><span>${esc(p.name_ar)}<small>${esc(p.category_name || '')}</small></span><b>${fmt(productPrice(p))}</b></button>`).join('') || '<div class="suggestion-empty">لا توجد اقتراحات مطابقة</div>';
       suggestion.hidden = false;
       products = rows;
-      if (grid && rows.length) grid.innerHTML = rows.map(productCard).join('');
-      return;
     }
     products = rows;
     if (!grid) return;
