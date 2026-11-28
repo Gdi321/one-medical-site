@@ -6,7 +6,7 @@ import {
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
   replaceOrderItems, updateOrderDetails, listCustomerOrders,
-  listAdminCategories, saveCategory, setCategoryActive, deleteProduct, importProductsBatch, applyBulkDiscount,
+  listAdminCategories, saveCategory, setCategoryActive, deleteProduct, importProductsBatch, activateHiddenCatalogProducts, applyBulkDiscount,
 } from './lib/api.js';
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
@@ -584,17 +584,18 @@ async function renderAdmin() {
 }
 function can(permission) { if (permission === 'users.manage') return profile?.role === 'owner'; return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission); }
 function adminNav() {
-  const items = [['orders','الطلبات والتقارير','orders.manage'],['products','المنتجات','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
+  const items = [['orders','الطلبات والتقارير','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
   return items.filter(([, , perm]) => can(perm)).map(([id,label]) => `<button class="admin-tab ${adminTab === id ? 'active' : ''}" data-action="admin-tab" data-tab="${id}">${label}${id === 'orders' && activeOrders.length ? `<i>${activeOrders.length}</i>` : ''}</button>`).join('');
 }
 async function renderAdminTab() {
   const content = document.querySelector('#admin-content');
   if (!content) return;
-  if (!can({orders:'orders.manage',products:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
+  if (!can({orders:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
   content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
   try {
     if (adminTab === 'orders') await renderOrdersPanel();
     if (adminTab === 'products') await renderProductsPanel();
+    if (adminTab === 'import') await renderProductImportPanel();
     if (adminTab === 'inventory') await renderInventoryPanel();
     if (adminTab === 'offers') await renderOffersPanel();
     if (adminTab === 'categories') await renderCategoriesPanel();
@@ -619,8 +620,9 @@ async function renderOrdersPanel() {
 }
 async function renderProductsPanel() {
   activeAdminProducts = await listAdminProducts();
+  const hiddenProductCount = activeAdminProducts.filter((product) => !product.is_active).length;
   const categoryOptions = (await loadCategories()).map((c) => `<option value="${esc(c.id)}">${esc(c.name_ar)}</option>`).join('');
-  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إدارة المنتجات</h2><p>عدّل التفاصيل والسعر والمخزون، وحدد ترتيب المنتج في الموقع.</p></div><div class="product-heading-actions"><button class="button button-primary" data-action="product-new">＋ منتج جديد</button></div></div><form id="product-form" class="admin-form product-form" hidden><input name="id" type="hidden"><div class="form-title"><h3 id="product-form-title">إضافة منتج</h3><button type="button" class="text-link" data-action="product-cancel">إلغاء</button></div><div class="form-grid"><label>اسم المنتج بالعربية *<input name="name_ar" required maxlength="180"></label><label>التصنيف<select name="category_id"><option value="">بدون تصنيف</option>${categoryOptions}</select></label><label>الكود<input name="code" maxlength="80"></label><label>الباركود<input name="barcode" maxlength="80"></label><label>الشركة المصنعة<input name="manufacturer" maxlength="120"></label><label>السعر بالجنيه *<input name="price" type="number" min="0.01" step="0.01" required></label><label>سعر الخصم<input name="discount_price" type="number" min="0.01" step="0.01"></label><label>الكمية المتاحة *<input name="stock" type="number" min="0" step="1" required></label><label>ترتيب الظهور<input name="sort_order" type="number" min="0" step="1" value="0"></label><label>بداية الخصم<input name="discount_starts_at" type="datetime-local"></label><label>نهاية الخصم<input name="discount_ends_at" type="datetime-local"></label><label class="file-field">صورة المنتج (حتى 4MB)<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="wide-field">الوصف<textarea name="description_ar" rows="3" maxlength="1500"></textarea></label><label>عنوان صفحة المنتج في Google<input name="seo_title" maxlength="180" placeholder="اختياري — يُستخدم اسم المنتج تلقائيًا"></label><label class="wide-field">وصف صفحة المنتج في Google<textarea name="seo_description" rows="2" maxlength="320" placeholder="اختياري — يُستخدم وصف المنتج تلقائيًا"></textarea></label><label class="check-filter"><input name="is_active" type="checkbox" checked><span>عرض المنتج في الموقع</span></label></div><button class="button button-primary" type="submit">حفظ المنتج</button></form><div class="product-table-toolbar"><span>ترتيب الجدول</span><select id="product-table-sort"><option value="sort_order">ترتيب الظهور</option><option value="name_ar">الاسم</option><option value="price">السعر</option><option value="stock">المخزون</option></select><small>تغيير الترتيب من هنا للعرض فقط؛ رتّب المنتجات في الموقع من خانة «ترتيب الظهور» عند تعديل المنتج.</small></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>المنتج</th><th>التصنيف</th><th>السعر</th><th>المخزون</th><th>الترتيب</th><th>الظهور</th><th></th></tr></thead><tbody id="admin-product-rows">${activeAdminProducts.length ? activeAdminProducts.map(adminProductRow).join('') : '<tr><td colspan="7" class="table-empty">لا توجد منتجات بعد. أضف أول منتج من زر «منتج جديد».</td></tr>'}</tbody></table></div>`;
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إدارة المنتجات</h2><p>عدّل التفاصيل والسعر والمخزون، وحدد ترتيب المنتج في الموقع.</p></div><div class="product-heading-actions"><button class="button button-soft" data-action="admin-tab" data-tab="import">تبويب PDF</button><button class="button button-primary" data-action="products-show-hidden" ${hiddenProductCount === 650 ? '' : 'disabled'}>إظهار المنتجات المخفية (${hiddenProductCount})</button><button class="button button-primary" data-action="product-new">＋ منتج جديد</button></div></div><form id="product-form" class="admin-form product-form" hidden><input name="id" type="hidden"><div class="form-title"><h3 id="product-form-title">إضافة منتج</h3><button type="button" class="text-link" data-action="product-cancel">إلغاء</button></div><div class="form-grid"><label>اسم المنتج بالعربية *<input name="name_ar" required maxlength="180"></label><label>التصنيف<select name="category_id"><option value="">بدون تصنيف</option>${categoryOptions}</select></label><label>الكود<input name="code" maxlength="80"></label><label>الباركود<input name="barcode" maxlength="80"></label><label>الشركة المصنعة<input name="manufacturer" maxlength="120"></label><label>السعر بالجنيه *<input name="price" type="number" min="0.01" step="0.01" required></label><label>سعر الخصم<input name="discount_price" type="number" min="0.01" step="0.01"></label><label>الكمية المتاحة *<input name="stock" type="number" min="0" step="1" required></label><label>ترتيب الظهور<input name="sort_order" type="number" min="0" step="1" value="0"></label><label>بداية الخصم<input name="discount_starts_at" type="datetime-local"></label><label>نهاية الخصم<input name="discount_ends_at" type="datetime-local"></label><label class="file-field">صورة المنتج (حتى 4MB)<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="wide-field">الوصف<textarea name="description_ar" rows="3" maxlength="1500"></textarea></label><label>عنوان صفحة المنتج في Google<input name="seo_title" maxlength="180" placeholder="اختياري — يُستخدم اسم المنتج تلقائيًا"></label><label class="wide-field">وصف صفحة المنتج في Google<textarea name="seo_description" rows="2" maxlength="320" placeholder="اختياري — يُستخدم وصف المنتج تلقائيًا"></textarea></label><label class="check-filter"><input name="is_active" type="checkbox" checked><span>عرض المنتج في الموقع</span></label></div><button class="button button-primary" type="submit">حفظ المنتج</button></form><div class="product-table-toolbar"><span>ترتيب الجدول</span><select id="product-table-sort"><option value="sort_order">ترتيب الظهور</option><option value="name_ar">الاسم</option><option value="price">السعر</option><option value="stock">المخزون</option></select><small>تغيير الترتيب من هنا للعرض فقط؛ رتّب المنتجات في الموقع من خانة «ترتيب الظهور» عند تعديل المنتج.</small></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>المنتج</th><th>التصنيف</th><th>السعر</th><th>المخزون</th><th>الترتيب</th><th>الظهور</th><th></th></tr></thead><tbody id="admin-product-rows">${activeAdminProducts.length ? activeAdminProducts.map(adminProductRow).join('') : '<tr><td colspan="7" class="table-empty">لا توجد منتجات بعد. أضف أول منتج من زر «منتج جديد».</td></tr>'}</tbody></table></div>`;
   document.querySelector('#product-form')?.addEventListener('submit', saveProductForm);
   document.querySelector('#product-table-sort')?.addEventListener('change',(e)=>{const key=e.target.value;const rows=[...activeAdminProducts].sort((a,b)=>key==='name_ar'?String(a.name_ar).localeCompare(String(b.name_ar),'ar'):Number(a[key]||0)-Number(b[key]||0));document.querySelector('#admin-product-rows').innerHTML=rows.length?rows.map(adminProductRow).join(''):'<tr><td colspan="7" class="table-empty">لا توجد منتجات بعد.</td></tr>';});
 }
@@ -676,23 +678,22 @@ async function renderProductImportPanel() {
   activeAdminProducts = await listAdminProducts();
   const normalize = (value) => String(value || '').toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim();
   const existingNames = new Set(activeAdminProducts.map((product) => normalize(product.name_ar)));
-  const seenImportNames = new Set();
-  const categoryAliases = new Map([['العناية بالبشرة', 'العناية']]);
-  importCatalogRows.forEach((row) => {
-    const nameKey = normalize(row.name_ar);
-    row.duplicate = Boolean(nameKey && existingNames.has(nameKey));
-    row.duplicateInFile = Boolean(nameKey && seenImportNames.has(nameKey));
-    if (nameKey) seenImportNames.add(nameKey);
-    const categoryKey = normalize(row.category_name);
-    const canonicalCategory = categoryAliases.get(categoryKey);
-    if (canonicalCategory && importCategories.some((category) => normalize(category.name_ar) === normalize(canonicalCategory))) row.category_name = canonicalCategory;
-    if (row.name_missing || row.duplicate || row.duplicateInFile) row.selected = false;
-  });
+  importCatalogRows.forEach((row) => { row.duplicate = existingNames.has(normalize(row.name_ar)); if (row.name_missing || row.duplicate) row.selected = false; });
   const pageValues = [...new Set(importCatalogRows.map((row) => Number(row.source_page) || 1))].sort((a, b) => a - b);
   if (!pageValues.length) pageValues.push(1);
   if (!pageValues.includes(activeImportPage)) activeImportPage = pageValues[0];
   const pageCounts = Object.fromEntries(pageValues.map((page) => [page, importCatalogRows.filter((row) => row.source_page === page).length]));
-  const categoryOptions = (selected) => `<option value="" ${selected ? '' : 'selected'}>اختر التصنيف</option>${importCategories.map((category) => `<option value="${esc(category.name_ar)}" ${category.name_ar === selected ? 'selected' : ''}>${esc(category.name_ar)}</option>`).join('')}`;
+  const categoryOptions = (selected) => `<option value="">اختر التصنيف</option>${importCategories.map((category) => `<option value="${esc(category.id)}" ${category.id === selected ? 'selected' : ''}>${esc(category.name_ar)}</option>`).join('')}`;
+  const categoryIdForName = (value) => {
+    const name = String(value || '').normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+    const exact = importCategories.find((category) => category.name_ar.normalize('NFKC').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').trim() === name);
+    if (exact) return exact.id;
+    if (/بشر|شعر|عناي|جلد/.test(name)) return importCategories.find((category) => /عناي/.test(category.name_ar))?.id || '';
+    if (/طبي|مستلزمات|مشرط|سرنج|حقن|شاش|كمام|جوانتي/.test(name)) return importCategories.find((category) => /طبي|مستلزمات/.test(category.name_ar))?.id || '';
+    if (/تجميل|عطور|beauty/.test(name)) return importCategories.find((category) => /تجميل|عطور/.test(category.name_ar))?.id || '';
+    return '';
+  };
+  importCatalogRows.forEach((row) => { if (!row.category_id) row.category_id = categoryIdForName(row.category_name); });
   const renderPage = () => {
     const pageRows = importCatalogRows.map((row, index) => ({ ...row, index })).filter((row) => row.source_page === activeImportPage);
     const count = document.querySelector('#import-page-count');
@@ -705,10 +706,10 @@ async function renderProductImportPanel() {
       textDetails.querySelector('pre').textContent = pageText?.text || '';
     }
     const tableBody = document.querySelector('#import-product-rows');
-    if (tableBody) tableBody.innerHTML = pageRows.map((row) => `<tr class="${row.name_missing || row.duplicate || row.duplicateInFile || row.price_needs_review ? 'import-row-review' : ''}"><td><input type="checkbox" aria-label="اختيار المنتج ${row.index + 1}" data-import-index="${row.index}" data-import-field="selected" ${row.selected ? 'checked' : ''} ${row.name_missing || row.duplicate || row.duplicateInFile || row.imported ? 'disabled' : ''}></td><td><input data-import-index="${row.index}" data-import-field="name_ar" value="${esc(row.name_ar)}" maxlength="180" placeholder="اكتب اسم المنتج"></td><td><input data-import-index="${row.index}" data-import-field="price" type="number" min="0.01" step="0.01" value="${Number(row.price) || ''}" placeholder="سعر المستهلك"></td><td><select data-import-index="${row.index}" data-import-field="category_name">${categoryOptions(row.category_name)}</select></td><td><input data-import-index="${row.index}" data-import-field="stock" type="number" min="0" step="1" value="${Number(row.stock) || 0}"></td><td><label class="import-image-picker">صورة<input data-import-index="${row.index}" data-import-field="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label><small data-import-image-name="${row.index}">${esc(row.image_file?.name || 'اختياري')}</small></td><td><small>صفحة ${row.source_page}${row.source_mode ? ` · ${row.source_mode}` : ''}${row.confidence != null ? ` · دقة القراءة ${Math.round(row.confidence)}%` : ''}${row.name_missing ? ' · اكتب الاسم' : row.duplicate ? ' · موجود بالفعل' : row.duplicateInFile ? ' · اسم مكرر في الملف' : row.price_needs_review ? ' · راجع سعر المستهلك' : ' · راجع الاسم'}</small><button type="button" class="table-action import-row-delete" data-action="import-row-delete" data-import-index="${row.index}">حذف الصف</button></td></tr>`).join('') || '<tr><td colspan="7" class="table-empty">لا توجد منتجات في هذه الصفحة. أضف صفًا يدويًا أو ارفع ملف PDF.</td></tr>';
+    if (tableBody) tableBody.innerHTML = pageRows.map((row) => `<tr class="${row.name_missing || row.duplicate || row.price_needs_review ? 'import-row-review' : ''}"><td><input type="checkbox" aria-label="اختيار المنتج ${row.index + 1}" data-import-index="${row.index}" data-import-field="selected" ${row.selected ? 'checked' : ''} ${row.name_missing || row.duplicate || row.imported ? 'disabled' : ''}></td><td><input data-import-index="${row.index}" data-import-field="name_ar" value="${esc(row.name_ar)}" maxlength="180" placeholder="اكتب اسم المنتج"></td><td><input data-import-index="${row.index}" data-import-field="price" type="number" min="0.01" step="0.01" value="${Number(row.price) || ''}" placeholder="سعر المستهلك"></td><td><select data-import-index="${row.index}" data-import-field="category_id">${categoryOptions(row.category_id)}</select></td><td><input data-import-index="${row.index}" data-import-field="stock" type="number" min="0" step="1" value="${Number(row.stock) || 0}"></td><td><label class="import-image-picker">صورة<input data-import-index="${row.index}" data-import-field="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label><small data-import-image-name="${row.index}">${esc(row.image_file?.name || 'اختياري')}</small></td><td><small>صفحة ${row.source_page}${row.source_mode ? ` · ${row.source_mode}` : ''}${row.confidence != null ? ` · دقة القراءة ${Math.round(row.confidence)}%` : ''}${row.name_missing ? ' · اكتب الاسم' : row.duplicate ? ' · موجود بالفعل' : row.price_needs_review ? ' · راجع سعر المستهلك' : ' · راجع الاسم'}</small><button type="button" class="table-action import-row-delete" data-action="import-row-delete" data-import-index="${row.index}">حذف الصف</button></td></tr>`).join('') || '<tr><td colspan="7" class="table-empty">لا توجد منتجات في هذه الصفحة. أضف صفًا يدويًا أو ارفع ملف PDF.</td></tr>';
   };
   const selectedCount = importCatalogRows.filter((row) => row.selected).length;
-  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إضافة المنتجات من ملف PDF</h2><p>${esc(importSourceName)} · ${importCatalogRows.length} منتجًا للمعاينة. السعر المعتمد هو «سعر المستهلك» فقط؛ السعر والخصم غير منقولين.</p></div><span class="summary-chip">${selectedCount} محدد</span></div><div class="import-pdf-controls"><label class="import-pdf-file-label">رفع ملف PDF<input id="import-pdf-file" type="file" accept="application/pdf,.pdf"></label><button class="button button-soft" data-action="import-add-manual">إضافة منتج يدوي</button><div class="import-pdf-progress-wrap"><progress id="import-pdf-progress" max="1" value="${importPdfProgress}"></progress><small id="import-pdf-status" role="status">${esc(importPdfStatus)}</small></div></div><div class="import-preview-note"><b>راجع قبل الاستيراد</b><p>تقدر تعدل الاسم والسعر والتصنيف والكمية بنفسك. ملف PDF لا يحتوي صورًا فردية؛ ارفع صورة المنتج الأصلية من عمود الصورة أو بعد الإضافة. قراءة OCR مساعدة وتحتاج مراجعة.</p>${importPdfWarnings.map((warning) => `<p class="import-pdf-warning">${esc(warning)}</p>`).join('')}</div><details id="import-page-text-details" class="import-page-text-details" hidden><summary></summary><pre></pre></details><div class="import-preview-toolbar"><label>صفحة PDF<select id="import-page">${pageValues.map((page) => `<option value="${page}" ${page === activeImportPage ? 'selected' : ''}>صفحة ${page} · ${pageCounts[page]} منتج</option>`).join('')}</select></label><span id="import-page-count"></span><button class="button button-soft" data-action="import-select-page" data-selected="true">اختيار الصفحة</button><button class="button button-ghost" data-action="import-select-page" data-selected="false">إلغاء اختيار الصفحة</button><button class="button button-primary" data-action="import-save" ${selectedCount ? '' : 'disabled'}>إضافة المحدد كمسودات مخفية (${selectedCount})</button></div><div class="admin-table-wrap import-preview-table"><table class="admin-table"><thead><tr><th>اختيار</th><th>اسم المنتج</th><th>سعر المستهلك</th><th>التصنيف</th><th>الكمية</th><th>صورة أصلية</th><th>المراجعة والحذف</th></tr></thead><tbody id="import-product-rows"></tbody></table></div>`;
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>إضافة المنتجات من ملف PDF</h2><p>${esc(importSourceName)} · ${importCatalogRows.length} منتجًا للمعاينة. السعر المعتمد هو «سعر المستهلك» فقط؛ السعر والخصم غير منقولين.</p></div><span class="summary-chip">${selectedCount} محدد</span></div><div class="import-pdf-controls"><label class="import-pdf-file-label">رفع ملف PDF<input id="import-pdf-file" type="file" accept="application/pdf,.pdf"></label><button class="button button-soft" data-action="import-add-manual">إضافة منتج يدوي</button><div class="import-pdf-progress-wrap"><progress id="import-pdf-progress" max="1" value="${importPdfProgress}"></progress><small id="import-pdf-status" role="status">${esc(importPdfStatus)}</small></div></div><div class="import-preview-note"><b>راجع قبل الاستيراد</b><p>تقدر تعدل الاسم والسعر والتصنيف والكمية بنفسك. ملف PDF لا يحتوي صورًا فردية؛ ارفع صورة المنتج الأصلية من عمود الصورة أو بعد الإضافة. قراءة OCR مساعدة وتحتاج مراجعة.</p>${importPdfWarnings.map((warning) => `<p class="import-pdf-warning">${esc(warning)}</p>`).join('')}</div><details id="import-page-text-details" class="import-page-text-details" hidden><summary></summary><pre></pre></details><div class="import-preview-toolbar"><label>توزيع التصنيف على المحدد<select id="import-bulk-category">${categoryOptions("")}</select></label><button class="button button-soft" data-action="import-assign-category">تطبيق التصنيف على المحدد</button><label>صفحة PDF<select id="import-page">${pageValues.map((page) => `<option value="${page}" ${page === activeImportPage ? 'selected' : ''}>صفحة ${page} · ${pageCounts[page]} منتج</option>`).join('')}</select></label><span id="import-page-count"></span><button class="button button-soft" data-action="import-select-page" data-selected="true">اختيار الصفحة</button><button class="button button-ghost" data-action="import-select-page" data-selected="false">إلغاء اختيار الصفحة</button><button class="button button-primary" data-action="import-save" ${selectedCount ? '' : 'disabled'}>إضافة المحدد وإتاحته للطلب (${selectedCount})</button></div><div class="admin-table-wrap import-preview-table"><table class="admin-table"><thead><tr><th>اختيار</th><th>اسم المنتج</th><th>سعر المستهلك</th><th>التصنيف</th><th>الكمية</th><th>صورة أصلية</th><th>المراجعة والحذف</th></tr></thead><tbody id="import-product-rows"></tbody></table></div>`;
   renderPage();
   document.querySelector('#import-page')?.addEventListener('change', (event) => { activeImportPage = Number(event.target.value); renderPage(); });
   const updateRow = (event) => {
@@ -731,7 +732,7 @@ async function renderProductImportPanel() {
     }
     const count=importCatalogRows.filter((item)=>item.selected).length;
     const chip=document.querySelector('.panel-heading .summary-chip'); if(chip) chip.textContent=`${count} محدد`;
-    const importButton=document.querySelector('[data-action="import-save"]'); if(importButton){importButton.disabled=count===0;importButton.textContent=`إضافة المحدد كمسودات مخفية (${count})`;}
+    const importButton=document.querySelector('[data-action="import-save"]'); if(importButton){importButton.disabled=count===0;importButton.textContent=`إضافة المحدد وإتاحته للطلب (${count})`;}
   };
   document.querySelector('#import-product-rows')?.addEventListener('input', updateRow);
   document.querySelector('#import-product-rows')?.addEventListener('change', updateRow);
@@ -950,23 +951,17 @@ async function importSelectedProducts(button) {
   if (selected.some((row) => !row.name_ar.trim() || row.name_missing || !Number.isFinite(Number(row.price)) || Number(row.price) <= 0 || !Number.isInteger(Number(row.stock)) || Number(row.stock) < 0)) {
     return showToast('راجع اسم كل منتج وسعره وكميته قبل الاستيراد.', 'error');
   }
-  if (selected.some((row) => !row.category_name)) return showToast('اختر تصنيفًا لكل منتج محدد.', 'error');
-  if (selected.some((row) => row.image_file && (!['image/jpeg', 'image/png', 'image/webp'].includes(row.image_file.type) || row.image_file.size > 4 * 1024 * 1024))) return showToast('صورة المنتج يجب أن تكون JPG أو PNG أو WebP وبحجم لا يتجاوز 4MB.', 'error');
   const importCategories = await listAdminCategories();
-  const categoryAliases = new Map([['العناية بالبشرة', 'العناية']]);
-  const categoryIds = new Map(importCategories.map((category) => [String(category.name_ar).toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim(), category.id]));
-  const knownNames = new Set(activeAdminProducts.map((product) => String(product.name_ar).toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim()));
-  const selectedNameKeys = selected.map((row) => row.name_ar.toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim());
-  if (new Set(selectedNameKeys).size !== selectedNameKeys.length) return showToast('يوجد اسم مكرر ضمن المنتجات المحددة. راجع الصفوف المكررة قبل الاستيراد.', 'error');
-  const skipped = selected.filter((row) => knownNames.has(row.name_ar.toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim()));
-  const rows = selected.filter((row) => !knownNames.has(row.name_ar.toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim()));
+  const validCategoryIds = new Set(importCategories.map((category) => category.id));
+  if (selected.some((row) => !row.category_id || !validCategoryIds.has(row.category_id))) return showToast('وزّع المنتجات المحددة على تصنيف موجود قبل الاعتماد.', 'error');
+  if (selected.some((row) => row.image_file && (!['image/jpeg', 'image/png', 'image/webp'].includes(row.image_file.type) || row.image_file.size > 4 * 1024 * 1024))) return showToast('صورة المنتج يجب أن تكون JPG أو PNG أو WebP وبحجم لا يتجاوز 4MB.', 'error');
+  const knownNames = new Set(activeAdminProducts.map((product) => String(product.name_ar).toLowerCase().replace(/\s+/g, ' ').trim()));
+  const skipped = selected.filter((row) => knownNames.has(row.name_ar.toLowerCase().replace(/\s+/g, ' ').trim()));
+  const rows = selected.filter((row) => !knownNames.has(row.name_ar.toLowerCase().replace(/\s+/g, ' ').trim()));
   if (!rows.length) return showToast('المنتجات المحددة موجودة بالفعل في الكتالوج.', 'error');
-  const canonicalCategoryName = (name) => categoryAliases.get(String(name || '').toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim()) || String(name || '').toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim();
-  const missingCategories = [...new Set(rows.map((row) => row.category_name).filter((name) => !categoryIds.has(canonicalCategoryName(name))))];
-  if (missingCategories.length) return showToast(`التصنيفات غير موجودة: ${missingCategories.join('، ')}`, 'error');
   const payload = rows.map((row) => ({
-    id: crypto.randomUUID(), name_ar: row.name_ar.trim(), price: Number(row.price), category_id: categoryIds.get(canonicalCategoryName(row.category_name)),
-    stock: Number(row.stock), sort_order: row.source_page * 10000 + row.source_row * 10 + (row.source_side === 'right' ? 1 : 0), is_active: false,
+    id: crypto.randomUUID(), name_ar: row.name_ar.trim(), price: Number(row.price), category_id: row.category_id,
+    stock: Number(row.stock), sort_order: row.source_page * 10000 + row.source_row * 10 + (row.source_side === 'right' ? 1 : 0), is_active: true,
   }));
   button.disabled = true; button.textContent = 'جارٍ الاستيراد...';
   try {
@@ -981,9 +976,9 @@ async function importSelectedProducts(button) {
       } catch { imageErrors += 1; }
     }
     rows.forEach((row) => { row.selected = false; row.imported = true; });
-    showToast(`تمت إضافة ${rows.length} منتج كمسودات مخفية${skipped.length ? ` · تم تجاوز ${skipped.length} موجود بالفعل` : ''}${imageErrors ? ` · تعذر رفع ${imageErrors} صورة` : ''}`);
+    showToast(`تمت إضافة ${rows.length} منتج وإتاحتها للطلب فورًا${skipped.length ? ` · تم تجاوز ${skipped.length} مكرر` : ''}${imageErrors ? ` · تعذر رفع ${imageErrors} صورة` : ''}`);
     await renderProductImportPanel();
-  } catch (error) { showToast(error.message || 'تعذر استيراد المنتجات', 'error'); button.disabled = false; button.textContent = 'إضافة المحدد كمسودات مخفية'; }
+  } catch (error) { showToast(error.message || 'تعذر استيراد المنتجات', 'error'); button.disabled = false; button.textContent = 'إضافة المحدد وإتاحته للطلب'; }
 }
 
 async function onAdminClick(e) {
@@ -1000,6 +995,21 @@ async function onAdminClick(e) {
   }
   if (b.dataset.action === 'admin-tab') { adminTab = b.dataset.tab; await renderAdminTab(); }
   if (b.dataset.action === 'orders-export') downloadMonthlyOrdersCsv();
+  if (b.dataset.action === 'products-show-hidden') {
+    const hiddenCount = activeAdminProducts.filter((product) => !product.is_active).length;
+    if (hiddenCount !== 650) return showToast(`عدد المنتجات المخفية الآن ${hiddenCount}، والمتوقع 650. لم يتم تغيير أي منتج.`, 'error');
+    if (!window.confirm('سيتم إظهار كل المنتجات الـ650 المخفية للعملاء على الموقع. هل تريد المتابعة؟')) return;
+    b.disabled = true;
+    try {
+      const count = await activateHiddenCatalogProducts(650);
+      showToast(`تم إظهار ${count} منتجًا على الموقع`);
+      await renderProductsPanel();
+    } catch (error) {
+      showToast(error.message || 'تعذر إظهار المنتجات المخفية', 'error');
+      b.disabled = false;
+    }
+  }
+
   if (b.dataset.action === 'import-select-page') {
     const selected = b.dataset.selected === 'true';
     importCatalogRows.filter((row) => row.source_page === activeImportPage).forEach((row) => { row.selected = selected && !row.name_missing && !row.duplicate && !row.imported; });
@@ -1019,7 +1029,16 @@ async function onAdminClick(e) {
     const row = importCatalogRows[Number(b.dataset.importIndex)];
     if (row) { importCatalogRows.splice(Number(b.dataset.importIndex), 1); await renderProductImportPanel(); showToast('تم حذف الصف من المعاينة'); }
   }
-    if (b.dataset.action === 'import-save') await importSelectedProducts(b);
+    if (b.dataset.action === 'import-assign-category') {
+    const categoryId = document.querySelector('#import-bulk-category')?.value || '';
+    if (!categoryId) return showToast('اختر التصنيف الذي تريد التوزيع عليه.', 'error');
+    const selectedRows = importCatalogRows.filter((row) => row.selected && !row.imported);
+    if (!selectedRows.length) return showToast('حدد المنتجات التي تريد توزيعها أولًا.', 'error');
+    selectedRows.forEach((row) => { row.category_id = categoryId; });
+    await renderProductImportPanel();
+    showToast('تم تعيين التصنيف على ' + selectedRows.length + ' منتج');
+  }
+  if (b.dataset.action === 'import-save') await importSelectedProducts(b);
   if (b.dataset.action === 'order-save') { const id=b.dataset.id; const status=document.querySelector(`[data-order-status="${CSS.escape(id)}"]`).value; const note=document.querySelector(`[data-order-note="${CSS.escape(id)}"]`).value; b.disabled=true; try { await changeOrderStatus(id,status,note); showToast('تم تحديث حالة الطلب وتسجيل التغيير'); await renderOrdersPanel(); } catch (error) { showToast(error.message,'error'); b.disabled=false; } }
   if (b.dataset.action === 'order-details-save') {
     const id=b.dataset.id; const card=b.closest('.order-card'); const get=(key)=>card.querySelector(`[data-detail="${key}"]`).value;

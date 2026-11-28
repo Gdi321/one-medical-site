@@ -140,6 +140,24 @@ export async function listAdminProducts() {
   return (data || []).map(withCategory);
 }
 
+export async function activateHiddenCatalogProducts(expectedCount = 650) {
+  const client = requireSupabase();
+  const { data: hiddenRows, error: listError } = await client.from('products')
+    .select('id').eq('is_active', false).limit(expectedCount + 1);
+  if (listError) throw listError;
+  const hiddenIds = (hiddenRows || []).map((row) => row.id);
+  if (hiddenIds.length !== expectedCount) {
+    throw new Error(`عدد المنتجات المخفية الحالي ${hiddenIds.length}، وليس ${expectedCount}. لم يتم تغيير أي منتج.`);
+  }
+  const { data: updatedRows, error: updateError } = await client.from('products')
+    .update({ is_active: true }).in('id', hiddenIds).eq('is_active', false).select('id');
+  if (updateError) throw updateError;
+  if ((updatedRows || []).length !== expectedCount) {
+    throw new Error(`تم إظهار ${(updatedRows || []).length} من أصل ${expectedCount} فقط. راجع حالة المنتجات من الإدارة.`);
+  }
+  return updatedRows.length;
+}
+
 export async function saveProduct(product, id = null) {
   const client = requireSupabase();
   const query = id ? client.from('products').update(product).eq('id', id) : client.from('products').insert(product);
