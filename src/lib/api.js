@@ -262,3 +262,27 @@ export async function setCategoryActive(id, active) {
   const { error } = await requireSupabase().from('categories').update({ is_active: active }).eq('id', id);
   if (error) throw error;
 }
+
+export async function submitStaffAccessRequest(message = '') {
+  const { data, error } = await requireSupabase().rpc('submit_staff_access_request', { p_message: String(message || '').slice(0, 1000) });
+  if (error) throw error;
+  return data;
+}
+
+export async function listStaffAccessRequests() {
+  const { data, error } = await requireSupabase().from('staff_access_requests')
+    .select('id,user_id,email,full_name,phone,message,status,created_at,reviewed_at')
+    .order('created_at', { ascending: false }).limit(100);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function reviewStaffAccessRequest(requestId, approved, permissions = []) {
+  const { data, error } = await requireSupabase().rpc('review_staff_access_request', {
+    p_request_id: requestId,
+    p_approved: Boolean(approved),
+    p_permissions: permissions,
+  });
+  if (error) throw error;
+  return data;
+}
