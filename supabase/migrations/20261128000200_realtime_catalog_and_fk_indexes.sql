@@ -3,7 +3,7 @@
 alter publication supabase_realtime add table
   public.products,
   public.categories,
-  public.site_public_settings;
+  public.company_settings;
 
 -- Cover foreign-key lookups flagged by Supabase performance advisors.
 create index if not exists inventory_movements_product_id_idx
