@@ -463,12 +463,13 @@ async function submitAuth(e) {
   try {
     if (authMode === 'verify-phone') {
       const verified = await verifyPhoneSignupOtp(pendingSignupPhone, String(fd.get('otp') || '').trim());
-      session = verified.session;
-      profile = await getProfile(verified.user.id);
+      await signOut();
+      session = null; profile = null;
       pendingSignupPhone = '';
-      document.querySelector('#auth-dialog').close();
       await openAuth();
-      showToast('تم تأكيد رقم الهاتف وإنشاء الحساب بنجاح');
+      setAuthMode('login');
+      showToast('تم تأكيد رقم الهاتف. حسابك الآن بانتظار اعتماد الإدارة، وبعد الاعتماد يمكنك تسجيل الدخول.');
+      return;
       return;
     }
     const identifier = String(fd.get('identifier') || '').trim();
@@ -484,11 +485,11 @@ async function submitAuth(e) {
         email: String(fd.get('email') || '').trim(),
       });
       if (data.session) {
-        session = data.session;
-        profile = await getProfile(data.user.id);
-        document.querySelector('#auth-dialog').close();
+        await signOut();
+        session = null; profile = null;
         await openAuth();
-        showToast('تم إنشاء الحساب بنجاح');
+        setAuthMode('login');
+        showToast('تم إنشاء الحساب. حسابك الآن بانتظار اعتماد الإدارة، وبعد الاعتماد يمكنك تسجيل الدخول.');
       } else {
         pendingSignupPhone = phone;
         setAuthMode('verify-phone');
@@ -497,13 +498,22 @@ async function submitAuth(e) {
       }
       return;
     }
-    const isEmailLogin = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier);
-    const loginPhone = identifier.replace(/\\D/g, '');
-    if (!isEmailLogin && !/^\\d{11}$/.test(loginPhone)) {
+    const isEmailLogin = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+    const loginPhone = identifier.replace(/\D/g, '');
+    if (!isEmailLogin && !/^\d{11}$/.test(loginPhone)) {
       throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط، أو أدخل البريد الإلكتروني.');
     }
     const data = await signIn(isEmailLogin ? identifier : loginPhone, password);
     const nextProfile = await getProfile(data.session.user.id);
+    if (nextProfile.role === 'customer' && !nextProfile.business_verified) {
+      await signOut();
+      session = null; profile = null;
+      await openAuth();
+      setAuthMode('login');
+      showToast('حسابك لم يُعتمد من الإدارة بعد. يمكنك تسجيل الدخول بعد الموافقة.', 'error');
+      return;
+    }
+    session = data.session; profile = nextProfile;
     session = data.session; profile = nextProfile;
     if (['owner','staff'].includes(nextProfile.role)) {
       document.querySelector('#auth-dialog').close();
