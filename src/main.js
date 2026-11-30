@@ -474,8 +474,8 @@ async function submitAuth(e) {
     const identifier = String(fd.get('identifier') || '').trim();
     const password = String(fd.get('password') || '');
     if (authMode === 'signup') {
-      const phone = String(fd.get('phone') || '').replace(/\\D/g, '');
-      if (!/^\\d{11}$/.test(phone)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط.');
+      const phone = String(fd.get('phone') || '').replace(/\D/g, '');
+      if (!/^\d{11}$/.test(phone)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط.');
       const data = await signUp(phone, password, {
         full_name: String(fd.get('full_name') || '').trim(),
         organization_name: String(fd.get('organization_name') || '').trim(),
