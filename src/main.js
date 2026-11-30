@@ -497,7 +497,12 @@ async function submitAuth(e) {
       }
       return;
     }
-    const data = await signIn(identifier, password);
+    const isEmailLogin = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier);
+    const loginPhone = identifier.replace(/\\D/g, '');
+    if (!isEmailLogin && !/^\\d{11}$/.test(loginPhone)) {
+      throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط، أو أدخل البريد الإلكتروني.');
+    }
+    const data = await signIn(isEmailLogin ? identifier : loginPhone, password);
     const nextProfile = await getProfile(data.session.user.id);
     session = data.session; profile = nextProfile;
     if (['owner','staff'].includes(nextProfile.role)) {
