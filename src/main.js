@@ -462,14 +462,13 @@ async function submitAuth(e) {
   submit.disabled = true; submit.textContent = 'جارٍ الاتصال...';
   try {
     if (authMode === 'verify-phone') {
-      const verified = await verifyPhoneSignupOtp(pendingSignupPhone, String(fd.get('otp') || '').trim());
+      await verifyPhoneSignupOtp(pendingSignupPhone, String(fd.get('otp') || '').trim());
       await signOut();
       session = null; profile = null;
       pendingSignupPhone = '';
       await openAuth();
       setAuthMode('login');
       showToast('تم تأكيد رقم الهاتف. حسابك الآن بانتظار اعتماد الإدارة، وبعد الاعتماد يمكنك تسجيل الدخول.');
-      return;
       return;
     }
     const identifier = String(fd.get('identifier') || '').trim();
@@ -513,7 +512,6 @@ async function submitAuth(e) {
       showToast('حسابك لم يُعتمد من الإدارة بعد. يمكنك تسجيل الدخول بعد الموافقة.', 'error');
       return;
     }
-    session = data.session; profile = nextProfile;
     session = data.session; profile = nextProfile;
     if (['owner','staff'].includes(nextProfile.role)) {
       document.querySelector('#auth-dialog').close();
