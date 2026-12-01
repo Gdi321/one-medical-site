@@ -1,7 +1,7 @@
 import './style.css';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
-  loadSettings, loadCategories, searchProducts, searchAllProducts, createOrder, signIn, signUp,
+  loadSettings, loadCategories, searchProducts, searchAllProducts, createOrder, signIn,
   sendPasswordReset, signOut, getProfile, requestPhoneSignupOtp, verifyPhoneSignupOtp, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
