@@ -5,7 +5,7 @@ import {
   sendPasswordReset, signOut, getProfile, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
-  replaceOrderItems, updateOrderDetails, listCustomerOrders, listRecentActivity,
+  replaceOrderItems, updateOrderDetails, listCustomerOrders, listRecentActivity, listFavoriteProducts,
   listAdminCategories, saveCategory, setCategoryActive, deleteProduct, importProductsBatch, applyBulkDiscount,
 } from './lib/api.js';
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
@@ -103,6 +103,7 @@ let customerOrdersChannel = null;
 let favoriteProductIds = readFavoriteProductIds();
 let activeSearchQuery = '';
 let activeSearchOptions = {};
+let showingFavorites = false;
 let importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
 let activeImportPage = 1;
 let importSourceName = 'معاينة ملف أكتوبر المحفوظة';
@@ -304,12 +305,24 @@ async function runSearch(query = '', showSuggestions = false) {
     products = rows;
     if (!grid) return;
     grid.innerHTML = rows.length ? rows.map(productCard).join('') : `<div class="empty-state"><span>⌕</span><h3>لا توجد منتجات مطابقة</h3><p>جرّب كلمات أخرى أو خفف الفلاتر.</p><button class="button button-soft" data-action="reset-filters">إعادة ضبط البحث</button></div>`;
-    document.querySelector('#catalog-footnote').innerHTML = rows.length ? `يعرض ${rows.length} منتجًا من قاعدة بيانات الشركة. ${rows.length === 48 ? '<button class="button button-soft" data-action="load-more-products">تحميل المزيد</button>' : ''}` : '';
+    document.querySelector('#catalog-footnote').innerHTML = `<button class="button button-soft" data-action="toggle-favorites">${showingFavorites ? 'العودة للكتالوج' : `المفضلة (${favoriteProductIds.size})`}</button> ${rows.length ? `يعرض ${rows.length} منتجًا من قاعدة بيانات الشركة. ${rows.length === 48 ? '<button class="button button-soft" data-action="load-more-products">تحميل المزيد</button>' : ''}` : ''}`;
   } catch (error) {
     if (grid) grid.innerHTML = `<div class="empty-state error-state"><span>!</span><h3>تعذر تحميل الكتالوج</h3><p>${esc(error.message || 'تحقق من اتصال قاعدة البيانات وإعداداتها.')}</p></div>`;
   }
 }
 
+async function toggleFavorites() {
+  if (showingFavorites) { showingFavorites = false; await runSearch(activeSearchQuery); return; }
+  if (!favoriteProductIds.size) return showToast('لم تضف أي منتجات للمفضلة بعد', 'error');
+  try {
+    const rows = await listFavoriteProducts([...favoriteProductIds]);
+    showingFavorites = true;
+    products = rows;
+    const grid = document.querySelector('#product-grid');
+    if (grid) grid.innerHTML = rows.length ? rows.map(productCard).join('') : '<div class="empty-state"><h3>لا توجد منتجات مفضلة متاحة حاليًا</h3></div>';
+    document.querySelector('#catalog-footnote').innerHTML = `<button class="button button-soft" data-action="toggle-favorites">العودة للكتالوج</button> يعرض ${rows.length} منتجًا محفوظًا.`;
+  } catch (error) { showToast(error.message || 'تعذر تحميل المفضلة', 'error'); }
+}
 async function loadMoreProducts(button) {
   if (!activeSearchOptions || products.length < 48) return;
   button.disabled = true;
@@ -400,6 +413,7 @@ async function onSiteClick(e) {
   if (action === 'quick-close') document.querySelector('#quick-dialog').close();
   if (action === 'admin-open') location.hash = 'admin';
   if (action === 'sign-out' && !document.querySelector('.admin-shell')) { unsubscribeFromCustomerOrderUpdates(); try { await signOut(); session = null; profile = null; document.querySelector('#auth-dialog')?.close(); location.hash=''; siteShell(); await runSearch(''); await renderOffers(); showToast('تم تسجيل الخروج'); } catch (error) { showToast(error.message,'error'); } }
+  if (action === 'toggle-favorites') await toggleFavorites();
   if (action === 'load-more-products') await loadMoreProducts(button);
   if (action === 'favorite-toggle') {
     const id = button.dataset.id;
@@ -408,6 +422,9 @@ async function onSiteClick(e) {
     button.textContent = favoriteProductIds.has(id) ? '♥' : '♡';
     button.setAttribute('aria-pressed', String(favoriteProductIds.has(id)));
     button.setAttribute('aria-label', favoriteProductIds.has(id) ? 'إزالة من المفضلة' : 'إضافة للمفضلة');
+    if (showingFavorites && !favoriteProductIds.has(id)) { button.closest('.product-card')?.remove(); products = products.filter((product) => product.id !== id); }
+    const favoriteButton = document.querySelector('[data-action="toggle-favorites"]');
+    if (favoriteButton) favoriteButton.textContent = showingFavorites ? 'العودة للكتالوج' : `المفضلة (${favoriteProductIds.size})`;
     showToast(favoriteProductIds.has(id) ? 'تمت إضافة المنتج للمفضلة' : 'تمت إزالة المنتج من المفضلة');
   }
   if (action === 'repeat-order') {
