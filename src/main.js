@@ -333,7 +333,7 @@ async function loadMoreProducts(button) {
     if (!grid) return;
     products = [...products, ...rows];
     grid.insertAdjacentHTML('beforeend', rows.map(productCard).join(''));
-    document.querySelector('#catalog-footnote').innerHTML = `يعرض ${products.length} منتجًا من قاعدة بيانات الشركة. ${rows.length === 48 ? '<button class="button button-soft" data-action="load-more-products">تحميل المزيد</button>' : ''}`;
+    document.querySelector('#catalog-footnote').innerHTML = `<button class="button button-soft" data-action="toggle-favorites">${showingFavorites ? 'العودة للكتالوج' : `المفضلة (${favoriteProductIds.size})`}</button> يعرض ${products.length} منتجًا من قاعدة بيانات الشركة. ${rows.length === 48 ? '<button class="button button-soft" data-action="load-more-products">تحميل المزيد</button>' : ''}`;
   } catch (error) {
     showToast(error.message || 'تعذر تحميل المزيد من المنتجات', 'error');
     button.disabled = false;
@@ -491,8 +491,10 @@ async function renderCustomerAccount() {
 }function subscribeToCustomerOrderUpdates() {
   if (!session?.user?.id || customerOrdersChannel) return;
   customerOrdersChannel = supabase.channel('one-medical-customer-orders')
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `customer_id=eq.${session.user.id}` }, () => {
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `customer_id=eq.${session.user.id}` }, (payload) => {
       if (document.querySelector('.customer-orders')) void showCustomerOrders();
+      const labels = {new:'جديد',reviewing:'قيد المراجعة',waiting_contact:'في انتظار التواصل',confirmed:'مؤكد',preparing:'قيد التجهيز',completed:'مكتمل',cancelled:'ملغي'};
+      if (payload.old?.status !== payload.new?.status && payload.new?.status) showToast(`تم تحديث حالة طلبك إلى: ${labels[payload.new.status] || payload.new.status}`);
     })
     .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live customer order updates unavailable:', status); });
 }
@@ -1290,6 +1292,8 @@ function scheduleAdminDataRefresh(table) {
     pendingAdminDataTables.clear();
     try {
       if (changed.has('orders') && adminTab === 'orders') await renderOrdersPanel();
+      else if ((changed.has('orders') || changed.has('inventory_movements')) && adminTab === 'dashboard') await renderDashboardPanel();
+      else if ((changed.has('orders') || changed.has('inventory_movements')) && adminTab === 'activity') await renderActivityPanel();
       else if ((changed.has('profiles') || changed.has('staff_access_requests')) && adminTab === 'team') await renderTeamPanel();
       else if (changed.has('inventory_movements') && adminTab === 'inventory') await renderInventoryPanel();
       else if (changed.has('company_settings') && adminTab === 'settings') await renderSettingsPanel();
