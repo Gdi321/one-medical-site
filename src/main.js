@@ -2,7 +2,7 @@ import './style.css';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
   loadSettings, loadCategories, searchProducts, searchAllProducts, createOrder, signIn,
-  sendPasswordReset, signOut, getProfile, requestPhoneSignupOtp, verifyPhoneSignupOtp, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
+  sendPasswordReset, signOut, getProfile, requestPhoneSignupOtp, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
   replaceOrderItems, updateOrderDetails, listCustomerOrders,
@@ -92,7 +92,6 @@ let cart = readCart();
 let cartPreviewProducts = [];
 let searchTimer = 0;
 let authMode = 'login';
-let pendingSignupPhone = '';
 let pendingSignupData = null;
 let adminTab = 'orders';
 let profile = null;
@@ -236,7 +235,7 @@ function siteShell() {
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p></footer>
     ${whatsappUrl() ? `<a class="floating-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">${icons.whatsapp}<span>تواصل معنا</span></a>` : ''}
     <div class="drawer-backdrop" data-action="cart-close"></div><aside class="cart-drawer" aria-label="طلب المنتجات" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">طلب المنتجات</span><h2>قائمة طلبك</h2></div><button class="close-button" data-action="cart-close" aria-label="إغلاق">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="checkout-area" class="checkout-area"></div></aside>
-        <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة (اختياري)</label><select id="auth-organization-type" name="organization_type"><option value="">اختر النوع (اختياري)</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني (اختياري)</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required></div><div class="field otp-field" id="auth-otp-field" hidden><label for="auth-otp">رمز التحقق المرسل برسالة SMS</label><input id="auth-otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000"><button type="button" class="text-link" data-action="auth-cancel-otp">رجوع لتعديل بيانات الحساب</button></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
+        <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة (اختياري)</label><select id="auth-organization-type" name="organization_type"><option value="">اختر النوع (اختياري)</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني (اختياري)</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
     <dialog id="quick-dialog" class="quick-dialog"><button class="close-button dialog-close" data-action="quick-close" aria-label="إغلاق">×</button><div id="quick-content"></div></dialog>`;
   const sectionKeys=['hero','trust','catalog','about','contact'];
   const requestedOrder=Array.isArray(settings.section_order)?settings.section_order:sectionKeys;
@@ -338,7 +337,6 @@ async function onSiteClick(e) {
   if (action === 'auth-open') openAuth();
   if (action === 'auth-close') { pendingSignupPhone = ''; pendingSignupData = null; document.querySelector('#auth-dialog').close(); }
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
-  if (action === 'auth-cancel-otp') { pendingSignupPhone = ''; pendingSignupData = null; document.querySelector('#auth-otp').value = ''; document.querySelector('.auth-tabs').hidden = false; setAuthMode('signup'); }
   if (action === 'staff-request-open') {
     const form = document.querySelector('#auth-form');
     form.innerHTML = '<div class="field"><label for="staff-request-message">رسالة للمالك (اختياري)</label><textarea id="staff-request-message" maxlength="1000" rows="4" placeholder="اكتب خبرتك أو القسم الذي ترغب في العمل به"></textarea></div><button class="button button-primary full-button" data-action="staff-request-submit" type="button">إرسال طلب الانضمام</button><button class="text-link" data-action="account-home">رجوع</button>';
@@ -434,7 +432,6 @@ function setAuthMode(mode) {
   authMode = mode;
   if (session) return;
   document.querySelectorAll('.auth-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
-  const verifying = mode === 'verify-phone';
   document.querySelectorAll('.signup-field').forEach((field) => {
     field.hidden = mode !== 'signup';
     const input = field.querySelector('input,select');
@@ -446,13 +443,11 @@ function setAuthMode(mode) {
     if (input) input.required = mode === 'login';
   });
   const password = document.querySelector('#auth-password');
-  password.required = !verifying;
+  password.required = true;
   password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
-  document.querySelector('#auth-otp-field').hidden = !verifying;
-  document.querySelector('#auth-otp').required = verifying;
   document.querySelector('#auth-tabs');
   document.querySelector('.auth-tabs').hidden = verifying;
-  document.querySelector('#auth-submit').textContent = verifying ? 'تأكيد رقم الهاتف' : mode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول';
+  document.querySelector('#auth-submit').textContent = mode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول';
   document.querySelector('.reset-link').hidden = mode !== 'login';
   document.querySelector('#auth-form').hidden = false;
 }
@@ -462,17 +457,6 @@ async function submitAuth(e) {
   const submit = document.querySelector('#auth-submit');
   submit.disabled = true; submit.textContent = 'جارٍ الاتصال...';
   try {
-    if (authMode === 'verify-phone') {
-      if (!pendingSignupData) throw new Error('انتهت بيانات التسجيل. ارجع وأدخل بياناتك من جديد.');
-      await verifyPhoneSignupOtp(pendingSignupPhone, String(fd.get('otp') || '').trim(), pendingSignupData.password, pendingSignupData.profile);
-      pendingSignupPhone = '';
-      pendingSignupData = null;
-      session = null; profile = null;
-      await openAuth();
-      setAuthMode('login');
-      showToast('تم تأكيد الهاتف وإنشاء الحساب. حسابك الآن بانتظار اعتماد الإدارة، وبعد الموافقة يمكنك تسجيل الدخول.');
-      return;
-    }
     const identifier = String(fd.get('identifier') || '').trim();
     const password = String(fd.get('password') || '');
     if (authMode === 'signup') {
@@ -521,7 +505,7 @@ async function submitAuth(e) {
     const currentSubmit = document.querySelector('#auth-submit');
     if (currentSubmit) {
       currentSubmit.disabled = false;
-      currentSubmit.textContent = authMode === 'verify-phone' ? 'تأكيد رقم الهاتف' : authMode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول';
+      currentSubmit.textContent = authMode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول';
     }
   }
 }
