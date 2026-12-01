@@ -101,6 +101,8 @@ let activeOrderSort = 'newest';
 let activeOrdersMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
 let customerOrdersChannel = null;
 let favoriteProductIds = readFavoriteProductIds();
+let activeSearchQuery = '';
+let activeSearchOptions = {};
 let importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
 let activeImportPage = 1;
 let importSourceName = 'معاينة ملف أكتوبر المحفوظة';
@@ -290,6 +292,7 @@ async function runSearch(query = '', showSuggestions = false) {
       limit: showSuggestions ? 6 : 48,
     };
     const rows = await searchProducts(query, opts);
+    if (!showSuggestions) { activeSearchQuery = query; activeSearchOptions = { ...opts, limit: 48, offset: 0 }; }
     if (showSuggestions && query.trim().length > 1) {
       const suggestion = document.querySelector('#suggestions');
       suggestion.innerHTML = rows.slice(0, 5).map((p) => `<button class="suggestion-item" data-action="suggestion" data-id="${esc(p.id)}"><img src="${esc(productImage(p))}" alt=""><span>${esc(p.name_ar)}<small>${esc(p.category_name || '')}</small></span><b>${fmt(productPrice(p))}</b></button>`).join('') || '<div class="suggestion-empty">لا توجد اقتراحات مطابقة</div>';
@@ -301,12 +304,29 @@ async function runSearch(query = '', showSuggestions = false) {
     products = rows;
     if (!grid) return;
     grid.innerHTML = rows.length ? rows.map(productCard).join('') : `<div class="empty-state"><span>⌕</span><h3>لا توجد منتجات مطابقة</h3><p>جرّب كلمات أخرى أو خفف الفلاتر.</p><button class="button button-soft" data-action="reset-filters">إعادة ضبط البحث</button></div>`;
-    document.querySelector('#catalog-footnote').textContent = rows.length ? `يعرض ${rows.length} منتجًا من قاعدة بيانات الشركة.` : '';
+    document.querySelector('#catalog-footnote').innerHTML = rows.length ? `يعرض ${rows.length} منتجًا من قاعدة بيانات الشركة. ${rows.length === 48 ? '<button class="button button-soft" data-action="load-more-products">تحميل المزيد</button>' : ''}` : '';
   } catch (error) {
     if (grid) grid.innerHTML = `<div class="empty-state error-state"><span>!</span><h3>تعذر تحميل الكتالوج</h3><p>${esc(error.message || 'تحقق من اتصال قاعدة البيانات وإعداداتها.')}</p></div>`;
   }
 }
 
+async function loadMoreProducts(button) {
+  if (!activeSearchOptions || products.length < 48) return;
+  button.disabled = true;
+  button.textContent = 'جارٍ التحميل...';
+  try {
+    const rows = await searchProducts(activeSearchQuery, { ...activeSearchOptions, offset: products.length });
+    const grid = document.querySelector('#product-grid');
+    if (!grid) return;
+    products = [...products, ...rows];
+    grid.insertAdjacentHTML('beforeend', rows.map(productCard).join(''));
+    document.querySelector('#catalog-footnote').innerHTML = `يعرض ${products.length} منتجًا من قاعدة بيانات الشركة. ${rows.length === 48 ? '<button class="button button-soft" data-action="load-more-products">تحميل المزيد</button>' : ''}`;
+  } catch (error) {
+    showToast(error.message || 'تعذر تحميل المزيد من المنتجات', 'error');
+    button.disabled = false;
+    button.textContent = 'تحميل المزيد';
+  }
+}
 async function renderOffers() {
   const section = document.querySelector('#offers');
   const grid = document.querySelector('#offers-grid');
@@ -380,6 +400,7 @@ async function onSiteClick(e) {
   if (action === 'quick-close') document.querySelector('#quick-dialog').close();
   if (action === 'admin-open') location.hash = 'admin';
   if (action === 'sign-out' && !document.querySelector('.admin-shell')) { unsubscribeFromCustomerOrderUpdates(); try { await signOut(); session = null; profile = null; document.querySelector('#auth-dialog')?.close(); location.hash=''; siteShell(); await runSearch(''); await renderOffers(); showToast('تم تسجيل الخروج'); } catch (error) { showToast(error.message,'error'); } }
+  if (action === 'load-more-products') await loadMoreProducts(button);
   if (action === 'favorite-toggle') {
     const id = button.dataset.id;
     if (favoriteProductIds.has(id)) favoriteProductIds.delete(id); else favoriteProductIds.add(id);
