@@ -54,7 +54,7 @@ async function sendSms(phone: string, code: string) {
   });
   if (!response.ok) {
     const details = await response.text();
-    console.error("Twilio SMS delivery failed", response.status, details.slice(0, 400));
+    console.error("Twilio SMS delivery failed", response.status);
     throw new Error("تعذر إرسال رسالة التحقق. راجع إعدادات خدمة الرسائل وحاول مرة أخرى.");
   }
 }
@@ -64,7 +64,9 @@ Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   try {
     const url = Deno.env.get("SUPABASE_URL");
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const secretKeysValue = Deno.env.get("SUPABASE_SECRET_KEYS");
+    const secretKeys = secretKeysValue ? JSON.parse(secretKeysValue) : null;
+    const serviceKey = secretKeys?.default ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!url || !serviceKey) throw new Error("Supabase server secrets are not configured.");
     const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
     const body = await request.json();
@@ -74,7 +76,7 @@ Deno.serve(async (request: Request) => {
     if (body.action === "send") {
       const code = randomOtp();
       const candidateHash = await hashOtp(phone.e164, code);
-      const ip = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+      const ip = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-real-ip") ?? "";
       const ipHash = ip ? await hashOtp("ip", ip) : null;
       const { data: reservation, error } = await admin.rpc("reserve_phone_signup_otp", {
         p_phone: phone.e164,
@@ -118,7 +120,7 @@ Deno.serve(async (request: Request) => {
         console.error("Verified phone account creation failed", createError.message);
         return json({ error: "تعذر إنشاء الحساب. قد يكون رقم الهاتف مسجلًا بالفعل." }, 409);
       }
-      return json({ ok: true, user_id: created.user.id, message: "تم تأكيد الهاتف وإنشاء الحساب." });
+      return json({ ok: true, message: "تم تأكيد الهاتف وإنشاء الحساب." });
     }
     return json({ error: "Unsupported action." }, 400);
   } catch (error) {
