@@ -74,7 +74,12 @@ begin
     end if;
     update private.phone_signup_otps
     set otp_hash=p_otp_hash, created_at=v_now, expires_at=p_expires_at,
-        failed_attempts=0, locked_until=null, verified_at=null, consumed_at=null,
+        failed_attempts=case
+          when (v_row.locked_until is not null and v_row.locked_until <= v_now)
+            or v_row.send_window_started_at <= v_now - interval '30 minutes' then 0
+          else v_row.failed_attempts
+        end,
+        locked_until=null, verified_at=null, consumed_at=null,
         ip_hash=p_ip_hash,
         send_window_started_at=case when send_window_started_at <= v_now - interval '30 minutes' then v_now else send_window_started_at end,
         send_count=case when send_window_started_at <= v_now - interval '30 minutes' then 1 else send_count+1 end
