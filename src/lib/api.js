@@ -85,29 +85,6 @@ export async function requestPhoneSignupOtp(phone) {
   return data;
 }
 
-export async function verifyPhoneSignupOtp(phone, token, password, profile = {}) {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (!/^01[0125]\d{8}$/.test(digits)) throw new Error('رقم الهاتف غير صحيح.');
-  if (!/^\d{6}$/.test(String(token || '').trim())) throw new Error('أدخل رمز التحقق المكوّن من 6 أرقام.');
-  if (String(password || '').length < 8) throw new Error('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
-  const { data, error } = await requireSupabase().functions.invoke('phone-signup-otp', {
-    body: {
-      action: 'verify',
-      phone: digits,
-      token: String(token || '').trim(),
-      password,
-      profile: {
-        full_name: String(profile.full_name || '').trim(),
-        organization_name: String(profile.organization_name || '').trim(),
-        organization_type: ['pharmacy', 'distributor'].includes(profile.organization_type) ? profile.organization_type : '',
-        email: String(profile.email || '').trim(),
-      },
-    },
-  });
-  if (error) throw new Error(await edgeFunctionErrorMessage(error, data, 'تعذر تأكيد رمز الهاتف.'));
-  if (data?.error) throw new Error(data.error);
-  return data;
-}
 
 export async function sendPasswordReset(email) {
   const { error } = await requireSupabase().auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/` });
