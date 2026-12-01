@@ -36,6 +36,9 @@ declare
   v_ip_attempts integer;
   v_now timestamptz := now();
 begin
+  delete from private.phone_signup_otps where created_at < v_now - interval '30 days';
+  delete from private.phone_signup_ip_limits where window_started_at < v_now - interval '24 hours';
+
   if p_phone !~ '^\+20[0-9]{10}$' or length(p_otp_hash) <> 64 or p_expires_at <= v_now then
     raise exception 'Invalid OTP reservation.' using errcode = '22023';
   end if;
