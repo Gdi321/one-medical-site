@@ -58,28 +58,29 @@ test('customer signup and staff access requests are owner-reviewed', async () =>
 });
 
 
-test('login uses one email-or-phone identifier and signup returns to login', async () => {
+test('login uses one email-or-phone identifier and signup uses server-verified OTP before admin approval', async () => {
   const source = await text('../src/main.js');
   const api = await text('../src/lib/api.js');
   const styles = await text('../src/style.css');
   assert.match(source, /name="identifier" type="text"/);
-  assert.match(source, /رقم الموبايل أو البريد الإلكتروني/);
   assert.match(source, /setAuthMode\('login'\)/);
-  assert.match(source, /if \(data\.session\) \{[\s\S]*?await signOut\(\)/);
-  assert.match(api, /functions\.invoke\('phone-signup-otp'/);\n  assert.match(api, /signInWithPassword\(credentials\)/);
-  assert.match(api, /\{ phone, password \}/);
+  assert.match(source, /await requestPhoneSignupOtp\(/);
+  assert.match(source, /await verifyPhoneSignupOtp\(/);
+  assert.match(source, /if \(nextProfile\.role === 'customer' && !nextProfile\.business_verified\)/);
+  assert.match(api, /functions\.invoke\('phone-signup-otp'/);
+  assert.match(api, /signInWithPassword\(credentials\)/);
   assert.match(styles, /\[hidden\] \{ display: none !important; \}/);
 });
 
-
-test('phone signup OTP lockout is enforced by a private server-side migration', async () => {
+test('phone signup OTP lockout is enforced server-side and direct phone signup is blocked', async () => {
   const migration = await text('../supabase/migrations/20261201000100_secure_phone_signup_otp.sql');
   const edge = await text('../supabase/functions/phone-signup-otp/index.ts');
-  assert.match(migration, /private\\.phone_signup_otps/);
-  assert.match(migration, /failed_attempts >= 4/);
+  assert.match(migration, /private\.phone_signup_otps/);
+  assert.match(migration, /v_attempts >= 4/);
   assert.match(migration, /interval '10 minutes'/);
   assert.match(migration, /verified_at/);
+  assert.match(migration, /Phone signup requires verified SMS OTP/);
   assert.match(edge, /TWILIO_AUTH_TOKEN/);
-  assert.match(edge, /auth\\.admin\\.createUser/);
+  assert.match(edge, /auth\.admin\.createUser/);
   assert.match(edge, /check_phone_signup_otp/);
 });
