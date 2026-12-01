@@ -402,7 +402,7 @@ async function renderCustomerAccount() {
   document.querySelector('.reset-link').hidden = true;
   form.innerHTML = '<div class="loading-state compact"><span class="loader"></span><p>نحمّل حسابك...</p></div>';
   try {
-    const requests = await listStaffAccessRequests();
+    const requests = await listStaffAccessRequests(session.user.id);
     const latest = requests[0];
     const requestLabel = latest?.status === 'pending' ? 'طلب الانضمام قيد مراجعة المالك' : latest?.status === 'approved' ? 'تمت الموافقة على طلب الانضمام' : latest?.status === 'rejected' ? 'تم رفض الطلب السابق، ويمكنك التقديم مجددًا' : 'لم ترسل طلب انضمام للفريق بعد';
     form.innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile?.full_name || 'بك')}</h3><p>${esc(session.user.email || profile?.phone || '')}</p><button class="button button-ghost full-button" data-action="my-orders">متابعة طلباتي</button><p class="fine-print">${requestLabel}</p><button class="button button-soft full-button" data-action="staff-request-open">${latest?.status === 'pending' ? 'عرض حالة طلب الانضمام' : 'طلب الانضمام لفريق العمل'}</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
