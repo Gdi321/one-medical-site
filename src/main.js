@@ -2,7 +2,7 @@ import './style.css';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
   loadSettings, loadCategories, searchProducts, searchAllProducts, createOrder, signIn, signUp,
-  sendPasswordReset, signOut, getProfile, verifyPhoneSignupOtp, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
+  sendPasswordReset, signOut, getProfile, requestPhoneSignupOtp, verifyPhoneSignupOtp, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
   replaceOrderItems, updateOrderDetails, listCustomerOrders,
@@ -93,6 +93,7 @@ let cartPreviewProducts = [];
 let searchTimer = 0;
 let authMode = 'login';
 let pendingSignupPhone = '';
+let pendingSignupData = null;
 let adminTab = 'orders';
 let profile = null;
 let activeAdminProducts = [];
@@ -337,7 +338,7 @@ async function onSiteClick(e) {
   if (action === 'auth-open') openAuth();
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
-  if (action === 'auth-cancel-otp') { pendingSignupPhone = ''; document.querySelector('#auth-otp').value = ''; document.querySelector('.auth-tabs').hidden = false; setAuthMode('signup'); }
+  if (action === 'auth-cancel-otp') { pendingSignupPhone = ''; pendingSignupData = null; document.querySelector('#auth-otp').value = ''; document.querySelector('.auth-tabs').hidden = false; setAuthMode('signup'); }
   if (action === 'staff-request-open') {
     const form = document.querySelector('#auth-form');
     form.innerHTML = '<div class="field"><label for="staff-request-message">رسالة للمالك (اختياري)</label><textarea id="staff-request-message" maxlength="1000" rows="4" placeholder="اكتب خبرتك أو القسم الذي ترغب في العمل به"></textarea></div><button class="button button-primary full-button" data-action="staff-request-submit" type="button">إرسال طلب الانضمام</button><button class="text-link" data-action="account-home">رجوع</button>';
@@ -462,13 +463,14 @@ async function submitAuth(e) {
   submit.disabled = true; submit.textContent = 'جارٍ الاتصال...';
   try {
     if (authMode === 'verify-phone') {
-      await verifyPhoneSignupOtp(pendingSignupPhone, String(fd.get('otp') || '').trim());
-      await signOut();
-      session = null; profile = null;
+      if (!pendingSignupData) throw new Error('انتهت بيانات التسجيل. ارجع وأدخل بياناتك من جديد.');
+      await verifyPhoneSignupOtp(pendingSignupPhone, String(fd.get('otp') || '').trim(), pendingSignupData.password, pendingSignupData.profile);
       pendingSignupPhone = '';
+      pendingSignupData = null;
+      session = null; profile = null;
       await openAuth();
       setAuthMode('login');
-      showToast('تم تأكيد رقم الهاتف. حسابك الآن بانتظار اعتماد الإدارة، وبعد الاعتماد يمكنك تسجيل الدخول.');
+      showToast('تم تأكيد الهاتف وإنشاء الحساب. حسابك الآن بانتظار اعتماد الإدارة، وبعد الموافقة يمكنك تسجيل الدخول.');
       return;
     }
     const identifier = String(fd.get('identifier') || '').trim();
@@ -476,25 +478,18 @@ async function submitAuth(e) {
     if (authMode === 'signup') {
       const phone = String(fd.get('phone') || '').replace(/\D/g, '');
       if (!/^\d{11}$/.test(phone)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط.');
-      const data = await signUp(phone, password, {
+      const signupProfile = {
         full_name: String(fd.get('full_name') || '').trim(),
         organization_name: String(fd.get('organization_name') || '').trim(),
         organization_type: String(fd.get('organization_type') || ''),
-        phone,
         email: String(fd.get('email') || '').trim(),
-      });
-      if (data.session) {
-        await signOut();
-        session = null; profile = null;
-        await openAuth();
-        setAuthMode('login');
-        showToast('تم إنشاء الحساب. حسابك الآن بانتظار اعتماد الإدارة، وبعد الاعتماد يمكنك تسجيل الدخول.');
-      } else {
-        pendingSignupPhone = phone;
-        setAuthMode('verify-phone');
-        showToast('أرسلنا رمز تحقق إلى رقم الهاتف. أدخله لإكمال إنشاء الحساب.');
-        document.querySelector('#auth-otp').focus();
-      }
+      };
+      pendingSignupPhone = phone;
+      pendingSignupData = { password, profile: signupProfile };
+      await requestPhoneSignupOtp(phone);
+      setAuthMode('verify-phone');
+      showToast('أرسلنا رمز تحقق إلى رقم الهاتف. أدخله لإكمال إنشاء الحساب.');
+      document.querySelector('#auth-otp').focus();
       return;
     }
     const isEmailLogin = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
