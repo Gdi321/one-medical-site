@@ -336,7 +336,7 @@ async function onSiteClick(e) {
   }
   const action = button.dataset.action;
   if (action === 'auth-open') openAuth();
-  if (action === 'auth-close') document.querySelector('#auth-dialog').close();
+  if (action === 'auth-close') { pendingSignupPhone = ''; pendingSignupData = null; document.querySelector('#auth-dialog').close(); }
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
   if (action === 'auth-cancel-otp') { pendingSignupPhone = ''; pendingSignupData = null; document.querySelector('#auth-otp').value = ''; document.querySelector('.auth-tabs').hidden = false; setAuthMode('signup'); }
   if (action === 'staff-request-open') {
