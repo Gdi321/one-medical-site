@@ -76,6 +76,8 @@ test('login uses one email-or-phone identifier and signup uses server-verified O
 test('phone signup OTP lockout is enforced server-side and direct phone signup is blocked', async () => {
   const migration = await text('../supabase/migrations/20261201000100_secure_phone_signup_otp.sql');
   const edge = await text('../supabase/functions/phone-signup-otp/index.ts');
+  const config = await text('../supabase/config.toml');
+  assert.match(config, /\[functions\.phone-signup-otp\]\s*verify_jwt = false/);
   assert.match(migration, /private\.phone_signup_otps/);
   assert.match(migration, /v_attempts >= 4/);
   assert.match(migration, /interval '10 minutes'/);
