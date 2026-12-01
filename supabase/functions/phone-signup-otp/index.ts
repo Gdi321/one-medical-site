@@ -53,7 +53,6 @@ async function sendSms(phone: string, code: string) {
     body: form,
   });
   if (!response.ok) {
-    const details = await response.text();
     console.error("Twilio SMS delivery failed", response.status);
     throw new Error("تعذر إرسال رسالة التحقق. راجع إعدادات خدمة الرسائل وحاول مرة أخرى.");
   }
