@@ -114,6 +114,7 @@ let pendingPublicDataTables = new Set();
 let adminDataChannel = null;
 let adminDataRefreshTimer = null;
 let pendingAdminDataTables = new Set();
+let adminRefreshWaitingForFocus = false;
 
 function readCart() {
   try { return JSON.parse(localStorage.getItem('medical-cart') || '{}'); }
@@ -1171,11 +1172,22 @@ function scheduleAdminDataRefresh(table) {
   pendingAdminDataTables.add(table);
   clearTimeout(adminDataRefreshTimer);
   adminDataRefreshTimer = setTimeout(async () => {
+    if (location.hash !== '#admin') { pendingAdminDataTables.clear(); return; }
+    const panel = document.querySelector('#admin-panel');
+    if (!panel) return;
+    if (panel.contains(document.activeElement)) {
+      if (!adminRefreshWaitingForFocus) {
+        adminRefreshWaitingForFocus = true;
+        panel.addEventListener('focusout', () => {
+          adminRefreshWaitingForFocus = false;
+          const queued = [...pendingAdminDataTables];
+          if (queued.length) scheduleAdminDataRefresh(queued[0]);
+        }, { once: true });
+      }
+      return;
+    }
     const changed = new Set(pendingAdminDataTables);
     pendingAdminDataTables.clear();
-    if (location.hash !== '#admin') return;
-    const panel = document.querySelector('#admin-panel');
-    if (!panel || panel.contains(document.activeElement)) return;
     try {
       if (changed.has('orders') && adminTab === 'orders') await renderOrdersPanel();
       else if ((changed.has('profiles') || changed.has('staff_access_requests')) && adminTab === 'team') await renderTeamPanel();
