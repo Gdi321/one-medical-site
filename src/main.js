@@ -1,8 +1,8 @@
 import './style.css';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
-  loadSettings, loadCategories, searchProducts, searchAllProducts, createOrder, signIn,
-  sendPasswordReset, signOut, getProfile, requestPhoneSignupOtp, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
+  loadSettings, loadCategories, searchProducts, searchAllProducts, createOrder, signIn, signUp,
+  sendPasswordReset, signOut, getProfile, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
   replaceOrderItems, updateOrderDetails, listCustomerOrders,
@@ -92,7 +92,6 @@ let cart = readCart();
 let cartPreviewProducts = [];
 let searchTimer = 0;
 let authMode = 'login';
-let pendingSignupData = null;
 let adminTab = 'orders';
 let profile = null;
 let activeAdminProducts = [];
@@ -335,7 +334,7 @@ async function onSiteClick(e) {
   }
   const action = button.dataset.action;
   if (action === 'auth-open') openAuth();
-  if (action === 'auth-close') { pendingSignupPhone = ''; pendingSignupData = null; document.querySelector('#auth-dialog').close(); }
+  if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
   if (action === 'staff-request-open') {
     const form = document.querySelector('#auth-form');
@@ -462,18 +461,22 @@ async function submitAuth(e) {
     if (authMode === 'signup') {
       const phone = String(fd.get('phone') || '').replace(/\D/g, '');
       if (!/^\d{11}$/.test(phone)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط.');
-      const signupProfile = {
+      const data = await signUp(phone, password, {
         full_name: String(fd.get('full_name') || '').trim(),
         organization_name: String(fd.get('organization_name') || '').trim(),
         organization_type: String(fd.get('organization_type') || ''),
+        phone,
         email: String(fd.get('email') || '').trim(),
-      };
-      pendingSignupPhone = phone;
-      pendingSignupData = { password, profile: signupProfile };
-      await requestPhoneSignupOtp(phone);
-      setAuthMode('verify-phone');
-      showToast('أرسلنا رمز تحقق إلى رقم الهاتف. أدخله لإكمال إنشاء الحساب.');
-      document.querySelector('#auth-otp').focus();
+      });
+      if (data.session) {
+        await signOut();
+        session = null; profile = null;
+        await openAuth();
+        setAuthMode('login');
+        showToast('تم إنشاء الحساب. حسابك الآن بانتظار اعتماد الإدارة، وبعد الاعتماد يمكنك تسجيل الدخول.');
+      } else {
+        throw new Error('الحساب لم يكتمل لأن تأكيد الهاتف ما زال مفعّلًا. يجب على الإدارة إيقاف تأكيد الهاتف من إعدادات Supabase ثم المحاولة مرة أخرى.');
+      }
       return;
     }
     const isEmailLogin = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
