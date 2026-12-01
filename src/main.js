@@ -451,7 +451,8 @@ function setAuthMode(mode) {
 }
 async function submitAuth(e) {
   e.preventDefault();
-  const fd = new FormData(e.currentTarget);
+  const form = e.currentTarget;
+  const fd = new FormData(form);
   const submit = document.querySelector('#auth-submit');
   submit.disabled = true; submit.textContent = 'جارٍ الاتصال...';
   try {
@@ -472,7 +473,7 @@ async function submitAuth(e) {
       }
       await signOut();
       session = null; profile = null;
-      e.currentTarget.reset();
+      form.reset();
       await openAuth();
       setAuthMode('login');
       const loginIdentifier = document.querySelector('#auth-identifier');
