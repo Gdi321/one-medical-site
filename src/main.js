@@ -1128,11 +1128,12 @@ function subscribeToPublicDataChanges() {
           }
         }
         if (location.hash === '#admin') {
-          const affectsProducts = productsChanged && ['products','import','offers','inventory'].includes(adminTab);
-          const affectsCategories = categoriesChanged && ['categories','products','import'].includes(adminTab);
-          const panel = document.querySelector('#admin-panel');
-          if ((affectsProducts || affectsCategories) && panel && !panel.contains(document.activeElement)) {
-            await renderAdminTab();
+          if (productsChanged) scheduleAdminDataRefresh('products');
+          if (categoriesChanged) scheduleAdminDataRefresh('categories');
+          if (settingsChanged) {
+            const brandName = document.querySelector('.admin-brand span b');
+            if (brandName) brandName.textContent = settings.company_name || 'الإدارة';
+            scheduleAdminDataRefresh('company_settings');
           }
           return;
         }
@@ -1192,6 +1193,9 @@ function scheduleAdminDataRefresh(table) {
       if (changed.has('orders') && adminTab === 'orders') await renderOrdersPanel();
       else if ((changed.has('profiles') || changed.has('staff_access_requests')) && adminTab === 'team') await renderTeamPanel();
       else if (changed.has('inventory_movements') && adminTab === 'inventory') await renderInventoryPanel();
+      else if (changed.has('company_settings') && adminTab === 'settings') await renderSettingsPanel();
+      else if ((changed.has('products') && ['products','import','offers','inventory'].includes(adminTab))
+        || (changed.has('categories') && ['categories','products','import'].includes(adminTab))) await renderAdminTab();
     } catch (error) { console.warn('Live admin refresh:', error); }
   }, 300);
 }
