@@ -299,14 +299,20 @@ async function runSearch(query = '', showSuggestions = false) {
 
 async function renderOffers() {
   const section = document.querySelector('#offers');
-  if (!section || !isConfigured) return;
+  const grid = document.querySelector('#offers-grid');
+  if (!section || !grid || !isConfigured) return;
+  section.hidden = false;
+  grid.innerHTML = '<div class="loading-state compact"><span class="loader"></span><p>نحمّل العروض والخصومات...</p></div>';
   try {
     activeOffers = await searchProducts('', { onlyDiscounted: true, limit: 8 });
-    section.hidden = activeOffers.length === 0;
-    document.querySelector('#offers-grid').innerHTML = activeOffers.map(productCard).join('');
+    section.hidden = false;
+    grid.innerHTML = activeOffers.length
+      ? activeOffers.map(productCard).join('')
+      : '<div class="empty-state"><span>٪</span><h3>لا توجد عروض سارية حاليًا</h3><p>تابعنا لمعرفة العروض والخصومات الجديدة.</p></div>';
   } catch (error) {
     console.error('Offers:', error);
-    section.hidden = true;
+    section.hidden = false;
+    grid.innerHTML = '<div class="empty-state error-state"><span>!</span><h3>تعذر تحميل العروض</h3><p>حدثت مشكلة مؤقتة أثناء تحميل العروض. حاول تحديث الصفحة لاحقًا.</p></div>';
   }
 }
 
