@@ -48,7 +48,7 @@ test('customer signup and staff access requests are owner-reviewed', async () =>
   assert.match(source, /if \(!d\.open\) d\.showModal\(\)/);
   assert.match(source, /data-mode="signup"/);
   assert.match(source, /if \(authMode === 'signup'\)/);
-  assert.match(source, /await signUp\(/);
+  assert.match(source, /await requestPhoneSignupOtp\(/);\n  assert.match(source, /await verifyPhoneSignupOtp\(/);
   assert.match(source, /data-action="staff-request-submit" type="button"/);
   assert.match(api, /rpc\('submit_staff_access_request'/);
   assert.match(api, /rpc\('review_staff_access_request'/);
@@ -66,7 +66,20 @@ test('login uses one email-or-phone identifier and signup returns to login', asy
   assert.match(source, /رقم الموبايل أو البريد الإلكتروني/);
   assert.match(source, /setAuthMode\('login'\)/);
   assert.match(source, /if \(data\.session\) \{[\s\S]*?await signOut\(\)/);
-  assert.match(api, /signInWithPassword\(credentials\)/);
+  assert.match(api, /functions\.invoke\('phone-signup-otp'/);\n  assert.match(api, /signInWithPassword\(credentials\)/);
   assert.match(api, /\{ phone, password \}/);
   assert.match(styles, /\[hidden\] \{ display: none !important; \}/);
+});
+
+
+test('phone signup OTP lockout is enforced by a private server-side migration', async () => {
+  const migration = await text('../supabase/migrations/20261201000100_secure_phone_signup_otp.sql');
+  const edge = await text('../supabase/functions/phone-signup-otp/index.ts');
+  assert.match(migration, /private\\.phone_signup_otps/);
+  assert.match(migration, /failed_attempts >= 4/);
+  assert.match(migration, /interval '10 minutes'/);
+  assert.match(migration, /verified_at/);
+  assert.match(edge, /TWILIO_AUTH_TOKEN/);
+  assert.match(edge, /auth\\.admin\\.createUser/);
+  assert.match(edge, /check_phone_signup_otp/);
 });
