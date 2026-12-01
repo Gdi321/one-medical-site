@@ -110,6 +110,11 @@ let siteClickInstalled = false;
 let adminClickInstalled = false;
 let publicDataRefreshTimer = null;
 let publicDataChannel = null;
+let pendingPublicDataTables = new Set();
+let adminDataChannel = null;
+let adminDataRefreshTimer = null;
+let pendingAdminDataTables = new Set();
+let adminRefreshWaitingForFocus = false;
 
 function readCart() {
   try { return JSON.parse(localStorage.getItem('medical-cart') || '{}'); }
@@ -234,7 +239,7 @@ function siteShell() {
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p><button class="text-link" data-action="admin-open">دخول الإدارة <span>←</span></button></footer>
     ${whatsappUrl() ? `<a class="floating-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">${icons.whatsapp}<span>تواصل معنا</span></a>` : ''}
     <div class="drawer-backdrop" data-action="cart-close"></div><aside class="cart-drawer" aria-label="طلب المنتجات" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">طلب المنتجات</span><h2>قائمة طلبك</h2></div><button class="close-button" data-action="cart-close" aria-label="إغلاق">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="checkout-area" class="checkout-area"></div></aside>
-        <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة (اختياري)</label><select id="auth-organization-type" name="organization_type"><option value="">اختر النوع (اختياري)</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني (اختياري)</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
+        <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة *</label><select id="auth-organization-type" name="organization_type"><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني (اختياري)</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
     <dialog id="quick-dialog" class="quick-dialog"><button class="close-button dialog-close" data-action="quick-close" aria-label="إغلاق">×</button><div id="quick-content"></div></dialog>`;
   const sectionKeys=['hero','trust','catalog','about','contact'];
   const requestedOrder=Array.isArray(settings.section_order)?settings.section_order:sectionKeys;
@@ -432,7 +437,7 @@ function setAuthMode(mode) {
   document.querySelectorAll('.signup-field').forEach((field) => {
     field.hidden = mode !== 'signup';
     const input = field.querySelector('input,select');
-    if (input) input.required = mode === 'signup' && ['auth-full-name','auth-phone'].includes(input.id);
+    if (input) input.required = mode === 'signup' && ['auth-full-name','auth-phone','auth-organization-type'].includes(input.id);
   });
   document.querySelectorAll('.login-field').forEach((field) => {
     field.hidden = mode !== 'login';
@@ -459,6 +464,8 @@ async function submitAuth(e) {
     if (authMode === 'signup') {
       const phone = String(fd.get('phone') || '').replace(/\D/g, '');
       if (!/^\d{11}$/.test(phone)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط.');
+      const organizationType = String(fd.get('organization_type') || '').trim();
+      if (!['pharmacy','distributor'].includes(organizationType)) throw new Error('حدد نوع المنشأة: صيدلية أو موزع.');
       const data = await signUp(phone, password, {
         full_name: String(fd.get('full_name') || '').trim(),
         organization_name: String(fd.get('organization_name') || '').trim(),
@@ -547,7 +554,7 @@ async function renderCart() {
     const total = valid.reduce((sum, p) => sum + productPrice(p) * Number(cart[p.id]), 0);
     linesEl.innerHTML = valid.map((p) => `<div class="cart-line"><img src="${esc(productImage(p))}" alt="" onerror="this.src='${placeholder}'"><div class="cart-line-main"><b>${esc(p.name_ar)}</b><small>${fmt(productPrice(p))} للقطعة · قيمة السطر ${fmt(productPrice(p) * Number(cart[p.id]))}</small><div class="quantity-control"><button data-action="cart-qty" data-id="${esc(p.id)}" data-delta="-1" aria-label="تقليل الكمية">−</button><span>${Number(cart[p.id])}</span><button data-action="cart-qty" data-id="${esc(p.id)}" data-delta="1" aria-label="زيادة الكمية" ${Number(cart[p.id]) >= 10000 ? 'disabled' : ''}>＋</button></div></div><button class="remove-line" data-action="cart-remove" data-id="${esc(p.id)}" aria-label="حذف المنتج">×</button></div>`).join('');
     checkout.innerHTML = `<div class="cart-total"><span>قيمة المنتجات</span><strong>${fmt(total)}</strong></div><p class="checkout-note">السعر والتوافر يُراجعان معك هاتفيًا قبل تأكيد الطلب. لا تحتاج إلى حساب أو بريد إلكتروني.</p>
-      <form id="checkout-form" class="checkout-form"><h3>بيانات التواصل</h3><label>اسمك<input name="organization_name" required maxlength="120" autocomplete="name"></label><label>رقم الهاتف<input name="phone" type="tel" required inputmode="tel" minlength="8" maxlength="30" autocomplete="tel"></label><label>العنوان أو مكان الاستلام<input name="address" required minlength="3" maxlength="300" placeholder="اكتب العنوان أو استلام من مقر الشركة"></label><label>ملاحظات إضافية<textarea name="customer_note" rows="2" maxlength="500"></textarea></label><label class="honeypot-field" aria-hidden="true">الموقع<input name="company_website" tabindex="-1" autocomplete="off"></label><button class="button button-primary full-button" type="submit">تأكيد كل الطلب وإرساله لواتساب</button></form>`;
+      <form id="checkout-form" class="checkout-form"><h3>بيانات التواصل</h3>${session && profile?.role === 'customer' && profile.business_verified && !['pharmacy','distributor'].includes(profile.organization_type) ? '<label>نوع المنشأة<select name="organization_type" required><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></label>' : ''}<label>اسمك<input name="organization_name" required maxlength="120" autocomplete="name"></label><label>رقم الهاتف<input name="phone" type="tel" required inputmode="tel" minlength="8" maxlength="30" autocomplete="tel"></label><label>العنوان أو مكان الاستلام<input name="address" required minlength="3" maxlength="300" placeholder="اكتب العنوان أو استلام من مقر الشركة"></label><label>ملاحظات إضافية<textarea name="customer_note" rows="2" maxlength="500"></textarea></label><label class="honeypot-field" aria-hidden="true">الموقع<input name="company_website" tabindex="-1" autocomplete="off"></label><button class="button button-primary full-button" type="submit">تأكيد كل الطلب وإرساله لواتساب</button></form>`;
     document.querySelector('#checkout-form')?.addEventListener('submit', (e) => { e.preventDefault(); submitOrder(new FormData(e.currentTarget)); });  } catch (error) { linesEl.innerHTML = `<div class="empty-state error-state"><p>تعذر تحديث الطلب: ${esc(error.message)}</p></div>`; }
 }
 async function submitOrder(formData) {
@@ -562,7 +569,7 @@ async function submitOrder(formData) {
     if (whatsappWindow) whatsappWindow.opener = null;
   }
   try {
-    const payload = { lines: Object.entries(cart).map(([product_id, quantity]) => ({ product_id, quantity })), organization_name: formData.get('organization_name'), phone: formData.get('phone'), address: formData.get('address'), customer_note: formData.get('customer_note') || '', company_website: formData.get('company_website') || '' };
+    const payload = { lines: Object.entries(cart).map(([product_id, quantity]) => ({ product_id, quantity })), organization_name: formData.get('organization_name'), phone: formData.get('phone'), address: formData.get('address'), organization_type: String(formData.get('organization_type') || ''), customer_note: formData.get('customer_note') || '', company_website: formData.get('company_website') || '' };
     const result = await createOrder(payload);
     const orderId = result?.id || result?.[0]?.id;
     const orderNumber = String(orderId || '').slice(0, 8).toUpperCase();
@@ -610,6 +617,7 @@ async function renderAdmin() {
     profile = await getProfile(session.user.id);
     if (!canAccessAdminRoute(session, profile)) throw new Error('هذا الحساب ليس لديه صلاحية دخول لوحة الإدارة.');
     await renderAdminTab();
+    subscribeToAdminDataChanges();
   } catch (error) {
     document.querySelector('#admin-content').innerHTML = `<div class="admin-access"><span>⌑</span><h2>تعذر فتح لوحة الإدارة</h2><p>${esc(error.message)}</p><button class="button button-primary" data-action="admin-back">العودة للموقع</button>${!session ? '<button class="button button-soft" data-action="admin-login">تسجيل الدخول</button>' : ''}</div>`;
   }
@@ -1082,12 +1090,17 @@ async function saveProductForm(e) {
 function subscribeToPublicDataChanges() {
   if (!isConfigured || publicDataChannel) return;
   const refresh = (table) => {
+    pendingPublicDataTables.add(table);
     clearTimeout(publicDataRefreshTimer);
     publicDataRefreshTimer = setTimeout(async () => {
+      const changed = new Set(pendingPublicDataTables);
+      pendingPublicDataTables.clear();
       try {
-        if (table === 'categories' || table === 'company_settings') {
+        const categoriesChanged = changed.has('categories');
+        const settingsChanged = changed.has('company_settings');
+        const productsChanged = changed.has('products');
+        if (categoriesChanged || settingsChanged) {
           const selected = document.querySelector('#category-filter')?.value || '';
-          const settingsChanged = table === 'company_settings';
           const viewState = settingsChanged ? {
             query: document.querySelector('#search')?.value || '',
             price: document.querySelector('#price-filter')?.value || '50000',
@@ -1095,7 +1108,10 @@ function subscribeToPublicDataChanges() {
             discounted: Boolean(document.querySelector('#discount-filter')?.checked),
             scrollY: window.scrollY,
           } : null;
-          const [nextCategories, nextSettings] = await Promise.all([loadCategories(), loadSettings()]);
+          const [nextCategories, nextSettings] = await Promise.all([
+            categoriesChanged ? loadCategories() : Promise.resolve(categories),
+            settingsChanged ? loadSettings() : Promise.resolve(settings),
+          ]);
           categories = nextCategories;
           settings = nextSettings;
           if (location.hash !== '#admin' && settingsChanged && document.querySelector('#product-grid')) {
@@ -1106,17 +1122,21 @@ function subscribeToPublicDataChanges() {
             document.querySelector('#stock-filter').checked = viewState.stock;
             document.querySelector('#discount-filter').checked = viewState.discounted;
             window.scrollTo({ top: viewState.scrollY, behavior: 'instant' });
-          } else if (location.hash !== '#admin' && document.querySelector('#category-filter')) {
+          } else if (location.hash !== '#admin' && categoriesChanged && document.querySelector('#category-filter')) {
             renderCategories();
             document.querySelector('#category-filter').value = categories.some((item) => item.id === selected) ? selected : '';
           }
         }
         if (location.hash === '#admin') {
+          const affectsProducts = productsChanged && ['products','import','offers','inventory'].includes(adminTab);
+          const affectsCategories = categoriesChanged && ['categories','products','import'].includes(adminTab);
           const panel = document.querySelector('#admin-panel');
-          if (panel && !panel.contains(document.activeElement)) await renderAdminTab();
+          if ((affectsProducts || affectsCategories) && panel && !panel.contains(document.activeElement)) {
+            await renderAdminTab();
+          }
           return;
         }
-        if (document.querySelector('#product-grid')) {
+        if (document.querySelector('#product-grid') && (productsChanged || categoriesChanged)) {
           await Promise.all([runSearch(document.querySelector('#search')?.value || ''), renderOffers()]);
         }
       } catch (error) { console.warn('Live catalog refresh:', error); }
@@ -1129,6 +1149,59 @@ function subscribeToPublicDataChanges() {
     .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live updates are temporarily unavailable:', status); });
 }
 
+function subscribeToAdminDataChanges() {
+  if (!isConfigured || !session || adminDataChannel || location.hash !== '#admin') return;
+  let channel = supabase.channel('one-medical-admin-data');
+  if (can('orders.manage')) {
+    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => scheduleAdminDataRefresh('orders'));
+  }
+  if (can('users.manage')) {
+    channel = channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => scheduleAdminDataRefresh('profiles'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_access_requests' }, () => scheduleAdminDataRefresh('staff_access_requests'));
+  }
+  if (can('products.manage')) {
+    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_movements' }, () => scheduleAdminDataRefresh('inventory_movements'));
+  }
+  adminDataChannel = channel.subscribe((status) => {
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live admin updates are temporarily unavailable:', status);
+  });
+}
+
+function scheduleAdminDataRefresh(table) {
+  pendingAdminDataTables.add(table);
+  clearTimeout(adminDataRefreshTimer);
+  adminDataRefreshTimer = setTimeout(async () => {
+    if (location.hash !== '#admin') { pendingAdminDataTables.clear(); return; }
+    const panel = document.querySelector('#admin-panel');
+    if (!panel) return;
+    if (panel.contains(document.activeElement)) {
+      if (!adminRefreshWaitingForFocus) {
+        adminRefreshWaitingForFocus = true;
+        panel.addEventListener('focusout', () => {
+          adminRefreshWaitingForFocus = false;
+          const queued = [...pendingAdminDataTables];
+          if (queued.length) scheduleAdminDataRefresh(queued[0]);
+        }, { once: true });
+      }
+      return;
+    }
+    const changed = new Set(pendingAdminDataTables);
+    pendingAdminDataTables.clear();
+    try {
+      if (changed.has('orders') && adminTab === 'orders') await renderOrdersPanel();
+      else if ((changed.has('profiles') || changed.has('staff_access_requests')) && adminTab === 'team') await renderTeamPanel();
+      else if (changed.has('inventory_movements') && adminTab === 'inventory') await renderInventoryPanel();
+    } catch (error) { console.warn('Live admin refresh:', error); }
+  }, 300);
+}
+
+function unsubscribeFromAdminDataChanges() {
+  if (!adminDataChannel) return;
+  const channel = adminDataChannel;
+  adminDataChannel = null;
+  void supabase.removeChannel(channel);
+}
 async function initialize() {
   if (isConfigured) {
     supabase.auth.onAuthStateChange(handleAuthStateChange);
@@ -1140,7 +1213,7 @@ async function initialize() {
   }
   window.addEventListener('hashchange', () => {
     if (location.hash === '#admin') void renderAdmin();
-    else if (document.querySelector('.admin-shell')) { siteShell(); runSearch(''); renderOffers(); }
+    else if (document.querySelector('.admin-shell')) { unsubscribeFromAdminDataChanges(); siteShell(); runSearch(''); renderOffers(); }
   });
   if (location.hash === '#admin') { await renderAdmin(); return; }
   const routeParts = location.pathname.split('/').filter(Boolean);
@@ -1157,6 +1230,7 @@ function handleAuthStateChange(event, nextSession) {
 
   if (!nextSession) {
     profile = null;
+    unsubscribeFromAdminDataChanges();
     if (preserveAuthDialogOnSignOut) { preserveAuthDialogOnSignOut = false; return; }
     if (location.hash === '#admin') void renderAdmin();
     else if (document.querySelector('#auth-dialog')?.open) {
