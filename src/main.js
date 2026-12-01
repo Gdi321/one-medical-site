@@ -477,7 +477,7 @@ async function submitAuth(e) {
       loginIdentifier?.focus();
       return;
     }
-    const isEmailLogin = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier);
+    const isEmailLogin = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
     const loginPhone = identifier.replace(/\D/g, '');
     if (!isEmailLogin && !/^\d{11}$/.test(loginPhone)) {
       throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط، أو أدخل البريد الإلكتروني.');
