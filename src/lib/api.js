@@ -128,6 +128,16 @@ export async function uploadCompanyLogo(file) {
   return path;
 }
 
+export async function listFavoriteProducts(ids = []) {
+  const safeIds = [...new Set(ids)].filter((id) => typeof id === 'string').slice(0, 500);
+  if (!safeIds.length) return [];
+  const { data, error } = await requireSupabase().from('products')
+    .select('id,name_ar,code,manufacturer,description_ar,price,discount_price,discount_starts_at,discount_ends_at,stock,image_path,categories(name_ar)')
+    .in('id', safeIds).eq('is_active', true);
+  if (error) throw error;
+  return (data || []).map(withCategory);
+}
+
 export async function listAdminProducts() {
   const { data, error } = await requireSupabase().from('products').select('*,categories(name_ar)').order('sort_order').order('name_ar').limit(1000);
   if (error) throw error;
