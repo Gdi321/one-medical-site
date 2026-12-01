@@ -65,23 +65,18 @@ export async function signIn(identifier, password) {
   return data;
 }
 
-async function edgeFunctionErrorMessage(error, data, fallback) {
-  let message = data?.error || error?.message || fallback;
-  try {
-    const payload = await error?.context?.clone?.().json();
-    message = payload?.error || message;
-  } catch {}
-  return message;
-}
-
-export async function requestPhoneSignupOtp(phone) {
+export async function signUp(phone, password, profile) {
   const digits = String(phone || '').replace(/\D/g, '');
-  if (!/^01[0125]\d{8}$/.test(digits)) throw new Error('رقم الهاتف المصري غير صحيح.');
-  const { data, error } = await requireSupabase().functions.invoke('phone-signup-otp', {
-    body: { action: 'send', phone: digits },
-  });
-  if (error) throw new Error(await edgeFunctionErrorMessage(error, data, 'تعذر إرسال رمز التحقق.'));
-  if (data?.error) throw new Error(data.error);
+  if (!/^\d{11}$/.test(digits)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
+  const authPhone = `+2${digits}`;
+  const { data, error } = await requireSupabase().auth.signUp({ phone: authPhone, password, options: { data: {
+    full_name: profile.full_name,
+    organization_name: profile.organization_name || '',
+    organization_type: profile.organization_type || '',
+    phone: digits,
+    email_contact: profile.email || '',
+  } } });
+  if (error) throw error;
   return data;
 }
 
