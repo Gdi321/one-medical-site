@@ -55,12 +55,16 @@ export async function signIn(identifier, password) {
   return data;
 }
 
-export async function signUp(email, password, profile) {
-  const { data, error } = await requireSupabase().auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/`, data: {
+export async function signUp(phone, password, profile) {
+  const digits = String(phone || '').replace(/\\D/g, '');
+  if (!/^\\d{11}$/.test(digits)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
+  const authPhone = `+2${digits}`;
+  const { data, error } = await requireSupabase().auth.signUp({ phone: authPhone, password, options: { data: {
     full_name: profile.full_name,
-    organization_name: profile.organization_name,
-    organization_type: profile.organization_type,
-    phone: profile.phone,
+    organization_name: profile.organization_name || '',
+    organization_type: profile.organization_type || '',
+    phone: digits,
+    email_contact: profile.email || '',
   } } });
   if (error) throw error;
   return data;
