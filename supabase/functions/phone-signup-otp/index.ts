@@ -83,7 +83,7 @@ Deno.serve(async (request: Request) => {
         p_ip_hash: ipHash,
       });
       if (error) throw error;
-      if (reservation?.status === "locked") return json({ error: "تم إيقاف التحقق مؤقتًا. انتظر 10 دقائق ثم حاول مجددًا، أو تواصل مع الإدارة." }, 429);
+      if (reservation?.status === "locked") return json({ error: "تم إيقاف التحقق مؤقتًا بعد 4 محاولات خاطئة. حاول مجددًا بعد 10 دقائق." }, 429);
       if (reservation?.status === "cooldown") return json({ error: "انتظر دقيقة قبل طلب رمز جديد." }, 429);
       if (reservation?.status === "send_limit") return json({ error: "وصلت للحد المسموح لرسائل التحقق. حاول مرة أخرى بعد 30 دقيقة." }, 429);
       if (reservation?.status === "ip_limit") return json({ error: "طلبات كثيرة من هذا الاتصال. حاول مرة أخرى بعد ساعة." }, 429);
@@ -101,7 +101,7 @@ Deno.serve(async (request: Request) => {
         p_candidate_hash: await hashOtp(phone.e164, code),
       });
       if (error) throw error;
-      if (result?.status === "locked") return json({ error: "لقد أدخلت الرمز خطأ 4 مرات. تم إيقاف التحقق لمدة 10 دقائق. حاول مجددًا بعد ذلك أو انتظر موافقة الإدارة على حسابك." }, 429);
+      if (result?.status === "locked") return json({ error: "لقد أدخلت الرمز خطأ 4 مرات. تم إيقاف التحقق لمدة 10 دقائق. حاول مجددًا بعد انتهاء المهلة." }, 429);
       if (result?.status === "invalid") return json({ error: `الرمز غير صحيح. متبقي ${result.attempts_remaining} محاولات.` }, 400);
       if (result?.status === "expired") return json({ error: "انتهت صلاحية الرمز. اطلب رمزًا جديدًا." }, 400);
       if (result?.status !== "verified") return json({ error: "لا يوجد رمز تحقق صالح لهذا الرقم. اطلب رمزًا جديدًا." }, 400);
