@@ -285,10 +285,13 @@ export async function submitStaffAccessRequest(message = '') {
   return data;
 }
 
-export async function listStaffAccessRequests() {
-  const { data, error } = await requireSupabase().from('staff_access_requests')
+export async function listStaffAccessRequests(userId = null) {
+  let query = requireSupabase().from('staff_access_requests')
     .select('id,user_id,email,full_name,phone,message,status,created_at,reviewed_at')
     .order('created_at', { ascending: false }).limit(100);
+  // Customers may read only their own request; the owner view intentionally lists all requests.
+  if (userId) query = query.eq('user_id', userId);
+  const { data, error } = await query;
   if (error) throw error;
   return data || [];
 }
