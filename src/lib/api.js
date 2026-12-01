@@ -128,6 +128,16 @@ export async function uploadCompanyLogo(file) {
   return path;
 }
 
+export async function listFavoriteProducts(ids = []) {
+  const safeIds = [...new Set(ids)].filter((id) => typeof id === 'string').slice(0, 500);
+  if (!safeIds.length) return [];
+  const { data, error } = await requireSupabase().from('products')
+    .select('id,name_ar,code,manufacturer,description_ar,price,discount_price,discount_starts_at,discount_ends_at,stock,image_path,categories(name_ar)')
+    .in('id', safeIds).eq('is_active', true);
+  if (error) throw error;
+  return (data || []).map(withCategory);
+}
+
 export async function listAdminProducts() {
   const { data, error } = await requireSupabase().from('products').select('*,categories(name_ar)').order('sort_order').order('name_ar').limit(1000);
   if (error) throw error;
@@ -233,10 +243,35 @@ export async function updateOrderDetails(orderId, details) {
 
 export async function listCustomerOrders() {
   const { data, error } = await requireSupabase().from('orders')
-    .select('id,status,total_amount,delivery_fee,delivery_mode,created_at,order_items(product_name,quantity,unit_price)')
+    .select('id,status,total_amount,delivery_fee,delivery_mode,created_at,order_items(product_id,product_name,quantity,unit_price)')
     .order('created_at', { ascending: false }).limit(30);
   if (error) throw error;
   return data || [];
+}
+
+export async function listRecentActivity(limit = 40) {
+  const client = requireSupabase();
+  const [eventsResult, movementsResult] = await Promise.all([
+    client.from('order_events')
+      .select('id,order_id,actor_id,event_type,old_status,new_status,details,created_at,orders(organization_name)')
+      .order('created_at', { ascending: false }).limit(limit),
+    client.from('inventory_movements')
+      .select('id,product_id,actor_id,old_stock,new_stock,reason,created_at,products(name_ar)')
+      .order('created_at', { ascending: false }).limit(limit),
+  ]);
+  if (eventsResult.error) throw eventsResult.error;
+  if (movementsResult.error) throw movementsResult.error;
+  const events = (eventsResult.data || []).map((row) => ({
+    id: row.id, actor_id: row.actor_id, created_at: row.created_at,
+    kind: 'order', title: 'تحديث طلب', detail: `طلب ${row.orders?.organization_name || row.order_id?.slice(0, 8) || ''} · ${row.event_type}`,
+  }));
+  const movements = (movementsResult.data || []).map((row) => ({
+    id: row.id, actor_id: row.actor_id, created_at: row.created_at,
+    kind: 'inventory', title: 'تعديل مخزون', detail: `${row.products?.name_ar || 'منتج'} · ${row.old_stock} ← ${row.new_stock} · ${row.reason}`,
+  }));
+  return [...events, ...movements]
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .slice(0, limit);
 }
 
 export async function saveSettings(settings) {

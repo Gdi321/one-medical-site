@@ -8,9 +8,9 @@
   },
   "scripts": {
     "dev": "node scripts/copy-ocr-assets.mjs && vite --host 0.0.0.0",
-    "build": "node scripts/copy-ocr-assets.mjs && vite build",
+    "build": "npm test && node scripts/copy-ocr-assets.mjs && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node tests/business-rules.test.js && node tests/security-config.test.js && node tests/auth-route.test.js"
+    "test": "node tests/business-rules.test.js && node tests/security-config.test.js && node tests/auth-route.test.js && node tests/enhancements.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
