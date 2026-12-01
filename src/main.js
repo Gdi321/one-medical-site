@@ -5,7 +5,7 @@ import {
   sendPasswordReset, signOut, getProfile, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
-  replaceOrderItems, updateOrderDetails, listCustomerOrders,
+  replaceOrderItems, updateOrderDetails, listCustomerOrders, listRecentActivity,
   listAdminCategories, saveCategory, setCategoryActive, deleteProduct, importProductsBatch, applyBulkDiscount,
 } from './lib/api.js';
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
@@ -99,6 +99,8 @@ let activeAdminProducts = [];
 let activeOrders = [];
 let activeOrderSort = 'newest';
 let activeOrdersMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
+let customerOrdersChannel = null;
+let favoriteProductIds = readFavoriteProductIds();
 let importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
 let activeImportPage = 1;
 let importSourceName = 'معاينة ملف أكتوبر المحفوظة';
@@ -121,6 +123,8 @@ function readCart() {
   catch { return {}; }
 }
 function persistCart() { localStorage.setItem('medical-cart', JSON.stringify(cart)); updateCartCount(); }
+function readFavoriteProductIds() { try { const value = JSON.parse(localStorage.getItem('one-medical-favorites') || '[]'); return new Set(Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []); } catch { return new Set(); } }
+function persistFavoriteProductIds() { localStorage.setItem('one-medical-favorites', JSON.stringify([...favoriteProductIds])); }
 function showToast(message, tone = 'ok') {
   toastEl.textContent = message;
   toastEl.dataset.tone = tone;
@@ -180,7 +184,7 @@ function productCard(p) {
     <div class="product-info"><p class="product-meta">${esc(p.category_name || 'منتجات متنوعة')}${p.manufacturer ? ` · ${esc(p.manufacturer)}` : ''}</p>
       <h3><a href="/product/${encodeURIComponent(p.id)}">${esc(p.name_ar)}</a></h3>${p.code ? `<p class="product-code">كود المنتج: ${esc(p.code)}</p>` : ''}
       <div class="price-row"><span>السعر</span><strong>${fmt(productPrice(p))}</strong>${discounted ? `<del>${fmt(p.price)}</del>` : ''}</div>
-      <div class="card-actions"><button class="button button-primary add-cart" data-action="add-cart" data-id="${esc(p.id)}">أضف للطلب <span aria-hidden="true">＋</span></button>
+      <div class="card-actions"><button class="button button-primary add-cart" data-action="add-cart" data-id="${esc(p.id)}">أضف للطلب <span aria-hidden="true">＋</span></button><button class="icon-button" type="button" data-action="favorite-toggle" data-id="${esc(p.id)}" aria-label="${favoriteProductIds.has(p.id) ? 'إزالة من المفضلة' : 'إضافة للمفضلة'}" aria-pressed="${favoriteProductIds.has(p.id)}">${favoriteProductIds.has(p.id) ? '♥' : '♡'}</button>
       ${wa ? `<a class="icon-button" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" aria-label="استفسر عن ${esc(p.name_ar)} عبر واتساب">${icons.whatsapp}</a>` : ''}</div>
     </div>
   </article>`;
@@ -375,7 +379,32 @@ async function onSiteClick(e) {
   if (action === 'quick-view' || action === 'suggestion') { const p = products.find((x) => x.id === button.dataset.id) || await fetchProduct(button.dataset.id); if (p) showQuickView(p); if (action === 'suggestion') document.querySelector('#suggestions').hidden = true; }
   if (action === 'quick-close') document.querySelector('#quick-dialog').close();
   if (action === 'admin-open') location.hash = 'admin';
-  if (action === 'sign-out' && !document.querySelector('.admin-shell')) { try { await signOut(); session = null; profile = null; document.querySelector('#auth-dialog')?.close(); location.hash=''; siteShell(); await runSearch(''); await renderOffers(); showToast('تم تسجيل الخروج'); } catch (error) { showToast(error.message,'error'); } }
+  if (action === 'sign-out' && !document.querySelector('.admin-shell')) { unsubscribeFromCustomerOrderUpdates(); try { await signOut(); session = null; profile = null; document.querySelector('#auth-dialog')?.close(); location.hash=''; siteShell(); await runSearch(''); await renderOffers(); showToast('تم تسجيل الخروج'); } catch (error) { showToast(error.message,'error'); } }
+  if (action === 'favorite-toggle') {
+    const id = button.dataset.id;
+    if (favoriteProductIds.has(id)) favoriteProductIds.delete(id); else favoriteProductIds.add(id);
+    persistFavoriteProductIds();
+    button.textContent = favoriteProductIds.has(id) ? '♥' : '♡';
+    button.setAttribute('aria-pressed', String(favoriteProductIds.has(id)));
+    button.setAttribute('aria-label', favoriteProductIds.has(id) ? 'إزالة من المفضلة' : 'إضافة للمفضلة');
+    showToast(favoriteProductIds.has(id) ? 'تمت إضافة المنتج للمفضلة' : 'تمت إزالة المنتج من المفضلة');
+  }
+  if (action === 'repeat-order') {
+    const orders = await listCustomerOrders();
+    const order = orders.find((item) => item.id === button.dataset.orderId);
+    if (!order) return showToast('تعذر العثور على الطلب السابق', 'error');
+    let added = 0;
+    for (const item of order.order_items || []) {
+      if (!item.product_id) continue;
+      const product = await fetchProduct(item.product_id);
+      if (!product) continue;
+      cart[item.product_id] = Math.min(Number(cart[item.product_id] || 0) + Number(item.quantity || 0), 10000);
+      added++;
+    }
+    if (!added) return showToast('منتجات الطلب السابق لم تعد متاحة في الكتالوج', 'error');
+    persistCart(); openCart();
+    showToast('تمت إضافة المنتجات المتاحة من طلبك السابق إلى السلة');
+  }
   if (action === 'my-orders') await showCustomerOrders();
   if (action === 'account-home') openAuth();
 }
@@ -421,13 +450,25 @@ async function renderCustomerAccount() {
   } catch (error) {
     form.innerHTML = `<div class="signed-in"><h3>تعذر تحميل الحساب</h3><p>${esc(error.message)}</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
   }
-}async function showCustomerOrders() {
+}function subscribeToCustomerOrderUpdates() {
+  if (!session?.user?.id || customerOrdersChannel) return;
+  customerOrdersChannel = supabase.channel('one-medical-customer-orders')
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `customer_id=eq.${session.user.id}` }, () => {
+      if (document.querySelector('.customer-orders')) void showCustomerOrders();
+    })
+    .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live customer order updates unavailable:', status); });
+}
+function unsubscribeFromCustomerOrderUpdates() {
+  if (customerOrdersChannel) { void supabase.removeChannel(customerOrdersChannel); customerOrdersChannel = null; }
+}
+async function showCustomerOrders() {
   const form = document.querySelector('#auth-form');
   form.innerHTML = '<div class="loading-state compact"><span class="loader"></span><p>نحمّل طلباتك...</p></div>';
   try {
     const orders = await listCustomerOrders();
+    subscribeToCustomerOrderUpdates();
     const labels = {new:'جديد',reviewing:'قيد المراجعة',waiting_contact:'في انتظار التواصل',confirmed:'مؤكد',preparing:'قيد التجهيز',completed:'مكتمل',cancelled:'ملغي'};
-      form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>طلباتي</h3>${orders.length ? orders.map((o) => `<article class="customer-order"><div><b>#${esc(o.id.slice(0,8).toUpperCase())}</b><span class="status-badge status-${esc(o.status)}">${labels[o.status] || esc(o.status)}</span></div><small>${new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium'}).format(new Date(o.created_at))}</small><p>${(o.order_items||[]).map((i)=>`${esc(i.product_name)} × ${i.quantity}`).join('، ')}</p><small>${o.delivery_mode === 'delivery' ? `توصيل صيدلية: ${fmt(o.delivery_fee)}` : 'استلام من مقر الشركة'}</small><strong>${fmt(o.total_amount)}</strong></article>`).join('') : '<p class="suggestion-empty">لا توجد طلبات مرتبطة بهذا الحساب بعد.</p>'}</div>`;
+      form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>طلباتي</h3>${orders.length ? orders.map((o) => `<article class="customer-order"><div><b>#${esc(o.id.slice(0,8).toUpperCase())}</b><span class="status-badge status-${esc(o.status)}">${labels[o.status] || esc(o.status)}</span></div><small>${new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium'}).format(new Date(o.created_at))}</small><p>${(o.order_items||[]).map((i)=>`${esc(i.product_name)} × ${i.quantity}`).join('، ')}</p><small>${o.delivery_mode === 'delivery' ? `توصيل صيدلية: ${fmt(o.delivery_fee)}` : 'استلام من مقر الشركة'}</small><strong>${fmt(o.total_amount)}</strong><button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(o.id)}">إعادة الطلب</button></article>`).join('') : '<p class="suggestion-empty">لا توجد طلبات مرتبطة بهذا الحساب بعد.</p>'}</div>`;
   } catch (error) { form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>تعذر تحميل الطلبات</h3><p>${esc(error.message)}</p></div>`; }
 }
 function setAuthMode(mode) {
@@ -624,15 +665,17 @@ async function renderAdmin() {
 }
 function can(permission) { if (permission === 'users.manage') return profile?.role === 'owner'; return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission); }
 function adminNav() {
-  const items = [['orders','الطلبات والتقارير','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
+  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
   return items.filter(([, , perm]) => can(perm)).map(([id,label]) => `<button class="admin-tab ${adminTab === id ? 'active' : ''}" data-action="admin-tab" data-tab="${id}">${label}${id === 'orders' && activeOrders.length ? `<i>${activeOrders.length}</i>` : ''}</button>`).join('');
 }
 async function renderAdminTab() {
   const content = document.querySelector('#admin-content');
   if (!content) return;
-  if (!can({orders:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
+  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
   content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
   try {
+    if (adminTab === 'dashboard') await renderDashboardPanel();
+    if (adminTab === 'activity') await renderActivityPanel();
     if (adminTab === 'orders') await renderOrdersPanel();
     if (adminTab === 'products') await renderProductsPanel();
     if (adminTab === 'import') await renderProductImportPanel();
@@ -642,6 +685,24 @@ async function renderAdminTab() {
     if (adminTab === 'settings') await renderSettingsPanel();
     if (adminTab === 'team') await renderTeamPanel();
   } catch (error) { document.querySelector('#admin-panel').innerHTML = `<div class="empty-state error-state"><h3>تعذر تحميل القسم</h3><p>${esc(error.message)}</p></div>`; }
+}
+async function renderDashboardPanel() {
+  const orders = await listOrders(activeOrdersMonth);
+  const productsForStats = can('products.manage') ? await listAdminProducts() : [];
+  const active = orders.filter((order) => !['completed','cancelled'].includes(order.status));
+  const total = orders.reduce((sum, order) => sum + Number(order.total_amount || 0), 0);
+  const completed = orders.filter((order) => order.status === 'completed').length;
+  const lowStock = productsForStats.filter((product) => product.is_active && Number(product.stock) <= 5);
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>ملخص أداء الشركة</h2><p>مؤشرات الطلبات والمخزون للشهر المحدد.</p></div><label>الشهر<input id="dashboard-month" type="month" value="${esc(activeOrdersMonth)}"></label></div><div class="monthly-report-stats"><article><small>إجمالي الطلبات</small><b>${orders.length}</b></article><article><small>الطلبات النشطة</small><b>${active.length}</b></article><article><small>الطلبات المكتملة</small><b>${completed}</b></article><article><small>قيمة الطلبات</small><b>${fmt(total)}</b></article>${can('products.manage') ? `<article><small>عدد المنتجات</small><b>${productsForStats.length}</b></article><article><small>مخزون منخفض (5 أو أقل)</small><b>${lowStock.length}</b></article>` : ''}</div>${can('products.manage') ? `<div class="panel-heading"><div><h3>تنبيهات المخزون</h3><p>المنتجات التي تحتاج مراجعة كمية المخزون.</p></div><span class="summary-chip">${lowStock.length} منتج</span></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>المنتج</th><th>الكمية الحالية</th><th>التصنيف</th></tr></thead><tbody>${lowStock.map((product) => `<tr><td>${esc(product.name_ar)}</td><td>${Number(product.stock)}</td><td>${esc(product.category_name || '—')}</td></tr>`).join('') || '<tr><td colspan="3" class="table-empty">لا توجد منتجات منخفضة المخزون حاليًا.</td></tr>'}</tbody></table></div>` : ''}`;
+  document.querySelector('#dashboard-month')?.addEventListener('change', async (event) => {
+    if (!/^\\d{4}-\\d{2}$/.test(event.target.value)) return;
+    activeOrdersMonth = event.target.value;
+    await renderDashboardPanel();
+  });
+}
+async function renderActivityPanel() {
+  const rows = await listRecentActivity(60);
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>سجل نشاط الإدارة</h2><p>آخر التغييرات المسجلة على الطلبات والمخزون.</p></div><span class="summary-chip">${rows.length} عملية</span></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>العملية</th><th>التفاصيل</th><th>المنفذ</th><th>التاريخ</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${esc(row.title)}</td><td>${esc(row.detail)}</td><td class="uuid-cell">${esc(row.actor_id || 'النظام')}</td><td>${new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium',timeStyle:'short'}).format(new Date(row.created_at))}</td></tr>`).join('') || '<tr><td colspan="4" class="table-empty">لا توجد عمليات مسجلة بعد.</td></tr>'}</tbody></table></div>`;
 }
 async function renderOrdersPanel() {
   activeOrders = await listOrders(activeOrdersMonth);
