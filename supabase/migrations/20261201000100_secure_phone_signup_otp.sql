@@ -4,7 +4,7 @@ revoke all on schema private from public, anon, authenticated;
 grant usage on schema private to service_role;
 
 create table if not exists private.phone_signup_otps (
-  phone text primary key check (phone ~ '^\\+20[0-9]{10}$'),
+  phone text primary key check (phone ~ '^\+20[0-9]{10}$'),
   otp_hash text not null,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
@@ -36,7 +36,7 @@ declare
   v_ip_attempts integer;
   v_now timestamptz := now();
 begin
-  if p_phone !~ '^\\+20[0-9]{10}$' or length(p_otp_hash) <> 64 or p_expires_at <= v_now then
+  if p_phone !~ '^\+20[0-9]{10}$' or length(p_otp_hash) <> 64 or p_expires_at <= v_now then
     raise exception 'Invalid OTP reservation.' using errcode = '22023';
   end if;
 
