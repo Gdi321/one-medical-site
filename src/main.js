@@ -1,7 +1,7 @@
 import './style.css';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
-  loadSettings, loadCategories, searchProducts, createOrder, signIn, signUp,
+  loadSettings, loadCategories, searchProducts, createOrder, signIn, signUp, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest,
   sendPasswordReset, signOut, getProfile, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
@@ -107,6 +107,8 @@ let importPdfStatus = 'الملف يُقرأ داخل المتصفح ولا يُ
 let importPdfProgress = 0;
 let siteClickInstalled = false;
 let adminClickInstalled = false;
+let publicDataRefreshTimer = null;
+let publicDataChannel = null;
 
 function readCart() {
   try { return JSON.parse(localStorage.getItem('medical-cart') || '{}'); }
@@ -326,6 +328,27 @@ async function onSiteClick(e) {
   if (action === 'auth-open') openAuth();
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
+  if (action === 'staff-request-open') {
+    const form = document.querySelector('#auth-form');
+    form.innerHTML = '<div class="field"><label for="staff-request-message">رسالة للمالك (اختياري)</label><textarea id="staff-request-message" maxlength="1000" rows="4" placeholder="اكتب خبرتك أو القسم الذي ترغب في العمل به"></textarea></div><button class="button button-primary full-button" data-action="staff-request-submit" type="button">إرسال طلب الانضمام</button><button class="text-link" data-action="account-home">رجوع</button>';
+  }
+  if (action === 'staff-request-submit') {
+    button.disabled = true;
+    try {
+      await submitStaffAccessRequest(document.querySelector('#staff-request-message')?.value || '');
+      showToast('تم إرسال طلبك للمالك للمراجعة');
+      await renderCustomerAccount();
+    } catch (error) { showToast(error.message || 'تعذر إرسال الطلب', 'error'); button.disabled = false; }
+  }
+  if (action === 'review-staff-request') {
+    button.disabled = true;
+    try {
+      const approved = button.dataset.approved === 'true';
+      await reviewStaffAccessRequest(button.dataset.id, approved, approved ? ['orders.manage'] : []);
+      showToast(approved ? 'تمت الموافقة على الطلب ومنح صلاحية إدارة الطلبات' : 'تم رفض طلب الانضمام');
+      await renderTeamPanel();
+    } catch (error) { showToast(error.message || 'تعذرت مراجعة الطلب', 'error'); button.disabled = false; }
+  }
   if (action === 'reset-password') resetPassword();
   if (action === 'cart-open') openCart();
   if (action === 'cart-close') closeCart();
@@ -377,9 +400,16 @@ async function renderCustomerAccount() {
   const form = document.querySelector('#auth-form');
   document.querySelector('.auth-tabs').hidden = true;
   document.querySelector('.reset-link').hidden = true;
-  form.innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile?.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-ghost full-button" data-action="my-orders">متابعة طلباتي</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
-}
-async function showCustomerOrders() {
+  form.innerHTML = '<div class="loading-state compact"><span class="loader"></span><p>نحمّل حسابك...</p></div>';
+  try {
+    const requests = await listStaffAccessRequests();
+    const latest = requests[0];
+    const requestLabel = latest?.status === 'pending' ? 'طلب الانضمام قيد مراجعة المالك' : latest?.status === 'approved' ? 'تمت الموافقة على طلب الانضمام' : latest?.status === 'rejected' ? 'تم رفض الطلب السابق، ويمكنك التقديم مجددًا' : 'لم ترسل طلب انضمام للفريق بعد';
+    form.innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile?.full_name || 'بك')}</h3><p>${esc(session.user.email || profile?.phone || '')}</p><button class="button button-ghost full-button" data-action="my-orders">متابعة طلباتي</button><p class="fine-print">${requestLabel}</p><button class="button button-soft full-button" data-action="staff-request-open">${latest?.status === 'pending' ? 'عرض حالة طلب الانضمام' : 'طلب الانضمام لفريق العمل'}</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+  } catch (error) {
+    form.innerHTML = `<div class="signed-in"><h3>تعذر تحميل الحساب</h3><p>${esc(error.message)}</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+  }
+}async function showCustomerOrders() {
   const form = document.querySelector('#auth-form');
   form.innerHTML = '<div class="loading-state compact"><span class="loader"></span><p>نحمّل طلباتك...</p></div>';
   try {
@@ -908,9 +938,10 @@ async function renderSettingsPanel() {
   });
 }
 async function renderTeamPanel() {
-  const users = await listProfiles();
+  const [users, requests] = await Promise.all([listProfiles(), listStaffAccessRequests()]);
   const orgTypes={pharmacy:'صيدلية',distributor:'موزع'};
-  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>الفريق وحسابات المنشآت</h2><p>اعتماد الصيدليات والموزعين يدويًا بعد مراجعة بيانات التواصل، وإدارة أدوار فريق العمل.</p></div></div><form id="team-form" class="inline-form"><label>معرّف الحساب (UUID)<input name="user_id" required placeholder="من جدول الحسابات أدناه"></label><label>الدور<select name="role"><option value="staff">موظف</option><option value="customer">عميل</option></select></label><label>الصلاحيات<select name="permissions" multiple size="4"><option value="products.manage">إدارة المنتجات</option><option value="orders.manage">إدارة الطلبات</option><option value="settings.manage">إدارة الإعدادات</option><option value="users.manage">إدارة الفريق</option></select></label><button class="button button-primary">تحديث الدور</button></form><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>الاسم والمنشأة</th><th>رقم التواصل</th><th>الدور</th><th>اعتماد المنشأة</th><th>الصلاحيات</th><th>معرّف الحساب</th></tr></thead><tbody>${users.map((u) => `<tr><td><b>${esc(u.full_name || '—')}</b><small class="sub-cell">${esc(u.organization_name || '—')} · ${esc(orgTypes[u.organization_type] || '—')}</small></td><td>${esc(u.phone || '—')}</td><td>${u.role==='owner'?'مالك':u.role==='staff'?'موظف':'عميل'}</td><td>${u.role==='customer' ? `<button class="verify-button ${u.business_verified?'verified':''}" data-action="verify-user" data-id="${esc(u.id)}" data-verified="${u.business_verified}">${u.business_verified?'معتمد · إلغاء':'بانتظار الاعتماد · اعتماد'}</button>` : '—'}</td><td>${esc((u.staff_permissions || []).join('، ') || '—')}</td><td class="uuid-cell">${esc(u.id)}</td></tr>`).join('') || '<tr><td colspan="6" class="table-empty">لا توجد حسابات بعد.</td>'}</tbody></table></div>`;
+  const pending = requests.filter((request) => request.status === 'pending');
+  document.querySelector('#admin-panel').innerHTML = `<div class="panel-heading"><div><h2>طلبات الانضمام للفريق</h2><p>راجع الطلبات ووافق أو ارفض. الموافقة تمنح صلاحية إدارة الطلبات فقط ويمكن تعديلها لاحقًا.</p></div><span class="summary-chip">${pending.length} طلب قيد المراجعة</span></div><div class="orders-list">${pending.map((request) => `<article class="order-card"><div class="order-card-head"><b>${esc(request.full_name)}</b><small>${new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium'}).format(new Date(request.created_at))}</small></div><p>${esc(request.email)} · ${esc(request.phone)}</p><p>${esc(request.message || 'بدون رسالة إضافية')}</p><div class="order-actions"><button class="button button-primary" data-action="review-staff-request" data-id="${esc(request.id)}" data-approved="true">موافقة ومنح صلاحية الطلبات</button><button class="button button-soft" data-action="review-staff-request" data-id="${esc(request.id)}" data-approved="false">رفض الطلب</button></div></article>`).join('') || '<p class="table-empty">لا توجد طلبات انضمام معلّقة.</p>'}</div><div class="panel-heading"><div><h2>إدارة الحسابات والصلاحيات</h2><p>تعديل الأدوار والصلاحيات للحسابات الموجودة.</p></div></div><form id="team-form" class="inline-form"><label>معرّف الحساب (UUID)<input name="user_id" required placeholder="من جدول الحسابات أدناه"></label><label>الدور<select name="role"><option value="staff">موظف</option><option value="customer">عميل</option></select></label><label>الصلاحيات<select name="permissions" multiple size="4"><option value="products.manage">إدارة المنتجات</option><option value="orders.manage">إدارة الطلبات</option><option value="settings.manage">إدارة الإعدادات</option><option value="users.manage">إدارة الفريق</option></select></label><button class="button button-primary">تحديث الدور</button></form><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>الاسم والمنشأة</th><th>رقم التواصل</th><th>الدور</th><th>اعتماد المنشأة</th><th>الصلاحيات</th><th>معرّف الحساب</th></tr></thead><tbody>${users.map((u) => `<tr><td><b>${esc(u.full_name || '—')}</b><small class="sub-cell">${esc(u.organization_name || '—')} · ${esc(orgTypes[u.organization_type] || '—')}</small></td><td>${esc(u.phone || '—')}</td><td>${u.role==='owner'?'مالك':u.role==='staff'?'موظف':'عميل'}</td><td>${u.role==='customer' ? `<button class="verify-button ${u.business_verified?'verified':''}" data-action="verify-user" data-id="${esc(u.id)}" data-verified="${u.business_verified}">${u.business_verified?'معتمد · إلغاء':'بانتظار الاعتماد · اعتماد'}</button>` : '—'}</td><td>${esc((u.staff_permissions || []).join('، ') || '—')}</td><td class="uuid-cell">${esc(u.id)}</td></tr>`).join('') || '<tr><td colspan="6" class="table-empty">لا توجد حسابات بعد.</td>'}</tbody></table></div>`;
   document.querySelector('#team-form').addEventListener('submit', async (e) => { e.preventDefault(); const d = new FormData(e.currentTarget); try { await setStaffPermissions(String(d.get('user_id')).trim(), String(d.get('role')), d.getAll('permissions')); showToast('تم تحديث صلاحيات الحساب'); await renderTeamPanel(); } catch (error) { showToast(error.message,'error'); } });
 }
 function downloadMonthlyOrdersCsv() {
@@ -1038,6 +1069,56 @@ async function saveProductForm(e) {
   finally { if(submit.isConnected){submit.disabled=false;submit.textContent='حفظ المنتج';} }
 }
 
+function subscribeToPublicDataChanges() {
+  if (!isConfigured || publicDataChannel) return;
+  const refresh = (table) => {
+    clearTimeout(publicDataRefreshTimer);
+    publicDataRefreshTimer = setTimeout(async () => {
+      try {
+        if (table === 'categories' || table === 'company_settings') {
+          const selected = document.querySelector('#category-filter')?.value || '';
+          const settingsChanged = table === 'company_settings';
+          const viewState = settingsChanged ? {
+            query: document.querySelector('#search')?.value || '',
+            price: document.querySelector('#price-filter')?.value || '50000',
+            stock: Boolean(document.querySelector('#stock-filter')?.checked),
+            discounted: Boolean(document.querySelector('#discount-filter')?.checked),
+            scrollY: window.scrollY,
+          } : null;
+          const [nextCategories, nextSettings] = await Promise.all([loadCategories(), loadSettings()]);
+          categories = nextCategories;
+          settings = nextSettings;
+          if (location.hash !== '#admin' && settingsChanged && document.querySelector('#product-grid')) {
+            siteShell();
+            renderCategories();
+            document.querySelector('#search').value = viewState.query;
+            document.querySelector('#price-filter').value = viewState.price;
+            document.querySelector('#stock-filter').checked = viewState.stock;
+            document.querySelector('#discount-filter').checked = viewState.discounted;
+            window.scrollTo({ top: viewState.scrollY, behavior: 'instant' });
+          } else if (location.hash !== '#admin' && document.querySelector('#category-filter')) {
+            renderCategories();
+            document.querySelector('#category-filter').value = categories.some((item) => item.id === selected) ? selected : '';
+          }
+        }
+        if (location.hash === '#admin') {
+          const panel = document.querySelector('#admin-panel');
+          if (panel && !panel.contains(document.activeElement)) await renderAdminTab();
+          return;
+        }
+        if (document.querySelector('#product-grid')) {
+          await Promise.all([runSearch(document.querySelector('#search')?.value || ''), renderOffers()]);
+        }
+      } catch (error) { console.warn('Live catalog refresh:', error); }
+    }, 350);
+  };
+  publicDataChannel = supabase.channel('one-medical-public-data')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refresh('products'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => refresh('categories'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings' }, () => refresh('company_settings'))
+    .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live updates are temporarily unavailable:', status); });
+}
+
 async function initialize() {
   if (isConfigured) {
     supabase.auth.onAuthStateChange(handleAuthStateChange);
@@ -1045,6 +1126,7 @@ async function initialize() {
     catch (error) { console.error('Auth session:', error); }
     try { [settings,categories] = await Promise.all([loadSettings(),loadCategories()]); }
     catch (error) { console.error('Supabase bootstrap:', error); }
+    subscribeToPublicDataChanges();
   }
   window.addEventListener('hashchange', () => {
     if (location.hash === '#admin') void renderAdmin();
