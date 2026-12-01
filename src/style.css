@@ -849,3 +849,18 @@ body { color: var(--ink); background: #fff; }
   .import-pdf-file-label, .import-pdf-progress-wrap { width: 100%; flex-basis: 100%; }
   .company-map { min-height: 210px; }
 }
+
+
+/* Keep the admin shortcut visible in the header on desktop and mobile. */
+.admin-login-shortcut { min-height: 38px; padding-inline: 12px; white-space: nowrap; }
+@media (max-width: 700px) {
+  .header-actions > .admin-login-shortcut { display: inline-flex; min-height: 34px; padding-inline: 9px; font-size: 9px; }
+}
+
+
+/* Keep customer login beside the admin shortcut in the existing header. */
+.header-login-shortcut { min-height: 38px; padding-inline: 12px; white-space: nowrap; }
+@media (max-width: 700px) {
+  .header-actions > .header-login-shortcut { display: inline-flex; min-height: 34px; padding-inline: 9px; font-size: 9px; }
+  .header-actions > .admin-login-shortcut { display: inline-flex; min-height: 34px; padding-inline: 9px; font-size: 9px; }
+}
