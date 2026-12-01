@@ -68,6 +68,7 @@ applySearchMetadata();
 
 let session = null;
 let authRevision = 0;
+let preserveAuthDialogOnSignOut = false;
 let settings = {
   company_name: 'One Medical', doctor_name: 'دكتور هشام الشطوري',
   tagline: 'كل احتياجات صيدليتك', hero_highlight: 'في مكان واحد',
@@ -448,7 +449,8 @@ function setAuthMode(mode) {
 }
 async function submitAuth(e) {
   e.preventDefault();
-  const fd = new FormData(e.currentTarget);
+  const form = e.currentTarget;
+  const fd = new FormData(form);
   const submit = document.querySelector('#auth-submit');
   submit.disabled = true; submit.textContent = 'جارٍ الاتصال...';
   try {
@@ -467,9 +469,10 @@ async function submitAuth(e) {
       if (!data.session) {
         throw new Error('الحساب لم يكتمل لأن تأكيد الهاتف ما زال مفعّلًا. يجب إيقاف تأكيد الهاتف من إعدادات Supabase ثم المحاولة مرة أخرى.');
       }
-      await signOut();
+      preserveAuthDialogOnSignOut = true;
+      try { await signOut(); } finally { preserveAuthDialogOnSignOut = false; }
       session = null; profile = null;
-      e.currentTarget.reset();
+      form.reset();
       setAuthMode('login');
       const loginIdentifier = document.querySelector('#auth-identifier');
       if (loginIdentifier) loginIdentifier.value = phone;
@@ -1154,6 +1157,7 @@ function handleAuthStateChange(event, nextSession) {
 
   if (!nextSession) {
     profile = null;
+    if (preserveAuthDialogOnSignOut) { preserveAuthDialogOnSignOut = false; return; }
     if (location.hash === '#admin') void renderAdmin();
     else if (document.querySelector('#auth-dialog')?.open) {
       document.querySelector('#auth-dialog').close();
