@@ -48,7 +48,8 @@ test('customer signup and staff access requests are owner-reviewed', async () =>
   assert.match(source, /if \(!d\.open\) d\.showModal\(\)/);
   assert.match(source, /data-mode="signup"/);
   assert.match(source, /if \(authMode === 'signup'\)/);
-  assert.match(source, /await requestPhoneSignupOtp\(/);\n  assert.match(source, /await verifyPhoneSignupOtp\(/);
+  assert.match(source, /await requestPhoneSignupOtp\(/);
+  assert.match(source, /await verifyPhoneSignupOtp\(/);
   assert.match(source, /data-action="staff-request-submit" type="button"/);
   assert.match(api, /rpc\('submit_staff_access_request'/);
   assert.match(api, /rpc\('review_staff_access_request'/);
