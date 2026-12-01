@@ -65,30 +65,38 @@ export async function signIn(identifier, password) {
   return data;
 }
 
-export async function signUp(phone, password, profile) {
+export async function requestPhoneSignupOtp(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
-  if (!/^\d{11}$/.test(digits)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
-  const authPhone = `+2${digits}`;
-  const { data, error } = await requireSupabase().auth.signUp({ phone: authPhone, password, options: { data: {
-    full_name: profile.full_name,
-    organization_name: profile.organization_name || '',
-    organization_type: profile.organization_type || '',
-    phone: digits,
-    email_contact: profile.email || '',
-  } } });
-  if (error) throw error;
+  if (!/^01[0125]\d{8}$/.test(digits)) throw new Error('رقم الهاتف المصري غير صحيح.');
+  const { data, error } = await requireSupabase().functions.invoke('phone-signup-otp', {
+    body: { action: 'send', phone: digits },
+  });
+  if (error) throw new Error(data?.error || error.message || 'تعذر إرسال رمز التحقق.');
+  if (data?.error) throw new Error(data.error);
   return data;
 }
 
-export async function verifyPhoneSignupOtp(phone, token) {
+export async function verifyPhoneSignupOtp(phone, token, password, profile = {}) {
   const digits = String(phone || '').replace(/\D/g, '');
-  if (!/^\d{11}$/.test(digits)) throw new Error('رقم الهاتف غير صحيح.');
-  const { data, error } = await requireSupabase().auth.verifyOtp({
-    phone: `+2${digits}`,
-    token: String(token || '').trim(),
-    type: 'sms',
+  if (!/^01[0125]\d{8}$/.test(digits)) throw new Error('رقم الهاتف غير صحيح.');
+  if (!/^\d{6}$/.test(String(token || '').trim())) throw new Error('أدخل رمز التحقق المكوّن من 6 أرقام.');
+  if (String(password || '').length < 8) throw new Error('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
+  const { data, error } = await requireSupabase().functions.invoke('phone-signup-otp', {
+    body: {
+      action: 'verify',
+      phone: digits,
+      token: String(token || '').trim(),
+      password,
+      profile: {
+        full_name: String(profile.full_name || '').trim(),
+        organization_name: String(profile.organization_name || '').trim(),
+        organization_type: ['pharmacy', 'distributor'].includes(profile.organization_type) ? profile.organization_type : '',
+        email: String(profile.email || '').trim(),
+      },
+    },
   });
-  if (error) throw error;
+  if (error) throw new Error(data?.error || error.message || 'تعذر تأكيد رمز الهاتف.');
+  if (data?.error) throw new Error(data.error);
   return data;
 }
 
