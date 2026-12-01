@@ -19,6 +19,3 @@ secure_password_change = true
 max_frequency = "1m"
 otp_length = 6
 otp_expiry = 3600
-
-[functions.phone-signup-otp]
-verify_jwt = false
