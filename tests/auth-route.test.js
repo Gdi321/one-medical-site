@@ -44,7 +44,7 @@ test('Auth redirects are scoped to the live site and local development, with ema
 test('customer signup and staff access requests are owner-reviewed', async () => {
   const source = await text('../src/main.js');
   const api = await text('../src/lib/api.js');
-  const migration = await text('../supabase/migrations/20261128000100_staff_access_requests.sql');
+  const migration = await text('../supabase/migrations/20261128115922_staff_access_requests.sql');
   assert.match(source, /if \(!d\.open\) d\.showModal\(\)/);
   assert.match(source, /data-mode="signup"/);
   assert.match(source, /if \(authMode === 'signup'\)/);
@@ -63,7 +63,7 @@ test('login uses one email-or-phone identifier and signup returns to login', asy
   const api = await text('../src/lib/api.js');
   const styles = await text('../src/style.css');
   assert.match(source, /name="identifier" type="text"/);
-  assert.match(source, /رقم الموبايل أو البريد الإلكتروني/);
+  assert.match(source, /رقم الهاتف أو البريد الإلكتروني/);
   assert.match(source, /setAuthMode\('login'\)/);
   assert.match(source, /if \(data\.session\) \{[\s\S]*?await signOut\(\)/);
   assert.match(api, /signInWithPassword\(credentials\)/);
