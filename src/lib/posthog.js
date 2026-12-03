@@ -32,6 +32,11 @@ if (projectKey) {
     disable_session_recording: true,
     disable_surveys: true,
     disable_persistence: true,
+    // A random, anonymous in-memory identity; never derived from account data.
+    bootstrap: {
+      distinctID: crypto.randomUUID(),
+      isIdentifiedID: false,
+    },
     before_send: (event) => {
       if (event.event !== '$exception') return event;
 
