@@ -143,7 +143,7 @@ export default async function handler(request, response) {
     const transcript = messages.map((message) =>
       `${message.role === 'user' ? 'المستخدم' : 'المساعد'}: ${message.content}`
     ).join('\n');
-    const prompt = `${systemPrompt(mode, context)}\n\nالمحادثة:\n${transcript}\n\nأجب عن آخر رسالة فقط.`;
+    const prompt = `المحادثة:\n${transcript}\n\nتعليمات المساعد الملزمة:\n${systemPrompt(mode, context)}\n\nأجب عن آخر رسالة فقط.`;
     const gemini = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
       headers: {
