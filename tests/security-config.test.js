@@ -30,11 +30,11 @@ test('Vercel responses include defensive browser security headers', async () => 
 
 test('browser logs use an explicit allowlist and never autocapture console output', async () => {
   const source = await text('../src/lib/posthog.js');
-  assert.match(source, /captureConsoleLogs:\\s*false/);
-  assert.match(source, /const SAFE_LOG_CODES = Object\\.freeze/);
-  assert.match(source, /if \\(!projectKey \\|\\| !level \\|\\| typeof posthog\\.captureLog !== 'function'\\)/);
-  assert.match(source, /maxLogsPerInterval:\\s*20/);
-  assert.doesNotMatch(source, /captureConsoleLogs:\\s*true/);
+  assert.match(source, /captureConsoleLogs:\s*false/);
+  assert.match(source, /const SAFE_LOG_CODES = Object\.freeze/);
+  assert.match(source, /if \(!projectKey \|\| !level \|\| typeof posthog\.captureLog !== 'function'\)/);
+  assert.match(source, /maxLogsPerInterval:\s*20/);
+  assert.doesNotMatch(source, /captureConsoleLogs:\s*true/);
 });
 
 test('white labels keep readable contrast on blue buttons and discount badges', async () => {
