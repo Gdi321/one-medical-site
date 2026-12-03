@@ -1,12 +1,12 @@
 # Security Review — One Medical
 
-Last reviewed: 3 December 2026
+Last reviewed: 4 December 2026
 
 This is a scoped security review, not a penetration-test certificate. It records the checks actually completed and the items that remain unverified. Do not treat this document as proof that the repository is ready for public visibility.
 
 ## Executive status
 
-**Repository visibility: keep Private until the remaining public-release checks are complete.**
+**Repository visibility: currently Public. Confirm whether this is intentional; no visibility change was made during this review.**
 
 - The production Supabase project is active and connected.
 - All 11 tables in the production `public` schema currently have Row Level Security (RLS) enabled.
