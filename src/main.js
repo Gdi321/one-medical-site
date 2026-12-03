@@ -1,3 +1,4 @@
+import './lib/posthog.js';
 import './style.css';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
