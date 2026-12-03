@@ -59,7 +59,7 @@ jobs:
 
       - name: Upload load-test report
         if: always()
-        uses: actions/upload-artifact@ea8e7e0e5d5d4a6b9f9b7e6a2a9a8d3d9b8c9a1d # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: one-medical-staging-load-test
           path: load-test-summary.json
