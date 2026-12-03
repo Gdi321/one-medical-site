@@ -18,6 +18,10 @@ function scrubStack(value) {
   return value;
 }
 
+if (!projectKey && import.meta.env.DEV) {
+  console.error(new Error('VITE_POSTHOG_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_POSTHOG_KEY is configured'));
+}
+
 if (projectKey) {
   posthog.init(projectKey, {
     api_host: apiHost,
