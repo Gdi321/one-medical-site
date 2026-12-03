@@ -1,4 +1,4 @@
-import './lib/posthog.js';
+import { captureSafeLog } from './lib/posthog.js';
 import './style.css';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
@@ -354,6 +354,7 @@ async function renderOffers() {
       ? activeOffers.map(productCard).join('')
       : '<div class="empty-state"><span>٪</span><h3>لا توجد عروض سارية حاليًا</h3><p>تابعنا لمعرفة العروض والخصومات الجديدة.</p></div>';
   } catch (error) {
+    captureSafeLog('offers_load_failed');
     console.error('Offers:', error);
     section.hidden = false;
     grid.innerHTML = '<div class="empty-state error-state"><span>!</span><h3>تعذر تحميل العروض</h3><p>حدثت مشكلة مؤقتة أثناء تحميل العروض. حاول تحديث الصفحة لاحقًا.</p></div>';
@@ -497,7 +498,7 @@ async function renderCustomerAccount() {
       const labels = {new:'جديد',reviewing:'قيد المراجعة',waiting_contact:'في انتظار التواصل',confirmed:'مؤكد',preparing:'قيد التجهيز',completed:'مكتمل',cancelled:'ملغي'};
       if (payload.old?.status !== payload.new?.status && payload.new?.status) showToast(`تم تحديث حالة طلبك إلى: ${labels[payload.new.status] || payload.new.status}`);
     })
-    .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live customer order updates unavailable:', status); });
+    .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { captureSafeLog('customer_order_realtime_unavailable'); console.warn('Live customer order updates unavailable:', status); } });
 }
 function unsubscribeFromCustomerOrderUpdates() {
   if (customerOrdersChannel) { void supabase.removeChannel(customerOrdersChannel); customerOrdersChannel = null; }
@@ -1242,14 +1243,14 @@ function subscribeToPublicDataChanges() {
         if (document.querySelector('#product-grid') && (productsChanged || categoriesChanged)) {
           await Promise.all([runSearch(document.querySelector('#search')?.value || ''), renderOffers()]);
         }
-      } catch (error) { console.warn('Live catalog refresh:', error); }
+      } catch (error) { captureSafeLog('public_catalog_refresh_failed'); console.warn('Live catalog refresh:', error); }
     }, 350);
   };
   publicDataChannel = supabase.channel('one-medical-public-data')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refresh('products'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => refresh('categories'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings' }, () => refresh('company_settings'))
-    .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live updates are temporarily unavailable:', status); });
+    .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { captureSafeLog('public_realtime_unavailable'); console.warn('Live updates are temporarily unavailable:', status); } });
 }
 
 function subscribeToAdminDataChanges() {
@@ -1267,7 +1268,7 @@ function subscribeToAdminDataChanges() {
     channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_movements' }, () => scheduleAdminDataRefresh('inventory_movements'));
   }
   adminDataChannel = channel.subscribe((status) => {
-    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Live admin updates are temporarily unavailable:', status);
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { captureSafeLog('admin_realtime_unavailable'); console.warn('Live admin updates are temporarily unavailable:', status); }
   });
 }
 
@@ -1300,7 +1301,7 @@ function scheduleAdminDataRefresh(table) {
       else if (changed.has('company_settings') && adminTab === 'settings') await renderSettingsPanel();
       else if ((changed.has('products') && ['products','import','offers','inventory'].includes(adminTab))
         || (changed.has('categories') && ['categories','products','import'].includes(adminTab))) await renderAdminTab();
-    } catch (error) { console.warn('Live admin refresh:', error); }
+    } catch (error) { captureSafeLog('admin_data_refresh_failed'); console.warn('Live admin refresh:', error); }
   }, 300);
 }
 
@@ -1314,9 +1315,9 @@ async function initialize() {
   if (isConfigured) {
     supabase.auth.onAuthStateChange(handleAuthStateChange);
     try { const { data } = await supabase.auth.getSession(); session = data.session; if (session) profile = await getProfile(session.user.id); }
-    catch (error) { console.error('Auth session:', error); }
+    catch (error) { captureSafeLog('auth_session_restore_failed'); console.error('Auth session:', error); }
     try { [settings,categories] = await Promise.all([loadSettings(),loadCategories()]); }
-    catch (error) { console.error('Supabase bootstrap:', error); }
+    catch (error) { captureSafeLog('supabase_initialization_failed'); console.error('Supabase bootstrap:', error); }
     subscribeToPublicDataChanges();
   }
   window.addEventListener('hashchange', () => {
