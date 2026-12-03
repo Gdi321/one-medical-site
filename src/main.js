@@ -252,7 +252,7 @@ function siteShell() {
     <div class="drawer-backdrop" data-action="cart-close"></div><aside class="cart-drawer" aria-label="طلب المنتجات" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">طلب المنتجات</span><h2>قائمة طلبك</h2></div><button class="close-button" data-action="cart-close" aria-label="إغلاق">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="checkout-area" class="checkout-area"></div></aside>
         <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة *</label><select id="auth-organization-type" name="organization_type"><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني (اختياري)</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
     <dialog id="quick-dialog" class="quick-dialog"><button class="close-button dialog-close" data-action="quick-close" aria-label="إغلاق">×</button><div id="quick-content"></div></dialog>
-    <dialog id="customer-ai-dialog" class="ai-dialog"><button class="close-button dialog-close" data-action="assistant-close" aria-label="إغلاق">×</button><div class="ai-dialog-heading"><span class="eyebrow">One Medical AI</span><h2>مساعد الكتالوج</h2><p>اسأل عن المنتجات والأسعار والتصنيفات المتاحة.</p></div>${assistantPanelMarkup('customer')}</dialog>`;
+    <dialog id="customer-ai-dialog" class="ai-dialog"><button class="close-button dialog-close" data-action="assistant-close" aria-label="إغلاق">×</button><div class="ai-dialog-heading"><span class="eyebrow">One Medical</span><h2>مساعد One Medical</h2><p>اسأل عن المنتجات والأسعار والتصنيفات المتاحة.</p></div>${assistantPanelMarkup('customer')}</dialog>`;
   const sectionKeys=['hero','trust','catalog','about','contact'];
   const requestedOrder=Array.isArray(settings.section_order)?settings.section_order:sectionKeys;
   const sectionOrder=[...new Set(requestedOrder.filter((key)=>sectionKeys.includes(key))),...sectionKeys.filter((key)=>!requestedOrder.includes(key))];
@@ -765,7 +765,7 @@ function renderAssistantThread(mode) {
   const container = document.getElementById(id);
   if (!container) return;
   const messages = assistantMessages[mode];
-  container.innerHTML = messages.map((item) => `<div class="ai-message ${item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant'}">${esc(item.content)}</div>`).join('');
+  container.innerHTML = messages.map((item) => `<div class="ai-message ${item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant'}">${esc(item.content)}${Array.isArray(item.sources) && item.sources.length ? `<div class="ai-message-sources"><b>المصادر والأسعار:</b>${item.sources.map((source, index) => `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${index + 1}. ${esc(source.title || 'فتح المصدر')}</a>`).join('')}</div>` : ''}</div>`).join('');
   container.scrollTop = container.scrollHeight;
 }
 
@@ -800,7 +800,7 @@ async function onAssistantSubmit(event) {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || 'تعذر الحصول على رد من المساعد.');
-    assistantMessages[mode].push({ role: 'assistant', content: result.answer });
+    assistantMessages[mode].pop();\n    assistantMessages[mode].push({ role: 'assistant', content: result.answer, sources: result.sources || [] });
   } catch (error) {
     assistantMessages[mode].push({ role: 'assistant', content: error.message || 'حدث خطأ غير متوقع.' });
   } finally {
@@ -814,7 +814,7 @@ async function onAssistantSubmit(event) {
 async function renderAdminAssistantPanel() {
   const panel = document.querySelector('#admin-panel');
   if (!panel) return;
-  panel.innerHTML = `<div class="panel-heading"><div><h2>مساعد الإدارة الذكي</h2><p>مساعد داخلي بصلاحيات منفصلة، للشرح والاستشارة والقراءة فقط.</p></div></div>${assistantPanelMarkup('admin')}`;
+  panel.innerHTML = `<div class="panel-heading"><div><h2>مساعد One Medical</h2><p>مساعد داخلي بصلاحيات منفصلة، للشرح والاستشارة والقراءة فقط.</p></div></div>${assistantPanelMarkup('admin')}`;
   renderAssistantThread('admin');
 }
 
