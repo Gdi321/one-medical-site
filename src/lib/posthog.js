@@ -42,10 +42,10 @@ if (projectKey) {
       if (event.event !== '$exception') return event;
 
       const properties = { ...(event.properties || {}) };
-      // Avoid collecting URLs, referrers, identifiers, and arbitrary exception messages.
+      // Strip browsing context and sensitive exception details, but preserve PostHog's required anonymous distinct_id.
       for (const key of [
         '$current_url', '$pathname', '$referrer', '$initial_current_url',
-        '$initial_referrer', '$host', '$screen_name', 'distinct_id',
+        '$initial_referrer', '$host', '$screen_name',
       ]) delete properties[key];
 
       const exceptions = properties.$exception_list;
