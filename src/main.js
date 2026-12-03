@@ -782,28 +782,32 @@ async function onAssistantSubmit(event) {
   assistantMessages[mode] = assistantMessages[mode].slice(-8);
   input.value = '';
   button.disabled = true;
-  button.textContent = 'جارٍ الرد...';
+  button.textContent = 'جاري التفكير...';
+  assistantMessages[mode].push({ role: 'assistant', content: 'جاري التفكير...', pending: true });
   renderAssistantThread(mode);
   try {
     const headers = { 'Content-Type': 'application/json' };
     if (mode === 'admin') {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
-      if (!token) throw new Error('انتهت الجلسة. سجّل الدخول مرة أخرى.');
+      if (!token) throw new Error('انتهت الجلسة. سجّل الدخول مرة تانية.');
       headers.Authorization = `Bearer ${token}`;
     }
     const response = await fetch('/api/ai/chat', {
       method: 'POST',
       headers,
       credentials: 'same-origin',
-      body: JSON.stringify({ mode, messages: assistantMessages[mode] }),
+      body: JSON.stringify({ mode, messages: assistantMessages[mode].filter((item) => !item.pending).map(({ role, content }) => ({ role, content })) }),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'تعذر الحصول على رد من المساعد.');
-    assistantMessages[mode].pop();\n    assistantMessages[mode].push({ role: 'assistant', content: result.answer, sources: result.sources || [] });
+    if (!response.ok) throw new Error(result.error || 'مش قادر أوصل للمساعد دلوقتي.');
+    if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
+    assistantMessages[mode].push({ role: 'assistant', content: result.answer, sources: result.sources || [] });
   } catch (error) {
-    assistantMessages[mode].push({ role: 'assistant', content: error.message || 'حدث خطأ غير متوقع.' });
+    if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
+    assistantMessages[mode].push({ role: 'assistant', content: error.message || 'حصلت مشكلة بسيطة. جرّب تاني.' });
   } finally {
+    if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
     renderAssistantThread(mode);
     button.disabled = false;
     button.textContent = 'إرسال';
