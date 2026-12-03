@@ -891,3 +891,9 @@ body { color: var(--ink); background: #fff; }
   .ai-chat-messages { min-height: 190px; max-height: 48dvh; }
   .ai-chat-form button { padding-inline: 12px; }
 }
+
+
+.ai-message-sources { display: grid; gap: 5px; margin-top: 9px; padding-top: 8px; border-top: 1px solid #d8e8eb; }
+.ai-message-sources b { color: #3e6878; font-size: 9px; }
+.ai-message-sources a { color: #187a9b; font-size: 9px; text-decoration: underline; overflow-wrap: anywhere; }
+.ai-chat-form button:disabled { opacity: .75; cursor: wait; }
