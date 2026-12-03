@@ -13,7 +13,8 @@ function responseMock() {
   };
 }
 
-test('AI endpoint rejects unsupported methods and malformed messages', async () => {\n  process.env.GEMINI_API_KEY = 'test-only';
+test('AI endpoint rejects unsupported methods and malformed messages', async () => {
+  process.env.GEMINI_API_KEY = 'test-only';
   const methodResponse = responseMock();
   await handler({ method: 'GET', headers: {} }, methodResponse);
   assert.equal(methodResponse.statusCode, 405);
