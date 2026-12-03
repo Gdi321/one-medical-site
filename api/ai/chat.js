@@ -2,7 +2,6 @@ const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const PRICE_INTENT = /price|prices|compare|comparison|سعر|اسعار|أسعار|قارن|مطابق|مطابقة|متاجر|المتاجر|السوق|ارخص|أرخص|تكلف|بكام/i;
-const MAX_CATALOG_RESULTS = 12;
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -24,17 +23,18 @@ function normalizeMessages(value) {
   return messages.at(-1)?.role === 'user' ? messages : null;
 }
 
-async function supabaseRequest(path, { key, token, method = 'GET', body } = {}) {
+async function supabaseRequest(path, options = {}) {
   const base = process.env.VITE_SUPABASE_URL;
+  const key = options.key;
   if (!base || !key) throw new Error('SUPABASE_NOT_CONFIGURED');
-  const response = await fetch(\`\${base.replace(/\/$/, '')}/\${path}\`, {
-    method,
+  const response = await fetch(base.replace(/\/$/, '') + '/' + path, {
+    method: options.method || 'GET',
     headers: {
       apikey: key,
-      Authorization: \`Bearer \${token || key}\`,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      Authorization: 'Bearer ' + (options.token || key),
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
     },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
     signal: AbortSignal.timeout(8000),
   });
   const data = await response.json().catch(() => null);
@@ -47,10 +47,9 @@ async function authorizeAdmin(request) {
   if (!token || !key) return { ok: false, status: 401 };
   const auth = await supabaseRequest('auth/v1/user', { key, token });
   if (!auth.response.ok || !auth.data?.id) return { ok: false, status: 401 };
-  const profileResult = await supabaseRequest(
-    \`rest/v1/profiles?select=role,staff_permissions&id=eq.\${encodeURIComponent(auth.data.id)}&limit=1\`,
-    { key, token },
-  );
+  const profilePath = 'rest/v1/profiles?select=role,staff_permissions&id=eq.' +
+    encodeURIComponent(auth.data.id) + '&limit=1';
+  const profileResult = await supabaseRequest(profilePath, { key, token });
   const profile = Array.isArray(profileResult.data) ? profileResult.data[0] : null;
   if (!profile) return { ok: false, status: 403 };
   const permissions = Array.isArray(profile.staff_permissions) ? profile.staff_permissions : [];
@@ -58,9 +57,7 @@ async function authorizeAdmin(request) {
     (profile.role === 'staff' && permissions.some((permission) =>
       ['products.manage', 'orders.manage', 'settings.manage', 'users.manage'].includes(permission)
     ));
-  return allowed
-    ? { ok: true, role: profile.role, permissions }
-    : { ok: false, status: 403 };
+  return allowed ? { ok: true, role: profile.role, permissions } : { ok: false, status: 403 };
 }
 
 async function loadPublicCatalogContext(query) {
@@ -75,7 +72,7 @@ async function loadPublicCatalogContext(query) {
       p_max_price: null,
       p_only_available: false,
       p_only_discounted: false,
-      p_limit: MAX_CATALOG_RESULTS,
+      p_limit: 12,
       p_offset: 0,
     },
   });
@@ -101,9 +98,9 @@ function systemPrompt(mode, context, needsPriceSearch) {
       'أنت مساعد One Medical لخدمة الصيدليات والموزعين. اتكلم بالمصري الطبيعي في كل الردود.',
       'جاوب عن المنتجات والأسعار والتصنيفات والعروض اعتمادًا على بيانات الكتالوج العامة المرفقة فقط.',
       'لو مفيش نتيجة، وضح إنك مش قادر تأكد المعلومة ووجّه العميل لفريق One Medical.',
-      'ممنوع اختراع أسعار أو مخزون أو خصومات أو مواعيد توصيل. ممنوع التشخيص أو وصف العلاج.',
+      'ممنوع اختراع أسعار أو مخزون أو خصومات أو وعود توصيل. ممنوع التشخيص أو وصف العلاج.',
       'أنت للقراءة والاستفسار فقط: لا تنشئ طلبات ولا تغيّر حسابات أو أسعار أو مخزون.',
-      \`بيانات الكتالوج العامة المطابقة للسؤال بصيغة JSON: \${JSON.stringify(context)}\`,
+      'بيانات الكتالوج العامة المطابقة للسؤال بصيغة JSON: ' + JSON.stringify(context),
     ].join('\n');
   }
   return [
@@ -111,7 +108,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
     'جاوب عن الأسئلة العامة والإدارية بشكل مباشر، ووضح حدود معلوماتك بدل ما ترفض لمجرد إن السؤال خارج الكتالوج.',
     'النسخة الحالية استشارية وقراءة فقط. لا تدّعي تنفيذ أي تعديل أو اعتماد أو حذف أو تغيير صلاحيات أو طلبات أو مخزون.',
     'لا تطلب كلمات مرور أو مفاتيح أو رموز جلسات، ولا تكشف بيانات شخصية أو بيانات عملاء.',
-    \`دور المستخدم المصرح: \${context.role}. الصلاحيات: \${context.permissions.join(', ') || 'لا توجد'}.\`,
+    'دور المستخدم المصرح: ' + context.role + '. الصلاحيات: ' + (context.permissions.join(', ') || 'لا توجد') + '.',
     needsPriceSearch
       ? 'مهمة مطابقة السعر: استخدم بحث الويب الآن للبحث عن نفس المنتج بالاسم والشركة المصنعة والحجم والتركيز والعبوة في متاجر مصرية موثوقة. اعرض جدولًا بحد أقصى 10 أسعار، وكل صف لازم يحتوي اسم المتجر والسعر بالجنيه ورابط صفحة المنتج. اعرض فقط الأسعار الظاهرة بوضوح في مصدر فعلي، ولا تستخدم مقتطف بحث وحده كدليل سعر. لا تخلط أحجامًا أو تركيزات أو عبوات مختلفة. اذكر اختلاف أي مواصفة بوضوح. اعرض أقل من 10 لو ده كل اللي قدرت تتحقق منه، وممنوع اختراع أو تقدير سعر. اذكر وقت البحث وأن الأسعار ممكن تتغير.'
       : 'لو طلب المستخدم إجراءً تنفيذيًا، وضح بالمصري إن المساعد حاليًا للاستشارة فقط ومش بينفذ تغييرات.',
@@ -173,9 +170,10 @@ export default async function handler(request, response) {
 
     const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);
     const transcript = messages.map((message) =>
-      \`\${message.role === 'user' ? 'المستخدم' : 'المساعد'}: \${message.content}\`
+      (message.role === 'user' ? 'المستخدم: ' : 'المساعد: ') + message.content
     ).join('\n');
-    const prompt = \`المحادثة:\n\${transcript}\n\nتعليمات المساعد:\n\${systemPrompt(mode, context, needsPriceSearch)}\n\nرد على آخر رسالة فقط.\`;
+    const prompt = 'المحادثة:\n' + transcript + '\n\nتعليمات المساعد:\n' +
+      systemPrompt(mode, context, needsPriceSearch) + '\n\nرد على آخر رسالة فقط.';
     const providerResponse = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
       headers: {
