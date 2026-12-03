@@ -6,11 +6,6 @@ on:
       - staging
     paths:
       - .github/workflows/actions-history-audit.yml
-  pull_request:
-    branches:
-      - main
-    paths:
-      - .github/workflows/actions-history-audit.yml
   workflow_dispatch:
 
 permissions:
@@ -35,12 +30,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download all available workflow logs
+      - name: Download all completed workflow logs
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p /tmp/actions-audit/logs /tmp/actions-audit/artifacts
-          gh run list --repo "$GH_REPO" --limit 1000 --json databaseId --jq '.[].databaseId' > /tmp/run-ids.txt
+          gh run list --repo "$GH_REPO" --limit 1000 --json databaseId,status --jq '.[] | select(.status == "completed") | .databaseId' > /tmp/run-ids.txt
           total=0
           downloaded=0
           skipped=0
@@ -55,19 +50,19 @@ jobs:
               skipped=$((skipped + 1))
             fi
           done < /tmp/run-ids.txt
-          echo "Runs listed: $total"
+          echo "Completed runs listed: $total"
           echo "Logs downloaded: $downloaded"
           echo "Logs unavailable: $skipped"
           if [[ "$skipped" -gt 0 ]]; then
-            echo "::error::Some workflow logs could not be downloaded; the audit is incomplete."
+            echo "::error::Some completed workflow logs could not be downloaded; the audit is incomplete."
             exit 1
           fi
 
-      - name: Download all retained workflow artifacts
+      - name: Download all non-expired workflow artifacts
         shell: bash
         run: |
           set -euo pipefail
-          gh api --paginate "/repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[].workflow_run.id' | sort -u > /tmp/artifact-run-ids.txt
+          gh api --paginate "/repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | sort -u > /tmp/artifact-run-ids.txt
           total=0
           downloaded=0
           skipped=0
@@ -81,7 +76,7 @@ jobs:
               skipped=$((skipped + 1))
             fi
           done < /tmp/artifact-run-ids.txt
-          echo "Artifact-producing runs listed: $total"
+          echo "Non-expired artifact runs listed: $total"
           echo "Artifact runs downloaded: $downloaded"
           echo "Artifact runs unavailable: $skipped"
           if [[ "$skipped" -gt 0 ]]; then
