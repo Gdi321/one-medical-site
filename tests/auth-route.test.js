@@ -70,3 +70,17 @@ test('login uses one email-or-phone identifier and signup returns to login', asy
   assert.match(api, /\{ phone, password \}/);
   assert.match(styles, /\[hidden\] \{ display: none !important; \}/);
 });
+
+
+test('phone signup preserves SMS OTP verification without disabling Supabase confirmation', async () => {
+  const source = await text('../src/main.js');
+  const api = await text('../src/lib/api.js');
+  assert.match(source, /verifyPhoneSignupOtp\(pendingSignupPhone/);
+  assert.match(source, /authMode === 'verify-phone'/);
+  assert.match(source, /id="auth-otp-field"/);
+  assert.match(source, /setAuthMode\('verify-phone'\)/);
+  assert.match(source, /pendingSignupPhone = phone/);
+  assert.doesNotMatch(source, /إيقاف تأكيد الهاتف/);
+  assert.match(api, /auth\.verifyOtp\([\s\S]*?type: 'sms'/);
+  assert.match(api, /phone: `\+2\$\{digits\}`/);
+});

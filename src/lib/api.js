@@ -80,6 +80,7 @@ export async function signUp(phone, password, profile) {
   return data;
 }
 
+
 export async function verifyPhoneSignupOtp(phone, token) {
   const digits = String(phone || '').replace(/\D/g, '');
   if (!/^\d{11}$/.test(digits)) throw new Error('رقم الهاتف غير صحيح.');

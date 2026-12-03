@@ -337,7 +337,7 @@ async function onSiteClick(e) {
   if (action === 'auth-open') openAuth();
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
-  if (action === 'auth-cancel-otp') { pendingSignupPhone = ''; document.querySelector('#auth-otp').value = ''; document.querySelector('.auth-tabs').hidden = false; setAuthMode('signup'); }
+  if (action === 'auth-cancel-otp') { pendingSignupPhone = ''; document.querySelector('#auth-otp').value = ''; setAuthMode('signup'); }
   if (action === 'staff-request-open') {
     const form = document.querySelector('#auth-form');
     form.innerHTML = '<div class="field"><label for="staff-request-message">رسالة للمالك (اختياري)</label><textarea id="staff-request-message" maxlength="1000" rows="4" placeholder="اكتب خبرتك أو القسم الذي ترغب في العمل به"></textarea></div><button class="button button-primary full-button" data-action="staff-request-submit" type="button">إرسال طلب الانضمام</button><button class="text-link" data-action="account-home">رجوع</button>';
@@ -432,8 +432,8 @@ async function renderCustomerAccount() {
 function setAuthMode(mode) {
   authMode = mode;
   if (session) return;
-  document.querySelectorAll('.auth-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   const verifying = mode === 'verify-phone';
+  document.querySelectorAll('.auth-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   document.querySelectorAll('.signup-field').forEach((field) => {
     field.hidden = mode !== 'signup';
     const input = field.querySelector('input,select');
@@ -447,10 +447,9 @@ function setAuthMode(mode) {
   const password = document.querySelector('#auth-password');
   password.required = !verifying;
   password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+  document.querySelector('.auth-tabs').hidden = verifying;
   document.querySelector('#auth-otp-field').hidden = !verifying;
   document.querySelector('#auth-otp').required = verifying;
-  document.querySelector('#auth-tabs');
-  document.querySelector('.auth-tabs').hidden = verifying;
   document.querySelector('#auth-submit').textContent = verifying ? 'تأكيد رقم الهاتف' : mode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول';
   document.querySelector('.reset-link').hidden = mode !== 'login';
   document.querySelector('#auth-form').hidden = false;
@@ -462,6 +461,7 @@ async function submitAuth(e) {
   submit.disabled = true; submit.textContent = 'جارٍ الاتصال...';
   try {
     if (authMode === 'verify-phone') {
+      if (!/^\d{6}$/.test(String(fd.get('otp') || '').trim())) throw new Error('أدخل رمز التحقق المكوّن من 6 أرقام.');
       await verifyPhoneSignupOtp(pendingSignupPhone, String(fd.get('otp') || '').trim());
       await signOut();
       session = null; profile = null;
@@ -491,6 +491,7 @@ async function submitAuth(e) {
         showToast('تم إنشاء الحساب. حسابك الآن بانتظار اعتماد الإدارة، وبعد الاعتماد يمكنك تسجيل الدخول.');
       } else {
         pendingSignupPhone = phone;
+        document.querySelector('#auth-otp').value = '';
         setAuthMode('verify-phone');
         showToast('أرسلنا رمز تحقق إلى رقم الهاتف. أدخله لإكمال إنشاء الحساب.');
         document.querySelector('#auth-otp').focus();
