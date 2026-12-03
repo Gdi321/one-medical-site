@@ -1,0 +1,45 @@
+name: Sync main into test branch
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-main-to-test
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Merge latest main into test branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out test branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: feat/one-medical-ai-gemini-2026-12-04
+          fetch-depth: 0
+
+      - name: Configure merge identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch latest main
+        run: git fetch origin main
+
+      - name: Merge main without overwriting test changes
+        run: |
+          if ! git merge --no-edit origin/main; then
+            git merge --abort || true
+            echo "::error::Automatic sync stopped because main conflicts with the test branch. No test-branch changes were pushed."
+            exit 1
+          fi
+
+      - name: Push updated test branch
+        run: git push origin HEAD:feat/one-medical-ai-gemini-2026-12-04
