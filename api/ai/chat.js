@@ -1,6 +1,6 @@
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const MODEL = process.env.OPENROUTER_MODEL || 'openrouter/free';
 const PRICE_INTENT = /price|prices|compare|comparison|سعر|اسعار|أسعار|قارن|مطابق|مطابقة|متاجر|المتاجر|السوق|ارخص|أرخص|تكلف|بكام/i;
 
 function send(res, status, payload) {
@@ -110,17 +110,13 @@ function systemPrompt(mode, context, needsPriceSearch) {
     'لا تطلب كلمات مرور أو مفاتيح أو رموز جلسات، ولا تكشف بيانات شخصية أو بيانات عملاء.',
     'دور المستخدم المصرح: ' + context.role + '. الصلاحيات: ' + (context.permissions.join(', ') || 'لا توجد') + '.',
     needsPriceSearch
-      ? 'مهمة مطابقة السعر: استخدم بحث الويب الآن للبحث عن نفس المنتج بالاسم والشركة المصنعة والحجم والتركيز والعبوة في متاجر مصرية موثوقة. اعرض جدولًا بحد أقصى 10 أسعار، وكل صف لازم يحتوي اسم المتجر والسعر بالجنيه ورابط صفحة المنتج. اعرض فقط الأسعار الظاهرة بوضوح في مصدر فعلي، ولا تستخدم مقتطف بحث وحده كدليل سعر. لا تخلط أحجامًا أو تركيزات أو عبوات مختلفة. اذكر اختلاف أي مواصفة بوضوح. اعرض أقل من 10 لو ده كل اللي قدرت تتحقق منه، وممنوع اختراع أو تقدير سعر. اذكر وقت البحث وأن الأسعار ممكن تتغير.'
+      ? 'لو السؤال عن مقارنة أسعار المتاجر، وضّح إن النسخة المجانية لا تتصل حاليًا بمواقع المتاجر ولا تقدر تتحقق من أسعارها لحظيًا. اعرض سعر One Medical من الكتالوج فقط لو موجود، ولا تخترع أسعار منافسين أو روابط.'
       : 'لو طلب المستخدم إجراءً تنفيذيًا، وضح بالمصري إن المساعد حاليًا للاستشارة فقط ومش بينفذ تغييرات.',
   ].join('\n');
 }
 
 function extractText(result) {
-  return result?.output_text ||
-    (result?.steps || []).filter((step) => step.type === 'model_output')
-      .flatMap((step) => step.content || [])
-      .filter((part) => part.type === 'text')
-      .map((part) => part.text || '').join('\n').trim();
+  return String(result?.choices?.[0]?.message?.content || '').trim();
 }
 
 function extractSources(result) {
@@ -139,7 +135,7 @@ export default async function handler(request, response) {
     response.setHeader('Allow', 'POST');
     return send(response, 405, { error: 'الطريقة دي مش مدعومة.' });
   }
-  if (!process.env.GEMINI_API_KEY) return send(response, 503, { error: 'خدمة المساعد مش متجهزة على بيئة المعاينة.' });
+  if (!process.env.OPENROUTER_API_KEY) return send(response, 503, { error: 'المساعد محتاج إعداد مفتاح الخدمة المجانية على بيئة المعاينة.' });
 
   let body;
   try {
@@ -174,35 +170,37 @@ export default async function handler(request, response) {
     ).join('\n');
     const prompt = 'المحادثة:\n' + transcript + '\n\nتعليمات المساعد:\n' +
       systemPrompt(mode, context, needsPriceSearch) + '\n\nرد على آخر رسالة فقط.';
-    const providerResponse = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    const providerResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-goog-api-key': process.env.GEMINI_API_KEY,
+        Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
+        'HTTP-Referer': 'https://one-medical-site.vercel.app',
+        'X-Title': 'One Medical',
       },
       body: JSON.stringify({
         model: MODEL,
-        input: prompt,
-        store: false,
-        ...(needsPriceSearch ? { tools: [{ type: 'google_search' }] } : {}),
+        messages: [
+          { role: 'system', content: systemPrompt(mode, context, needsPriceSearch) },
+          ...messages.map(({ role, content }) => ({ role, content })),
+        ],
+        temperature: 0.3,
+        max_tokens: 700,
       }),
       signal: AbortSignal.timeout(25000),
     });
     const result = await providerResponse.json().catch(() => null);
     if (!providerResponse.ok) {
       const providerMessage = String(result?.error?.message || '').toLowerCase();
-      console.error('One Medical assistant provider error', providerResponse.status, providerMessage.slice(0, 500));
-      if (providerResponse.status === 429) return send(response, 429, { error: 'المساعد عليه ضغط أو وصل لحد الاستخدام. جرّب كمان شوية.' });
-      if (needsPriceSearch && (providerResponse.status === 400 || providerResponse.status === 403) &&
-          /ground|search|billing|paid|free tier|not available/.test(providerMessage)) {
-        return send(response, 503, { error: 'مقارنة الأسعار المباشرة محتاجة تفعيل الفوترة وباقة Gemini API المدفوعة في Google AI Studio. باقي أسئلة المساعد شغالة بشكل منفصل.' });
-      }
+      console.error('One Medical assistant provider error', providerResponse.status, providerMessage.slice(0, 400));
+      if (providerResponse.status === 429) return send(response, 429, { error: 'وصلنا للحد المجاني اليومي أو فيه ضغط على النموذج. جرّب بعد شوية.' });
+      if (providerResponse.status === 401 || providerResponse.status === 403) return send(response, 503, { error: 'مفتاح المساعد مش صحيح أو مش متفعل. راجع إعداد OPENROUTER_API_KEY.' });
       return send(response, 502, { error: 'حصل عطل مؤقت في خدمة المساعد. جرّب تاني بعد لحظة.' });
     }
 
     const answer = extractText(result);
     if (!answer) return send(response, 502, { error: 'الرد اتأخر ومكتملش. جرّب تبعت السؤال تاني.' });
-    return send(response, 200, { answer, sources: extractSources(result) });
+    return send(response, 200, { answer, sources: [] });
   } catch (error) {
     console.error('One Medical assistant request failed', error?.name || 'Error', error?.message || 'unknown');
     return send(response, 503, { error: 'فيه مشكلة اتصال بسيطة. جرّب تاني كمان لحظة.' });
