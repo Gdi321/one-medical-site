@@ -16,6 +16,7 @@
     "@supabase/supabase-js": "^2.57.0",
     "leaflet": "1.9.4",
     "pdfjs-dist": "6.5.438",
+    "posthog-js": "^1.457.5",
     "tesseract.js": "6.0.1"
   },
   "devDependencies": {
