@@ -864,3 +864,30 @@ body { color: var(--ink); background: #fff; }
   .header-actions > .header-login-shortcut { display: inline-flex; min-height: 34px; padding-inline: 9px; font-size: 9px; }
   .header-actions > .admin-login-shortcut { display: inline-flex; min-height: 34px; padding-inline: 9px; font-size: 9px; }
 }
+
+
+/* Isolated One Medical AI assistant surfaces. */
+.floating-ai-assistant { position: fixed; z-index: 15; right: 21px; bottom: 22px; min-height: 46px; padding: 0 16px; border: 1px solid #d5e8ee; border-radius: 30px; color: #24576c; background: #fff; box-shadow: 0 9px 22px #1b526322; font-size: 10px; font-weight: 700; cursor: pointer; }
+.ai-dialog { position: fixed; width: min(520px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: min(720px, calc(100dvh - 24px)); padding: 24px; border: 1px solid #e5edf0; border-radius: 17px; color: var(--ink); background: #fff; box-shadow: 0 30px 100px #11344e40; }
+.ai-dialog::backdrop { background: #0d2b3d80; backdrop-filter: blur(3px); }
+.ai-dialog-heading { margin-bottom: 14px; }
+.ai-dialog-heading h2 { margin: 5px 0; color: #244d65; font-size: 19px; }
+.ai-dialog-heading p { margin: 0; color: #879ba4; font-size: 10px; }
+.ai-chat { display: grid; gap: 10px; }
+.ai-chat-messages { min-height: 220px; max-height: 390px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid #e7eef0; border-radius: 12px; background: #f8fbfc; }
+.ai-message { max-width: 88%; padding: 10px 12px; border-radius: 11px; color: #456477; font-size: 11px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-message-assistant { align-self: flex-start; background: #eaf4f5; }
+.ai-message-user { align-self: flex-end; color: #fff; background: #287f91; }
+.ai-chat-form { display: flex; gap: 8px; }
+.ai-chat-form input { min-width: 0; flex: 1; height: 42px; padding: 0 12px; border: 1px solid #dfe9ec; border-radius: 8px; outline: 0; color: #284d63; font-size: 11px; }
+.ai-chat-form input:focus { border-color: #71b5bd; }
+.ai-chat-form button { flex: 0 0 auto; }
+.ai-chat-note { margin: 0; color: #91a2a9; font-size: 8px; line-height: 1.7; }
+#admin-panel .ai-chat { max-width: 760px; }
+#admin-panel .ai-chat-messages { min-height: 300px; }
+@media (max-width: 700px) {
+  .floating-ai-assistant { right: 12px; bottom: 68px; min-height: 42px; padding-inline: 12px; font-size: 9px; }
+  .ai-dialog { padding: 22px 16px 17px; }
+  .ai-chat-messages { min-height: 190px; max-height: 48dvh; }
+  .ai-chat-form button { padding-inline: 12px; }
+}
