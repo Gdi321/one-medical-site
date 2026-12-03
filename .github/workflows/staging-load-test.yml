@@ -1,0 +1,67 @@
+name: Staging load test (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_only:
+        description: Confirm that this run targets the isolated staging site only
+        required: true
+        type: choice
+        options:
+          - "yes"
+        default: "yes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-medical-staging-load-test
+  cancel-in-progress: true
+
+jobs:
+  load-test:
+    name: Gradual read-only load test (up to 1000 VUs)
+    if: ${{ inputs.confirm_staging_only == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      STAGING_URL: https://one-medical-site-git-staging-abdovip992-2274s-projects.vercel.app
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    steps:
+      - name: Checkout staging branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: staging
+          persist-credentials: false
+
+      - name: Validate protected staging target and secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$STAGING_URL" in
+            https://one-medical-site-git-staging-*) ;;
+            *) echo "Refusing to test a non-staging host."; exit 1 ;;
+          esac
+          if [[ -z "${VERCEL_AUTOMATION_BYPASS_SECRET}" ]]; then
+            echo "Missing repository Actions secret VERCEL_AUTOMATION_BYPASS_SECRET."
+            exit 1
+          fi
+
+      - name: Run k6 against staging homepage only
+        run: |
+          docker run --rm \
+            --network host \
+            -e STAGING_URL \
+            -e VERCEL_AUTOMATION_BYPASS_SECRET \
+            -v "$PWD:/work" \
+            -w /work \
+            grafana/k6:0.54.0 run tests/load/k6-staging.js
+
+      - name: Upload load-test report
+        if: always()
+        uses: actions/upload-artifact@ea8e7e0e5d5d4a6b9f9b7e6a2a9a8d3d9b8c9a1d # v4.6.2
+        with:
+          name: one-medical-staging-load-test
+          path: load-test-summary.json
+          if-no-files-found: warn
+          retention-days: 14
