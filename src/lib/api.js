@@ -82,8 +82,8 @@ export async function signUp(phone, password, profile) {
 
 
 export async function verifyPhoneSignupOtp(phone, token) {
-  const digits = String(phone || '').replace(/\\D/g, '');
-  if (!/^\\d{11}$/.test(digits)) throw new Error('رقم الهاتف غير صحيح.');
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!/^\d{11}$/.test(digits)) throw new Error('رقم الهاتف غير صحيح.');
   const { data, error } = await requireSupabase().auth.verifyOtp({
     phone: `+2${digits}`,
     token: String(token || '').trim(),
