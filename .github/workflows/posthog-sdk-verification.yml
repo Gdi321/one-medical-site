@@ -1,0 +1,46 @@
+name: PostHog SDK install and verification
+
+on:
+  push:
+    branches:
+      - feat/posthog-error-tracking-2026-12-03
+    paths:
+      - .github/workflows/posthog-sdk-verification.yml
+      - .env.example
+      - package.json
+      - package-lock.json
+      - src/main.js
+      - src/lib/posthog.js
+
+permissions:
+  contents: write
+
+jobs:
+  install-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/posthog-error-tracking-2026-12-03
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install PostHog JavaScript SDK
+        run: npm install posthog-js@1
+      - name: Run tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Commit generated dependency manifest and lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then
+            echo "Dependency files already up to date"
+          else
+            git commit -m "chore(deps): install PostHog JavaScript SDK"
+            git push origin HEAD:feat/posthog-error-tracking-2026-12-03
+          fi
