@@ -14,7 +14,7 @@ function responseMock() {
 }
 
 test('AI endpoint rejects unsupported methods and malformed messages', async () => {
-  process.env.OPENROUTER_API_KEY = 'Bearer test-only';
+  process.env.OPENROUTER_API_KEY = 'test-only';
   const methodResponse = responseMock();
   await handler({ method: 'GET', headers: {} }, methodResponse);
   assert.equal(methodResponse.statusCode, 405);
@@ -26,7 +26,7 @@ test('AI endpoint rejects unsupported methods and malformed messages', async () 
 });
 
 test('admin assistant requires a verified Supabase user and does not accept anonymous access', async () => {
-  process.env.OPENROUTER_API_KEY = 'Bearer test-only';
+  process.env.OPENROUTER_API_KEY = 'test-only';
   const response = responseMock();
   await handler({
     method: 'POST',
@@ -39,7 +39,7 @@ test('admin assistant requires a verified Supabase user and does not accept anon
 
 test('customer assistant uses only public catalog context and calls Gemini server-side', async () => {
   const originalFetch = globalThis.fetch;
-  process.env.OPENROUTER_API_KEY = 'Bearer test-only';
+  process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
   const calls = [];
@@ -64,7 +64,7 @@ test('customer assistant uses only public catalog context and calls Gemini serve
     assert.equal(response.json().answer, 'المنتج متاح.');
     assert.equal(calls.length, 2);
     assert.match(calls[0].url, /rpc\/search_products/);
-    assert.match(calls[1].url, /v1beta\/interactions/);
+    assert.match(calls[1].url, /api\/v1\/chat\/completions/);
     assert.equal(calls[1].options.headers.Authorization, 'Bearer test-only');
     assert.equal(JSON.parse(calls[1].options.body).model, 'openrouter/free');
   } finally {
@@ -75,7 +75,7 @@ test('customer assistant uses only public catalog context and calls Gemini serve
 
 test('customer chat continues when the public catalog lookup is temporarily unavailable', async () => {
   const originalFetch = globalThis.fetch;
-  process.env.OPENROUTER_API_KEY = 'Bearer test-only';
+  process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
   const calls = [];
@@ -95,9 +95,9 @@ test('customer chat continues when the public catalog lookup is temporarily unav
   }
 });
 
-test('admin price comparison uses grounded web search and returns source links', async () => {
+test('admin price comparison does not invent external store prices in free mode', async () => {
   const originalFetch = globalThis.fetch;
-  process.env.OPENROUTER_API_KEY = 'Bearer test-only';
+  process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
   let openRouterBody;
