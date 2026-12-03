@@ -24,9 +24,7 @@ Checked current `main` files include:
 - `.gitignore`: excludes `.env`, `.env.*` (except `.env.example`), build output, and local tooling folders.
 - `src/lib/posthog.js`: uses the PostHog project token from a Vite environment variable. A browser analytics project token is client-visible by design; it must not be confused with a private server credential.
 
-No service-role key, private-key block, or obvious credential literal was identified in the small set of current files reviewed. This is **not** a full repository/history secret scan. GitHub code-search results were not sufficient to establish a clean history.
-
-Before making the repository public, run a complete secret scan across every reachable branch and all Git objects/history using a dedicated scanner (for example, Gitleaks) from a trusted local clone. If any credential was ever committed, revoke/rotate it; deleting the current file alone does not remove it from Git history.
+Gitleaks v8.30.1 was run in GitHub Actions with a full-history checkout (`fetch-depth: 0`). The scan completed successfully across 187 commits in the fetched repository refs and reported **no leaks found**. This is strong evidence for the reachable Git history and refs included in that checkout, but it does not cover deleted/unreachable Git objects or secrets stored outside Git (for example, Vercel/Supabase environment variables). If a credential is ever found in any other source, revoke/rotate it; deleting a current file alone does not remove it from Git history.
 
 ## 2. GitHub Actions, logs, and artifacts
 
@@ -37,7 +35,7 @@ Reviewed workflow definitions:
 - `.github/workflows/posthog-sdk-verification.yml`: the version on `main` previously requested `contents: write` and pushed dependency changes to an old feature branch. A proposed replacement removes write permission, removes the push-back step, pins actions, disables persisted checkout credentials, and runs verification only. It is prepared on a review branch and is not yet merged into `main`.
 - `.github/workflows/staging-load-test.yml`: staging-only read-only homepage test; repository permission is read-only; Vercel bypass secret is passed as an environment variable and is not intentionally printed.
 
-GitHub reports 290 workflow runs and 176 retained artifacts at the time of this review. Artifact metadata spans several historical branches. One recent staging load-test job log was inspected; no obvious secret/token/JWT pattern or environment dump was found in that sampled log. The artifact list and all 290 run logs/artifact contents were **not** individually inspected. Public visibility would expose Actions history/logs/artifacts, so this remains a release blocker until reviewed or safely expired/deleted where appropriate.
+GitHub reports 290 workflow runs and 176 retained artifacts at the time of this review. Artifact metadata spans several historical branches. One recent staging load-test job log was inspected; no obvious secret/token/JWT pattern or environment dump was found in that sampled log. Two representative build artifacts (one recent Staging build and one older feature-branch build) were downloaded and scanned for service-role markers, private-key blocks, JWT-like values, and GitHub tokens; no matches were found. The other 174 artifact contents and the remaining workflow logs were **not** individually inspected. Public visibility would expose Actions history/logs/artifacts, so this remains a release blocker until reviewed or safely expired/deleted where appropriate.
 
 ## 3. Production Supabase and RLS
 
@@ -80,14 +78,15 @@ A proposed change is prepared on branch `security/public-readiness-2026-12-03`:
 - Pin third-party Actions to reviewed commit SHAs.
 - Set `persist-credentials: false`.
 - Run verification on Staging pushes and pull requests targeting `main`.
+- Add a Gitleaks workflow with a full-history checkout and redacted output. It passed on the PR branch and Staging; the PR scan checked 187 commits and reported no leaks.
 
-This is a proposal awaiting review/merge. It has not changed `main` or Production.
+These changes are prepared in PR #25 and on Staging for validation. They have not changed `main` or Production.
 
 ## 7. Public-release checklist
 
 Do not change repository visibility until all are complete:
 
-1. Run a full Gitleaks (or equivalent) scan of every branch and the complete Git history; rotate any exposed credentials.
+1. Gitleaks full-history scan passed for 187 commits across fetched refs. Re-run after any history rewrite or newly discovered ref; rotate any credential found outside the scanned refs.
 2. Review all 290 workflow runs and all retained artifact contents/logs, or safely remove sensitive historical records before public release.
 3. Merge the CI hardening proposal only after review and passing checks.
 4. Enable Supabase leaked-password protection and verify it.
