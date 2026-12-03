@@ -46,6 +46,7 @@ jobs:
       - name: Run k6 against staging homepage only
         run: |
           docker run --rm \
+            --user "$(id -u):$(id -g)" \
             --network host \
             -e STAGING_URL \
             -e VERCEL_AUTOMATION_BYPASS_SECRET \
