@@ -126,3 +126,28 @@ test('admin price comparison does not invent external store prices in free mode'
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('AI endpoint blocks obvious personal and secret data before any external request', async () => {
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const originalFetch = globalThis.fetch;
+  let externalCalls = 0;
+  globalThis.fetch = async () => {
+    externalCalls += 1;
+    throw new Error('External services must not receive personal data');
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'المنتج متاح؟ رقم موبايلي 01012345678 وبريدي test@example.com' }] },
+    }, response);
+    assert.equal(response.statusCode, 422);
+    assert.equal(externalCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
