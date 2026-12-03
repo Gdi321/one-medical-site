@@ -23,6 +23,19 @@ function normalizeMessages(value) {
   return messages.at(-1)?.role === 'user' ? messages : null;
 }
 
+function containsPersonalOrSecretData(messages) {
+  const sensitivePatterns = [
+    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i,
+    /(?:\\+?20[\\s-]?)?0?1[0125](?:[\\s-]?\\d){8}\\b/,
+    /\\b\\d{14}\\b/,
+    /\\b(?:\\d[ -]?){13,19}\\b/,
+    /\\b(?:bearer\\s+|api[_ -]?key\\s*[:=]|token\\s*[:=]|password\\s*[:=]|كلمة المرور\\s*[:=]|كلمة السر\\s*[:=])\\S+/i,
+    /(?:عنواني|عنوان البيت|عنوان المنزل|رقم قومي|بطاقة الرقم القومي|جواز السفر|حساب بنكي|بطاقة بنكية|بيانات العميل|my address|home address|national id|passport|bank account|credit card)/i,
+    /(?:اسمي|اسمه|اسمها|my name is)\\s+[\\p{L}][\\p{L}\\s'-]{1,40}/iu,
+  ];
+  return messages.some((message) => sensitivePatterns.some((pattern) => pattern.test(message.content)));
+}
+
 async function supabaseRequest(path, options = {}) {
   const base = process.env.VITE_SUPABASE_URL;
   const key = options.key;
@@ -147,6 +160,9 @@ export default async function handler(request, response) {
   const messages = normalizeMessages(body?.messages);
   if (!['customer', 'admin'].includes(mode) || !messages) {
     return send(response, 400, { error: 'الرسالة ناقصة أو غير صالحة.' });
+  }
+  if (containsPersonalOrSecretData(messages)) {
+    return send(response, 422, { error: 'لحماية خصوصيتك، ما تبعتش رقم موبايل أو بريد إلكتروني أو رقم قومي أو بيانات حساب. امسح البيانات الشخصية واسأل عن المنتج بس.' });
   }
 
   try {
