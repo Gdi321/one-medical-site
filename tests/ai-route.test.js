@@ -37,7 +37,7 @@ test('admin assistant requires a verified Supabase user and does not accept anon
   assert.equal(response.json().error, 'مش مسموح للحساب ده يستخدم مساعد الإدارة.');
 });
 
-test('customer assistant uses only public catalog context and calls Gemini server-side', async () => {
+test('customer assistant uses only public catalog context and calls OpenRouter server-side', async () => {
   const originalFetch = globalThis.fetch;
   process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
