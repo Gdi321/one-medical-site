@@ -30,6 +30,7 @@ if (projectKey) {
     capture_pageview: false,
     capture_pageleave: false,
     disable_session_recording: true,
+    disable_surveys: true,
     disable_persistence: true,
     before_send: (event) => {
       if (event.event !== '$exception') return event;
