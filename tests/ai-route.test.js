@@ -34,7 +34,7 @@ test('admin assistant requires a verified Supabase user and does not accept anon
     body: { mode: 'admin', messages: [{ role: 'user', content: 'ساعدني' }] },
   }, response);
   assert.equal(response.statusCode, 401);
-  assert.equal(response.json().error, 'غير مصرح باستخدام مساعد الإدارة.');
+  assert.equal(response.json().error, 'مش مسموح للحساب ده يستخدم مساعد الإدارة.');
 });
 
 test('customer assistant uses only public catalog context and calls Gemini server-side', async () => {
