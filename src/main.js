@@ -121,6 +121,8 @@ let adminDataChannel = null;
 let adminDataRefreshTimer = null;
 let pendingAdminDataTables = new Set();
 let adminRefreshWaitingForFocus = false;
+let assistantSubmitInstalled = false;
+const assistantMessages = { customer: [], admin: [] };
 
 function readCart() {
   try { return JSON.parse(localStorage.getItem('medical-cart') || '{}'); }
@@ -245,10 +247,12 @@ function siteShell() {
       <section class="service-band" data-site-section="about" id="about" style="${siteSectionStyle('about')}"><div class="service-symbol">${brandLogoMarkup()}</div><div><span class="eyebrow">${esc(settings.about_eyebrow||'عن One Medical')}</span><h2>${esc(settings.about_heading || 'عناية، تجميل، ومستلزمات صيدلية')}</h2><p>${esc(settings.about_text || 'One Medical متجر إلكتروني لعرض منتجات ومستلزمات الصيدليات والعناية والتجميل، بإدارة دكتور هشام الشطوري، مع تفاصيل واضحة ومتابعة مباشرة لكل طلب.')}</p></div><a class="button button-light" href="#contact">${esc(settings.about_button||'تواصل مع فريقنا')} <span>←</span></a></section>
       <section class="contact-section" data-site-section="contact" id="contact" style="${siteSectionStyle('contact')}"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${esc(settings.contact_eyebrow||'تواصل معنا')}</span><h2>${esc(settings.contact_heading||'محتاج تعرف')} <em>${esc(settings.contact_highlight||'تفاصيل أكتر؟')}</em></h2><p>${esc(settings.contact_text || 'اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.')}</p></div><div class="contact-cards"><div class="contact-card"><span class="contact-icon">☎</span><small>الهاتف</small><b>${esc(settings.phone || 'يُضاف من لوحة الإدارة')}</b></div><div class="contact-card"><span class="contact-icon teal">${icons.whatsapp}</span><small>واتساب</small>${whatsappUrl()?`<a href="${esc(whatsappUrl('مرحبًا، أود التواصل معكم.'))}" target="_blank" rel="noopener noreferrer">ابدأ محادثة ↗</a>`:'<b>لا يوجد رقم مسجل</b>'}</div><div class="contact-card"><span class="contact-icon">⌖</span><small>العنوان</small>${companyMapUrl()?`<a href="${companyMapUrl()}" target="_blank" rel="noopener noreferrer">${esc(settings.address || 'عرض الموقع على الخريطة')}</a>`:`<b>${esc(settings.address || 'يُضاف من لوحة الإدارة')}</b>`}</div></div>${companyMapUrl()?`<iframe class="company-map" title="موقع ${esc(settings.company_name || 'الشركة')}" src="https://maps.google.com/maps?q=${Number(settings.location_latitude)},${Number(settings.location_longitude)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:''}</section>
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p><button class="text-link" data-action="admin-open">دخول الإدارة <span>←</span></button></footer>
+    <button class="floating-ai-assistant" data-action="assistant-open" type="button">✦ اسأل مساعد One Medical</button>
     ${whatsappUrl() ? `<a class="floating-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">${icons.whatsapp}<span>تواصل معنا</span></a>` : ''}
     <div class="drawer-backdrop" data-action="cart-close"></div><aside class="cart-drawer" aria-label="طلب المنتجات" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">طلب المنتجات</span><h2>قائمة طلبك</h2></div><button class="close-button" data-action="cart-close" aria-label="إغلاق">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="checkout-area" class="checkout-area"></div></aside>
         <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة *</label><select id="auth-organization-type" name="organization_type"><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني (اختياري)</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
-    <dialog id="quick-dialog" class="quick-dialog"><button class="close-button dialog-close" data-action="quick-close" aria-label="إغلاق">×</button><div id="quick-content"></div></dialog>`;
+    <dialog id="quick-dialog" class="quick-dialog"><button class="close-button dialog-close" data-action="quick-close" aria-label="إغلاق">×</button><div id="quick-content"></div></dialog>
+    <dialog id="customer-ai-dialog" class="ai-dialog"><button class="close-button dialog-close" data-action="assistant-close" aria-label="إغلاق">×</button><div class="ai-dialog-heading"><span class="eyebrow">One Medical AI</span><h2>مساعد الكتالوج</h2><p>اسأل عن المنتجات والأسعار والتصنيفات المتاحة.</p></div>${assistantPanelMarkup('customer')}</dialog>`;
   const sectionKeys=['hero','trust','catalog','about','contact'];
   const requestedOrder=Array.isArray(settings.section_order)?settings.section_order:sectionKeys;
   const sectionOrder=[...new Set(requestedOrder.filter((key)=>sectionKeys.includes(key))),...sectionKeys.filter((key)=>!requestedOrder.includes(key))];
@@ -260,6 +264,7 @@ function siteShell() {
 
 function setupSiteEvents() {
   if (!siteClickInstalled) { app.addEventListener('click', onSiteClick); siteClickInstalled = true; }
+  installAssistantSubmitHandler();
   document.querySelector('#category-pills')?.addEventListener('click', (e) => {
     const pill = e.target.closest('[data-category]');
     if (!pill) return;
@@ -376,6 +381,8 @@ async function onSiteClick(e) {
     return;
   }
   const action = button.dataset.action;
+  if (action === 'assistant-open') document.querySelector('#customer-ai-dialog')?.showModal();
+  if (action === 'assistant-close') document.querySelector('#customer-ai-dialog')?.close();
   if (action === 'auth-open') openAuth();
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
@@ -688,6 +695,7 @@ async function submitOrder(formData) {
 }
 
 async function renderAdmin() {
+  installAssistantSubmitHandler();
   if (!isConfigured) {
     app.innerHTML = `<div class="admin-shell"><main class="admin-main"><div class="admin-access"><span>⚙</span><h2>إعداد الاتصال مطلوب</h2><p>لوحة الإدارة تحتاج إعداد مشروع Supabase وتطبيق ترحيلات قاعدة البيانات أولًا.</p><button class="button button-primary" data-action="admin-back">العودة للموقع</button></div></main></div>`;
     if (!adminClickInstalled) { app.addEventListener('click', onAdminClick); adminClickInstalled = true; }
@@ -705,15 +713,19 @@ async function renderAdmin() {
     document.querySelector('#admin-content').innerHTML = `<div class="admin-access"><span>⌑</span><h2>تعذر فتح لوحة الإدارة</h2><p>${esc(error.message)}</p><button class="button button-primary" data-action="admin-back">العودة للموقع</button>${!session ? '<button class="button button-soft" data-action="admin-login">تسجيل الدخول</button>' : ''}</div>`;
   }
 }
-function can(permission) { if (permission === 'users.manage') return profile?.role === 'owner'; return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission); }
+function can(permission) {
+  if (permission === 'users.manage') return profile?.role === 'owner';
+  if (permission === 'ai.access') return profile?.role === 'owner' || (profile?.role === 'staff' && (profile.staff_permissions || []).some((item) => ['products.manage','orders.manage','settings.manage'].includes(item)));
+  return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission);
+}
 function adminNav() {
-  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
+  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage'],['ai','مساعد الإدارة','ai.access']];
   return items.filter(([, , perm]) => can(perm)).map(([id,label]) => `<button class="admin-tab ${adminTab === id ? 'active' : ''}" data-action="admin-tab" data-tab="${id}">${label}${id === 'orders' && activeOrders.length ? `<i>${activeOrders.length}</i>` : ''}</button>`).join('');
 }
 async function renderAdminTab() {
   const content = document.querySelector('#admin-content');
   if (!content) return;
-  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
+  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage',ai:'ai.access'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
   content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
   try {
     if (adminTab === 'dashboard') await renderDashboardPanel();
@@ -726,8 +738,86 @@ async function renderAdminTab() {
     if (adminTab === 'categories') await renderCategoriesPanel();
     if (adminTab === 'settings') await renderSettingsPanel();
     if (adminTab === 'team') await renderTeamPanel();
+    if (adminTab === 'ai') await renderAdminAssistantPanel();
   } catch (error) { document.querySelector('#admin-panel').innerHTML = `<div class="empty-state error-state"><h3>تعذر تحميل القسم</h3><p>${esc(error.message)}</p></div>`; }
 }
+function installAssistantSubmitHandler() {
+  if (assistantSubmitInstalled) return;
+  app.addEventListener('submit', onAssistantSubmit);
+  assistantSubmitInstalled = true;
+}
+
+function assistantPanelMarkup(mode) {
+  const title = mode === 'admin' ? 'مساعد الإدارة' : 'مساعد الكتالوج';
+  const id = mode === 'admin' ? 'admin-ai' : 'customer-ai';
+  return `<section class="ai-chat" aria-label="${title}">
+    <div class="ai-chat-messages" id="${id}-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بك في ${title}. ${mode === 'admin' ? 'اسأل عن الإدارة وسأساعدك بإرشادات للقراءة فقط.' : 'اسأل عن منتج أو سعر أو تصنيف من الكتالوج.'}</div></div>
+    <form class="ai-chat-form" data-ai-form data-ai-mode="${mode}">
+      <input name="message" type="text" maxlength="1200" required autocomplete="off" placeholder="اكتب سؤالك هنا..." aria-label="رسالتك">
+      <button class="button button-primary" type="submit">إرسال</button>
+    </form>
+    <p class="ai-chat-note">${mode === 'admin' ? 'مساعد الإدارة استشاري فقط، ولا ينفّذ أي تعديل.' : 'المعلومات عن المنتجات تعتمد على الكتالوج العام، والتوافر النهائي يؤكده الفريق.'}</p>
+  </section>`;
+}
+
+function renderAssistantThread(mode) {
+  const id = mode === 'admin' ? 'admin-ai-messages' : 'customer-ai-messages';
+  const container = document.getElementById(id);
+  if (!container) return;
+  const messages = assistantMessages[mode];
+  container.innerHTML = messages.map((item) => `<div class="ai-message ${item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant'}">${esc(item.content)}</div>`).join('');
+  container.scrollTop = container.scrollHeight;
+}
+
+async function onAssistantSubmit(event) {
+  const form = event.target.closest('[data-ai-form]');
+  if (!form) return;
+  event.preventDefault();
+  const mode = form.dataset.aiMode;
+  const input = form.elements.message;
+  const message = String(input.value || '').trim();
+  if (!message || !['customer','admin'].includes(mode)) return;
+  const button = form.querySelector('button[type="submit"]');
+  assistantMessages[mode].push({ role: 'user', content: message });
+  assistantMessages[mode] = assistantMessages[mode].slice(-8);
+  input.value = '';
+  button.disabled = true;
+  button.textContent = 'جارٍ الرد...';
+  renderAssistantThread(mode);
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (mode === 'admin') {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('انتهت الجلسة. سجّل الدخول مرة أخرى.');
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const response = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      body: JSON.stringify({ mode, messages: assistantMessages[mode] }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'تعذر الحصول على رد من المساعد.');
+    assistantMessages[mode].push({ role: 'assistant', content: result.answer });
+  } catch (error) {
+    assistantMessages[mode].push({ role: 'assistant', content: error.message || 'حدث خطأ غير متوقع.' });
+  } finally {
+    renderAssistantThread(mode);
+    button.disabled = false;
+    button.textContent = 'إرسال';
+    input.focus();
+  }
+}
+
+async function renderAdminAssistantPanel() {
+  const panel = document.querySelector('#admin-panel');
+  if (!panel) return;
+  panel.innerHTML = `<div class="panel-heading"><div><h2>مساعد الإدارة الذكي</h2><p>مساعد داخلي بصلاحيات منفصلة، للشرح والاستشارة والقراءة فقط.</p></div></div>${assistantPanelMarkup('admin')}`;
+  renderAssistantThread('admin');
+}
+
 async function renderDashboardPanel() {
   const orders = await listOrders(activeOrdersMonth);
   const productsForStats = can('products.manage') ? await listAdminProducts() : [];
