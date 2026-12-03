@@ -21,16 +21,12 @@ function scrubStack(value) {
 if (projectKey) {
   posthog.init(projectKey, {
     api_host: apiHost,
+    defaults: '2026-08-30',
     autocapture: false,
     capture_pageview: false,
     capture_pageleave: false,
     disable_session_recording: true,
     disable_persistence: true,
-    capture_exceptions: {
-      capture_unhandled_errors: true,
-      capture_unhandled_rejections: true,
-      capture_console_errors: false,
-    },
     before_send: (event) => {
       if (event.event !== '$exception') return event;
 
