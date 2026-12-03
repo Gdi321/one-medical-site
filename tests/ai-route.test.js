@@ -73,3 +73,62 @@ test('customer assistant uses only public catalog context and calls Gemini serve
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('customer chat continues when the public catalog lookup is temporarily unavailable', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.GEMINI_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes('/rpc/search_products')) return { ok: false, status: 503, json: async () => ({ message: 'offline' }) };
+    return { ok: true, status: 200, json: async () => ({ output_text: 'أهلًا بيك، أقدر أساعدك.' }) };
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: {}, body: { mode: 'customer', messages: [{ role: 'user', content: 'عامل ايه؟' }] } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().answer, /أقدر أساعدك/);
+    assert.equal(calls.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('admin price comparison uses grounded web search and returns source links', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.GEMINI_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let geminiBody;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/v1beta/interactions')) {
+      geminiBody = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({
+        steps: [{ type: 'model_output', content: [
+          { type: 'text', text: 'لقيت سعر موثق.' },
+          { type: 'text', text: '', annotations: [{ type: 'url_citation', title: 'متجر معتمد', url: 'https://shop.example/product' }] },
+        ] }],
+      }) };
+    }
+    throw new Error('Unexpected external request');
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'قارن سعر المنتج في المتاجر' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(geminiBody.tools, [{ type: 'google_search' }]);
+    assert.equal(response.json().sources[0].url, 'https://shop.example/product');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
