@@ -12,7 +12,7 @@ This is a scoped security review, not a penetration-test certificate. It records
 - All 11 tables in the production `public` schema currently have Row Level Security (RLS) enabled.
 - Live RLS policies restrict customer records to their owner and staff access to the matching permission checks. Public product/category reads are limited to active records. Orders and order items have no direct client write policies.
 - Supabase Security Advisor reports warnings that still need an owner decision: anonymous execution of the guest-order RPC, authenticated execution of several `SECURITY DEFINER` functions, and disabled leaked-password protection.
-- The GitHub repository is private. Required branch protection/rulesets for `main` are not enabled on the current private-repository plan.
+- GitHub repository visibility is **public** (confirmed from repository metadata on 4 December 2026); the previous statement that it was private was incorrect and is corrected here. An active repository ruleset named `Protect main` targets `refs/heads/main`. It requires strict success for `Tests and production build`, `Production dependency security audit`, `Scan all fetched Git refs and history`, and `semgrep-cloud-platform/scan`; it also blocks deletion/non-fast-forward updates, requires linear history, and allows squash-only merges. The ruleset currently requires **zero approving reviews**, so it does not enforce independent human review. No bypass actors are configured.
 - The complete Git history and all workflow logs/artifact contents have **not** been exhaustively scanned. A third-party review has not yet been completed.
 
 ## 1. Repository files and secrets
@@ -63,11 +63,9 @@ No independent third-party review is recorded for the latest security changes. A
 
 ## 5. Protecting `main`
 
-The current private repository plan rejected the rulesets endpoint with a message requiring GitHub Pro or a public repository; branch-protection read access was also unavailable to the connected integration. No effective required-review/required-check rule has been confirmed.
+The repository is currently public. An active `Protect main` ruleset is confirmed. It requires four named checks with strict status checks, blocks branch deletion and non-fast-forward updates, requires linear history, and permits squash-only merges. It has no bypass actors. However, `required_approving_review_count` is **0** and `required_reviewers` is empty; independent human approval is therefore not enforced. The branch-protection endpoint itself was not readable by this integration, so the verified source is the repository ruleset API.
 
-Preferred approach: keep this repository private and upgrade to a plan that supports required branch rules. If the project must remain on GitHub Free and public visibility is a university requirement, first complete the public-release checks, then configure a ruleset for `main` immediately after changing visibility and verify that the ruleset is active. GitHub warns that existing push rulesets are disabled during the visibility change; do not assume they survive it.
-
-Until enforcement is available, use pull requests, successful CI checks, and manual review as process controls only. These are not equivalent to an enforced branch protection rule.
+Keep the ruleset active. Before accepting further code into `main`, decide whether at least one independent approving review should be required and configure it if supported. Do not assume successful CI replaces human review. The repository's public visibility must be treated as an active exposure state until the owner confirms that it is intentional.
 
 ## 6. Proposed CI hardening
 
@@ -84,7 +82,7 @@ These changes are prepared in PR #25 and on Staging for validation. They have no
 
 ## 7. Public-release checklist
 
-Do not change repository visibility until all are complete:
+Because the repository is already public, treat Actions history and repository contents as publicly exposed now. Do not broaden access or merge changes until the remaining checks are complete:
 
 1. Gitleaks full-history scan passed for 187 commits across fetched refs. Re-run after any history rewrite or newly discovered ref; rotate any credential found outside the scanned refs.
 2. Complete the Actions history audit: the latest attempt downloaded 334/334 completed workflow logs and 197/198 non-expired artifact runs; identify and account for the one unavailable artifact run, then confirm Gitleaks scans the complete downloadable set.
@@ -93,7 +91,7 @@ Do not change repository visibility until all are complete:
 5. Decide whether anonymous guest-order RPC is required; retain it only with explicit abuse controls and monitoring.
 6. Verify Preview Supabase RLS/Auth settings separately.
 7. Obtain an independent human security review.
-8. Choose and verify enforced `main` protection after selecting a GitHub plan/visibility path.
+8. Keep the active `Protect main` ruleset; decide whether to require at least one independent approval (currently zero) and verify the updated rule.
 
 ## Scope limitations
 
