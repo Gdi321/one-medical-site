@@ -59,10 +59,12 @@ jobs:
           fi
 
       - name: Download all non-expired workflow artifacts
+        id: artifacts
         shell: bash
         run: |
           set -euo pipefail
           gh api --paginate "/repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | sort -u > /tmp/artifact-run-ids.txt
+          : > /tmp/artifact-failures.txt
           total=0
           downloaded=0
           skipped=0
@@ -74,14 +76,16 @@ jobs:
             else
               rm -rf "/tmp/actions-audit/artifacts/run-$run_id"
               skipped=$((skipped + 1))
+              echo "$run_id" >> /tmp/artifact-failures.txt
             fi
           done < /tmp/artifact-run-ids.txt
           echo "Non-expired artifact runs listed: $total"
           echo "Artifact runs downloaded: $downloaded"
           echo "Artifact runs unavailable: $skipped"
+          echo "unavailable=$skipped" >> "$GITHUB_OUTPUT"
           if [[ "$skipped" -gt 0 ]]; then
-            echo "::error::Some retained artifacts could not be downloaded; the audit is incomplete."
-            exit 1
+            echo "Unavailable artifact run IDs:"
+            cat /tmp/artifact-failures.txt
           fi
 
       - name: Scan downloaded logs and artifacts for secrets
@@ -90,3 +94,13 @@ jobs:
             -v /tmp/actions-audit:/audit \
             ghcr.io/gitleaks/gitleaks:v8.30.1 \
             dir --redact --no-banner /audit
+
+      - name: Fail if any retained artifacts were unavailable
+        if: always()
+        env:
+          UNAVAILABLE: ${{ steps.artifacts.outputs.unavailable }}
+        run: |
+          if [[ "${UNAVAILABLE:-0}" != "0" ]]; then
+            echo "::error::The secret scan ran on the downloadable subset, but the full artifact audit is incomplete."
+            exit 1
+          fi
