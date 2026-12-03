@@ -1,6 +1,6 @@
 import posthog from 'posthog-js';
 
-// Error-only telemetry. No interaction capture, pageviews, identity, or session replay.
+// Error-only telemetry. No customer identity, interaction capture, pageviews, or session replay.
 const projectKey = import.meta.env.VITE_POSTHOG_KEY?.trim();
 const apiHost = import.meta.env.VITE_POSTHOG_HOST?.trim() || 'https://us.i.posthog.com';
 
@@ -31,7 +31,8 @@ if (projectKey) {
     capture_pageleave: false,
     disable_session_recording: true,
     disable_surveys: true,
-    disable_persistence: true,
+    // Keep the anonymous ID in memory only; never write PostHog identity to browser storage.
+    persistence: 'memory',
     // A random, anonymous in-memory identity; never derived from account data.
     bootstrap: {
       distinctID: crypto.randomUUID(),
