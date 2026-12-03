@@ -1,15 +1,12 @@
 name: Staging load test (read-only)
 
 on:
-  workflow_dispatch:
-    inputs:
-      confirm_staging_only:
-        description: Confirm that this run targets the isolated staging site only
-        required: true
-        type: choice
-        options:
-          - "yes"
-        default: "yes"
+  push:
+    branches:
+      - staging
+    paths:
+      - .github/workflows/staging-load-test.yml
+      - tests/load/k6-staging.js
 
 permissions:
   contents: read
