@@ -25,13 +25,13 @@ function normalizeMessages(value) {
 
 function containsPersonalOrSecretData(messages) {
   const sensitivePatterns = [
-    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i,
-    /(?:\\+?20[\\s-]?)?0?1[0125](?:[\\s-]?\\d){8}\\b/,
-    /\\b\\d{14}\\b/,
-    /\\b(?:\\d[ -]?){13,19}\\b/,
-    /\\b(?:bearer\\s+|api[_ -]?key\\s*[:=]|token\\s*[:=]|password\\s*[:=]|كلمة المرور\\s*[:=]|كلمة السر\\s*[:=])\\S+/i,
+    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
+    /(?:\+?20[\s-]?)?0?1[0125](?:[\s-]?\d){8}\b/,
+    /\b\d{14}\b/,
+    /\b(?:\d[ -]?){13,19}\b/,
+    /\b(?:bearer\s+|api[_ -]?key\s*[:=]|token\s*[:=]|password\s*[:=]|كلمة المرور\s*[:=]|كلمة السر\s*[:=])\S+/i,
     /(?:عنواني|عنوان البيت|عنوان المنزل|رقم قومي|بطاقة الرقم القومي|جواز السفر|حساب بنكي|بطاقة بنكية|بيانات العميل|my address|home address|national id|passport|bank account|credit card)/i,
-    /(?:اسمي|اسمه|اسمها|my name is)\\s+[\\p{L}][\\p{L}\\s'-]{1,40}/iu,
+    /(?:اسمي|اسمه|اسمها|my name is)\s+[\p{L}][\p{L}\s'-]{1,40}/iu,
   ];
   return messages.some((message) => sensitivePatterns.some((pattern) => pattern.test(message.content)));
 }
