@@ -28,6 +28,15 @@ test('Vercel responses include defensive browser security headers', async () => 
   assert.match(values['strict-transport-security'], /max-age=31536000/);
 });
 
+test('browser logs use an explicit allowlist and never autocapture console output', async () => {
+  const source = await text('../src/lib/posthog.js');
+  assert.match(source, /captureConsoleLogs:\s*false/);
+  assert.match(source, /const SAFE_LOG_CODES = Object\.freeze/);
+  assert.match(source, /if \(!projectKey \|\| !level \|\| typeof posthog\.captureLog !== 'function'\)/);
+  assert.match(source, /maxLogsPerInterval:\s*20/);
+  assert.doesNotMatch(source, /captureConsoleLogs:\s*true/);
+});
+
 test('white labels keep readable contrast on blue buttons and discount badges', async () => {
   const css = await text('../src/style.css');
   const primaryBackgrounds = [...css.matchAll(/\.button-primary\s*\{\s*color:\s*#fff;\s*background:\s*(#[a-f\d]{6})/gi)];

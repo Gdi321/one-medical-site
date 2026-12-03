@@ -1,8 +1,33 @@
 import posthog from 'posthog-js';
 
-// Error-only telemetry. No customer identity, interaction capture, pageviews, or session replay.
+// Privacy-safe telemetry: anonymous exceptions and explicitly allowlisted operational logs only.
 const projectKey = import.meta.env.VITE_POSTHOG_KEY?.trim();
 const apiHost = import.meta.env.VITE_POSTHOG_HOST?.trim() || 'https://us.i.posthog.com';
+
+const SAFE_LOG_CODES = Object.freeze({
+  offers_load_failed: 'error',
+  customer_order_realtime_unavailable: 'warn',
+  public_catalog_refresh_failed: 'warn',
+  public_realtime_unavailable: 'warn',
+  admin_realtime_unavailable: 'warn',
+  admin_data_refresh_failed: 'warn',
+  auth_session_restore_failed: 'error',
+  supabase_initialization_failed: 'error',
+});
+
+export function captureSafeLog(code) {
+  const level = SAFE_LOG_CODES[code];
+  if (!projectKey || !level || typeof posthog.captureLog !== 'function') return;
+  try {
+    posthog.captureLog({
+      body: code,
+      level,
+      attributes: { component: 'frontend', event_code: code },
+    });
+  } catch {
+    // Telemetry must never interfere with application behavior.
+  }
+}
 
 function scrubStack(value) {
   if (typeof value === 'string') {
@@ -31,6 +56,12 @@ if (projectKey) {
     capture_pageleave: false,
     disable_session_recording: true,
     disable_surveys: true,
+    logs: {
+      serviceName: 'one-medical-web',
+      environment: import.meta.env.PROD ? 'production' : 'development',
+      captureConsoleLogs: false,
+      maxLogsPerInterval: 20,
+    },
     // Keep the anonymous ID in memory only; never write PostHog identity to browser storage.
     persistence: 'memory',
     // A random, anonymous in-memory identity; never derived from account data.
