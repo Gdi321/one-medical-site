@@ -26,7 +26,7 @@ function normalizeMessages(value) {
 async function supabaseRequest(path, { key, token, method = 'GET', body } = {}) {
   const base = process.env.VITE_SUPABASE_URL;
   if (!base || !key) throw new Error('SUPABASE_NOT_CONFIGURED');
-  const response = await fetch(`${base.replace(/\\/$/, '')}/${path}`, {
+  const response = await fetch(`${base.replace(/\/$/, '')}/${path}`, {
     method,
     headers: {
       apikey: key,
@@ -41,7 +41,7 @@ async function supabaseRequest(path, { key, token, method = 'GET', body } = {}) 
 }
 
 async function authorizeAdmin(request) {
-  const token = String(request.headers.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = String(request.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   if (!token || !key) return { ok: false, status: 401 };
   const auth = await supabaseRequest('auth/v1/user', { key, token });
@@ -99,7 +99,7 @@ function systemPrompt(mode, context) {
       'لا تخترع أسعارًا أو مخزونًا أو خصومات أو وعود توصيل. لا تقدم تشخيصًا أو وصفات طبية.',
       'أنت للقراءة والاستفسار فقط: لا تنشئ طلبات ولا تغيّر حسابات أو أسعارًا أو مخزونًا.',
       `بيانات الكتالوج العامة المطابقة للسؤال بصيغة JSON: ${JSON.stringify(context)}`,
-    ].join('\\n');
+    ].join('\n');
   }
   return [
     'أنت مساعد الإدارة الداخلي لمنصة One Medical. تحدث بالعربية بوضوح واختصار.',
@@ -108,7 +108,7 @@ function systemPrompt(mode, context) {
     'لا تفترض أن لديك وصولًا إلى سجلات حية أو معلومات غير مرفقة في سياق المحادثة.',
     `دور المستخدم المصرح: ${context.role}. الصلاحيات: ${context.permissions.join(', ') || 'لا توجد'}.`,
     'إذا طلب المستخدم إجراءً تنفيذيًا، اشرح أن الإجراء غير متاح في النسخة الاستشارية الحالية.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 export default async function handler(request, response) {
@@ -142,8 +142,8 @@ export default async function handler(request, response) {
 
     const transcript = messages.map((message) =>
       `${message.role === 'user' ? 'المستخدم' : 'المساعد'}: ${message.content}`
-    ).join('\\n');
-    const prompt = `${systemPrompt(mode, context)}\\n\\nالمحادثة:\\n${transcript}\\n\\nأجب عن آخر رسالة فقط.`;
+    ).join('\n');
+    const prompt = `${systemPrompt(mode, context)}\n\nالمحادثة:\n${transcript}\n\nأجب عن آخر رسالة فقط.`;
     const gemini = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
       headers: {
@@ -165,7 +165,7 @@ export default async function handler(request, response) {
       (result?.steps || []).filter((step) => step.type === 'model_output')
         .flatMap((step) => step.content || [])
         .filter((part) => part.type === 'text')
-        .map((part) => part.text || '').join('\\n').trim();
+        .map((part) => part.text || '').join('\n').trim();
     if (!answer) return send(response, 502, { error: 'لم يصل رد نصي صالح من Gemini.' });
     return send(response, 200, { answer });
   } catch {
