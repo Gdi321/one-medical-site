@@ -1,6 +1,8 @@
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const PRICE_INTENT = /\\b(price|prices|compare|comparison)\\b|سعر|اسعار|أسعار|قارن|مطابق|مطابقة|متاجر|المتاجر|السوق|ارخص|أرخص|تكلف|بكام/i;
+const MAX_CATALOG_RESULTS = 12;
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -74,7 +76,7 @@ async function loadPublicCatalogContext(query) {
       p_max_price: null,
       p_only_available: false,
       p_only_discounted: false,
-      p_limit: 8,
+      p_limit: MAX_CATALOG_RESULTS,
       p_offset: 0,
     },
   });
@@ -93,7 +95,7 @@ async function loadPublicCatalogContext(query) {
 function systemPrompt(mode, context) {
   if (mode === 'customer') {
     return [
-      'أنت مساعد One Medical لخدمة الصيدليات والموزعين باللغة العربية المصرية الواضحة.',
+      'أنت مساعد One Medical لخدمة الصيدليات والموزعين. اتكلم بالمصري الطبيعي في كل الردود، من غير فصحى متكلفة.',
       'أجب عن المنتجات والأسعار والتصنيفات والعروض اعتمادًا حصريًا على بيانات الكتالوج المرفقة.',
       'إذا لم توجد نتيجة أو معلومة، قل بوضوح إنك لا تستطيع تأكيدها ووجّه العميل للتواصل مع فريق One Medical.',
       'لا تخترع أسعارًا أو مخزونًا أو خصومات أو وعود توصيل. لا تقدم تشخيصًا أو وصفات طبية.',
@@ -102,12 +104,12 @@ function systemPrompt(mode, context) {
     ].join('\n');
   }
   return [
-    'أنت مساعد الإدارة الداخلي لمنصة One Medical. تحدث بالعربية بوضوح واختصار.',
+    'أنت مساعد الإدارة الداخلي لمنصة One Medical. اتكلم بالمصري الطبيعي والواضح في كل الردود.',
     'هذا الإصدار استشاري وقراءة فقط. لا تنفذ أو تدّع تنفيذ أي تعديل أو اعتماد أو حذف أو تغيير صلاحيات أو طلبات أو مخزون.',
     'لا تطلب كلمات مرور أو مفاتيح أو رموز جلسات، ولا تكشف بيانات شخصية أو بيانات عملاء.',
-    'لا تفترض أن لديك وصولًا إلى سجلات حية أو معلومات غير مرفقة في سياق المحادثة.',
+    'لا تفترض أن لديك وصولًا إلى سجلات حية أو معلومات غير مرفقة في سياق المحادثة.',\n    'لو السؤال عن أي موضوع، جاوب بشكل مباشر بالمصري، ووضح حدود المعلومات بدل ما ترفض السؤال لمجرد إنه خارج الكتالوج.',
     `دور المستخدم المصرح: ${context.role}. الصلاحيات: ${context.permissions.join(', ') || 'لا توجد'}.`,
-    'إذا طلب المستخدم إجراءً تنفيذيًا، اشرح أن الإجراء غير متاح في النسخة الاستشارية الحالية.',
+    'إذا طلب المستخدم إجراءً تنفيذيًا، اشرح بالمصري إن المساعد حاليًا للاستشارة فقط ومش بينفذ تغييرات.',\n    'عند مقارنة سعر منتج، ابحث في متاجر مصرية موثوقة عبر بحث الويب. اعرض حتى 10 أسعار فقط لو لقيت مصادر فعلية، مع اسم المتجر والسعر بالجنيه ورابط صفحة المنتج وتاريخ/حالة التحقق. لا تخترع سعرًا أو رابطًا ولا تخلط أحجام أو تركيزات أو عبوات مختلفة. اذكر بوضوح لو المنتج أو العبوة مش مطابقين تمامًا. لو أقل من 10 مصادر فيها سعر واضح، اعرض المتاح فقط. لا تعتبر إعلانًا أو مقتطف بحث سعرًا مؤكدًا من غير صفحة مصدر قابلة للفتح.',
   ].join('\n');
 }
 
@@ -137,20 +139,20 @@ export default async function handler(request, response) {
       if (!access.ok) return send(response, access.status, { error: 'غير مصرح باستخدام مساعد الإدارة.' });
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions };
     } else {
-      context = await loadPublicCatalogContext(messages.at(-1).content);
+      try { context = await loadPublicCatalogContext(messages.at(-1).content); }\n      catch (catalogError) { console.warn('AI catalog lookup failed', catalogError?.message || 'unknown'); context = []; }
     }
 
     const transcript = messages.map((message) =>
       `${message.role === 'user' ? 'المستخدم' : 'المساعد'}: ${message.content}`
     ).join('\n');
     const prompt = `المحادثة:\n${transcript}\n\nتعليمات المساعد الملزمة:\n${systemPrompt(mode, context)}\n\nأجب عن آخر رسالة فقط.`;
-    const gemini = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);\n    const gemini = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': process.env.GEMINI_API_KEY,
       },
-      body: JSON.stringify({ model: MODEL, input: prompt, store: false }),
+      body: JSON.stringify({ model: MODEL, input: prompt, store: false, ...(needsPriceSearch ? { tools: [{ type: 'google_search' }] } : {}) }),
       signal: AbortSignal.timeout(25000),
     });
     const result = await gemini.json().catch(() => null);
