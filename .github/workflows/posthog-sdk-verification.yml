@@ -6,6 +6,11 @@ on:
       - feat/posthog-error-tracking-2026-12-03
     paths:
       - .github/workflows/posthog-sdk-verification.yml
+      - .env.example
+      - package.json
+      - package-lock.json
+      - src/main.js
+      - src/lib/posthog.js
 
 permissions:
   contents: write
