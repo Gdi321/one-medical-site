@@ -461,7 +461,7 @@ async function submitAuth(e) {
   submit.disabled = true; submit.textContent = 'جارٍ الاتصال...';
   try {
     if (authMode === 'verify-phone') {
-      if (!/^\\d{6}$/.test(String(fd.get('otp') || '').trim())) throw new Error('أدخل رمز التحقق المكوّن من 6 أرقام.');
+      if (!/^\d{6}$/.test(String(fd.get('otp') || '').trim())) throw new Error('أدخل رمز التحقق المكوّن من 6 أرقام.');
       await verifyPhoneSignupOtp(pendingSignupPhone, String(fd.get('otp') || '').trim());
       await signOut();
       session = null; profile = null;
