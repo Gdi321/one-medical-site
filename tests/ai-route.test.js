@@ -413,3 +413,88 @@ test('admin AI makes exactly one repair attempt when the first JSON response is 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('admin AI lists hidden products and exact counts using the owner session and RLS', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerBody;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/products')) {
+      const isList = target.includes('name_ar');
+      const count = target.includes('is_active=eq.false') ? 2 : target.includes('is_active=eq.true') ? 2 : 4;
+      return {
+        ok: true, status: 200,
+        headers: { get: (name) => name === 'content-range' ? `0-0/${count}` : null },
+        json: async () => isList ? [{ name_ar: 'منتج مخفي', code: 'H-001', stock: 0 }] : [{ id: 'row-1' }],
+      };
+    }
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBody = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'وجدت منتجًا مخفيًا.', action: null }) } }] }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اعرض المنتجات المخفية' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    const system = providerBody.messages[0].content;
+    assert.match(system, /"total":4/);
+    assert.match(system, /"hidden":2/);
+    assert.match(system, /منتج مخفي/);
+    assert.match(system, /H-001/);
+    assert.equal(calls.filter((call) => call.target.includes('/rest/v1/products')).length, 4);
+    assert.ok(calls.filter((call) => call.target.includes('/rest/v1/products')).every((call) => call.options.headers.Authorization === 'Bearer owner-token'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('admin AI distinguishes unavailable report records from real order counts', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerBody;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/orders')) return {
+      ok: true, status: 200,
+      headers: { get: (name) => name === 'content-range' ? '0-0/4' : null },
+      json: async () => [{ id: 'order-1' }],
+    };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBody = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'لا يوجد جدول تقارير مستقل حاليًا.', action: null }) } }] }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'كم تقرير مسجلين؟' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(providerBody.messages[0].content, /"available":false/);
+    assert.match(providerBody.messages[0].content, /"total":4/);
+    assert.match(providerBody.messages[0].content, /لا يوجد جدول تقارير مستقل/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
