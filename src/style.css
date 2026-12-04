@@ -1019,3 +1019,33 @@ input, textarea, select, button { max-width: 100%; }
     -webkit-overflow-scrolling: touch;
   }
 }
+
+
+/* Floating controls: keep WhatsApp and the AI assistant on opposite sides. */
+.header-whatsapp { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: #238b6e !important; border-color: #ccece2 !important; }
+.header-whatsapp svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.floating-whatsapp { z-index: 82; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.floating-whatsapp:active { cursor: grabbing; }
+.customer-ai-launcher { inset-inline-end: 18px; inset-inline-start: auto; bottom: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 176px; }
+.ai-sparkle-icon { display: inline-flex; width: 19px; height: 19px; align-items: center; justify-content: center; }
+.ai-sparkle-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.admin-welcome-side { display: grid; justify-items: end; gap: 9px; }
+.admin-ai-entry { display: inline-flex; align-items: center; gap: 10px; padding: 10px 15px; border: 1px solid #cfe4e8; border-radius: 13px; color: #16465d; background: linear-gradient(120deg,#f1faf9,#fff); box-shadow: 0 5px 18px #16465d12; text-align: right; cursor: pointer; font: inherit; }
+.admin-ai-entry-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 11px; color: #fff; background: #287f91; font-size: 21px; }
+.admin-ai-entry b, .admin-ai-entry small { display: block; }
+.admin-ai-entry b { font-size: 11px; }
+.admin-ai-entry small { margin-top: 3px; color: #78909c; font-size: 9px; }
+@media (max-width: 700px) {
+  .header-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .header-whatsapp { min-height: 34px !important; padding-inline: 8px !important; font-size: 9px !important; }
+  .customer-ai-launcher { inset-inline-end: 10px; bottom: 14px; min-width: 0; min-height: 44px; padding-inline: 12px; font-size: 11px; }
+  .floating-whatsapp { left: 10px; bottom: 14px; min-height: 44px; padding-inline: 12px; }
+  .admin-welcome-side { width: 100%; justify-items: stretch; }
+  .admin-ai-entry { width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 380px) {
+  .header-whatsapp span { display: none; }
+  .header-whatsapp { width: 35px; justify-content: center; padding-inline: 0 !important; }
+  .customer-ai-launcher { max-width: 48vw; }
+  .floating-whatsapp { max-width: 48vw; }
+}
