@@ -108,28 +108,66 @@ async function loadPublicCatalogContext(query) {
   }));
 }
 
+async function loadCustomerOrderContext(request) {
+  const token = String(request.headers?.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!token || !key || !process.env.VITE_SUPABASE_URL) return [];
+  try {
+    const auth = await supabaseRequest('auth/v1/user', { key, token });
+    const userId = auth.data?.id;
+    if (!auth.response.ok || !userId) return [];
+    const profile = await supabaseRequest(
+      `rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=role,business_verified&limit=1`,
+      { key, token },
+    );
+    const customerProfile = profile.data?.[0];
+    if (!profile.response.ok || customerProfile?.role !== 'customer' || customerProfile?.business_verified !== true) return [];
+    const orders = await supabaseRequest(
+      `rest/v1/orders?select=id,status,total_amount,delivery_mode,created_at,order_items(product_name,quantity,unit_price)&customer_id=eq.${encodeURIComponent(userId)}&order=created_at.desc&limit=5`,
+      { key, token },
+    );
+    if (!orders.response.ok || !Array.isArray(orders.data)) return [];
+    return orders.data.map(({ id, ...order }) => ({
+      ...order,
+      reference: String(id || '').slice(0, 8),
+    }));
+  } catch {
+    return [];
+  }
+}
+
 function systemPrompt(mode, context, needsPriceSearch) {
   if (mode === 'customer') {
     return [
       'أنت مساعد One Medical لخدمة الصيدليات والموزعين. اتكلم بالمصري الطبيعي في كل الردود.',
-      'لو السؤال عام، جاوب عليه بالمصري بشكل طبيعي. لكن أي معلومة عن منتج أو سعر أو مخزون أو خصم لازم تعتمد على بيانات الكتالوج العامة المرفقة فقط.',
-      'لو مفيش نتيجة، وضح إنك مش قادر تأكد المعلومة ووجّه العميل لفريق One Medical.',
+      'جاوب باختصار ووضوح ومن غير مقدمات طويلة. افهم المقصود من صياغة العميل حتى لو كتب بالعامية أو أخطأ في الكتابة.',
+      'لو السؤال عام، جاوب عليه بشكل طبيعي. أي معلومة عن منتج أو سعر أو مخزون أو خصم لازم تعتمد على بيانات الكتالوج العامة المرفقة فقط.',
+      'لو طلب العميل خدمة غير متاحة أو وصفها مش واضح، وضح المتاح فعلًا واقترح بدائل مرتبطة بخدمات الموقع مثل تصفح الكتالوج أو البحث والتصفية أو مراجعة العروض أو التواصل من صفحة تواصل معنا. لا تخترع خدمات أو خيارات غير موجودة.',
+      'لو فيه أكثر من اختيار حقيقي في بيانات الكتالوج، اعرض أفضل الاختيارات باختصار واذكر سبب الاختيار. لو مش فاهم الطلب، اسأل سؤالًا واحدًا محددًا بدل ما تعرض اقتراحات عشوائية.',
+      'لو العميل مسجل الدخول وحسابه معتمد، استخدم customer_orders في السياق للإجابة عن حالة طلباته هو فقط. بيانات الطلبات تم جلبها بجلسة العميل مع فلترة customer_id وتطبيق RLS؛ لا تطلب أو تستخدم معرّف عميل آخر، ولا تعرض رقم الطلب الداخلي كاملًا أو أي هاتف أو عنوان أو بيانات دفع.',
+      'لو customer_orders فارغة أو العميل غير مسجل الدخول، وضّح له بلطف أنه يقدر يسجل الدخول لمتابعة طلباته من حسابه. لا تحاول تخمين حالة طلب أو الوصول لبيانات غير موجودة في السياق.',
+      'لو السؤال عن بيانات حساب خاصة غير متاحة في السياق، وجّه العميل لتسجيل الدخول أو صفحة حسابه؛ لا تحاول استرجاع أو كشف بيانات خاصة.',
       'ممنوع اختراع أسعار أو مخزون أو خصومات أو وعود توصيل. ممنوع التشخيص أو وصف العلاج.',
-      'أنت للقراءة والاستفسار فقط: لا تنشئ طلبات ولا تغيّر حسابات أو أسعار أو مخزون.',
-      'بيانات الكتالوج العامة المطابقة للسؤال بصيغة JSON: ' + JSON.stringify(context),
+      'أنت للاستفسار والإرشاد فقط: لا تنشئ طلبات ولا تغيّر حسابات أو أسعار أو مخزون.',
+      'لا تطلب كلمة مرور أو رمز تحقق أو مفتاح API أو بيانات دفع أو بيانات شخصية. لا تكشف أي بيانات داخلية أو بيانات تخص عميلًا آخر.',
+      'بيانات الكتالوج العامة وبيانات طلبات هذا العميل المصرح بها فقط بصيغة JSON: ' + JSON.stringify(context),
     ].join('\n');
   }
   return [
     'أنت مساعد One Medical الداخلي للإدارة. اتكلم بالمصري الطبيعي والواضح في كل الردود، مهما كان موضوع السؤال.',
-    'جاوب عن الأسئلة العامة والإدارية بشكل مباشر، ووضح حدود معلوماتك بدل ما ترفض لمجرد إن السؤال خارج الكتالوج.',
+    'جاوب عن الأسئلة العامة والإدارية بشكل مباشر ومختصر، ووضح حدود معلوماتك بدل ما ترفض لمجرد إن السؤال خارج الكتالوج.',
+    'ساعد المالك في الأسئلة العامة والموضوعات الخارجية والشرح والتخطيط وصياغة المحتوى، ولا تحصره في وظائف الموقع. لو كانت المعلومة لحظية أو تتطلب فتح موقع أو تنفيذ إجراء خارجي غير متاح لك، وضّح ذلك بصراحة واطلب الرابط أو اقترح الخطوة العملية؛ لا تدّعِ البحث المباشر أو التنفيذ.',
     'أنت مساعد إداري قادر على اقتراح إجراءات محددة من القائمة المسموح بها فقط. لا تدّعي تنفيذ الإجراء؛ التنفيذ يحدث فقط بعد موافقة المستخدم الصريحة في واجهة الموقع.',
-    'لا تطلب كلمات مرور أو مفاتيح أو رموز جلسات، ولا تكشف بيانات شخصية أو بيانات عملاء.',
+    'لا تطلب كلمات مرور أو مفاتيح أو رموز جلسات، ولا تكشف بيانات شخصية أو بيانات عملاء أو أسرار النظام.',
     'دور المستخدم المصرح: ' + context.role + '. الصلاحيات: ' + (context.permissions.join(', ') || 'لا توجد') + '.',
     'نطاقات الإدارة المسموح بها لهذا الحساب فقط: ' + (context.domains.join('، ') || 'لا توجد') + '.',
-    'لا تقدم تعليمات تنفيذية ولا معلومات تشغيلية خارج النطاقات المسموح بها. إذا سأل المستخدم عن مجال آخر، وضح أنه لا يملك صلاحية هذا المجال واطلب منه الرجوع للمالك.',
+    context.role === 'owner'
+      ? 'المالك يستطيع طرح الأسئلة العامة والخارجية بحرية. أما إجراءات الموقع فتظل محصورة في الأنواع المسموحة، ولا تنفذ إلا بعد موافقته.'
+      : 'احترم صلاحيات الموظف في كل إجراء أو معلومة إدارية خاصة. إذا طلب إجراءً خارج نطاقه، وضح القسم المختص باختصار ولا تكشف بياناته. الأسئلة العامة غير الحساسة مسموحة.',
     'أعد ردك ككائن JSON صالح فقط وبالمفاتيح answer و action. answer نص مصري مختصر. action إما null أو كائن يحتوي type و payload و summary.',
     'الأنواع المسموحة فقط: product.update (payload: product_name أو product_code و changes؛ الحقول: name_ar, code, barcode, manufacturer, description_ar, price, discount_price, discount_starts_at, discount_ends_at, category_id, is_active, sort_order)، product.create (payload: changes بنفس الحقول، ويجب name_ar و price؛ المنتج الجديد يظل مخفيًا)، product.stock (payload: product_name أو product_code و new_stock و reason)، category.create (payload: changes تحتوي name_ar ووصفًا اختياريًا وترتيبًا اختياريًا)، category.update (payload: category_name أو category_id و changes من name_ar, description_ar, is_active, sort_order)، order.status (payload: order_id أو organization_name و status من new, reviewing, waiting_contact, confirmed, preparing, completed, cancelled و note اختياري)، settings.update (payload: changes من حقول إعدادات الموقع المعروفة فقط؛ ولون عنوان الموقع استخدم site_design مع brand_title_color كقيمة لون سداسية من ست خانات)، team.permissions (payload: user_id أو full_name و role من staff/customer و permissions)، team.review_request (payload: request_id و approved و permissions)، team.verify_customer (payload: user_id أو full_name و verified).',
-    'لا تنشئ action إلا إذا كان المستخدم يطلب تغييرًا واضحًا وكل بيانات الهدف المطلوبة موجودة حرفيًا في المحادثة. لا تخترع معرّفات أو أسماء منتجات أو طلبات أو موظفين. إذا كانت المعلومة ناقصة أو الهدف غير محدد بدقة، اسأل سؤالًا واحدًا واجعل action=null.',
+    'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. استخدم لوحة ألوان مفهومة: أزرق فاتح #7CC8F2، أزرق سماوي #38BDF8، أزرق داكن #2563EB، أخضر #16A34A، ذهبي #D4A017، أسود #111827، أبيض #FFFFFF. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
+    'لا تنشئ action إلا إذا كان المستخدم يطلب تغييرًا واضحًا وكل بيانات الهدف المطلوبة موجودة في المحادثة. لا تخترع معرّفات أو أسماء منتجات أو طلبات أو موظفين. إذا كانت المعلومة ناقصة أو الهدف غير محدد بدقة، اسأل سؤالًا واحدًا واجعل action=null.',
     'لا تقترح حذف بيانات أو تغيير دور owner أو تعديل صلاحياتك أو تجاوز صلاحيات المستخدم. إجراءات الفريق والاعتماد للمالك فقط. موظف المنتجات لا ينفذ إلا المنتجات، وموظف الطلبات لا ينفذ إلا الطلبات، وموظف الإعدادات لا ينفذ إلا الإعدادات.',
     needsPriceSearch ? 'لو السؤال عن مقارنة أسعار المتاجر، وضّح إنك لا تتحقق من أسعار المنافسين لحظيًا، ولا تخترع أسعارًا أو روابط.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ.'
   ].join('\n');
@@ -183,12 +221,14 @@ export default async function handler(request, response) {
       }
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access) };
     } else {
+      let catalog = [];
       try {
-        context = await loadPublicCatalogContext(messages.at(-1).content);
+        catalog = await loadPublicCatalogContext(messages.at(-1).content);
       } catch (catalogError) {
         console.warn('One Medical catalog lookup failed', catalogError?.message || 'unknown');
-        context = [];
       }
+      const customerOrders = await loadCustomerOrderContext(request);
+      context = { catalog, customer_orders: customerOrders };
     }
 
     const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);

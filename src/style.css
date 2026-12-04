@@ -894,3 +894,128 @@ body { color: var(--ink); background: #fff; }
   #admin-panel .ai-chat-messages { min-height: 190px; max-height: 48dvh; }
   .ai-chat-form button { padding-inline: 12px; }
 }
+
+
+/* Phase 3: separate customer assistant, with responsive chat surfaces */
+.customer-ai-launcher {
+  position: fixed;
+  inset-inline-end: 18px;
+  inset-block-end: 18px;
+  z-index: 80;
+  min-height: 46px;
+  max-width: calc(100vw - 36px);
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: #287f91;
+  box-shadow: 0 8px 26px #173d5833;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+.customer-ai-launcher:hover { background: #1f6f80; }
+.customer-ai-widget[hidden] { display: none !important; }
+.customer-ai-widget {
+  position: fixed;
+  inset-inline-end: 18px;
+  inset-block-end: 76px;
+  z-index: 81;
+  display: grid;
+  grid-template-rows: auto minmax(130px, 1fr) auto auto;
+  gap: 9px;
+  width: min(390px, calc(100vw - 28px));
+  height: min(560px, calc(100dvh - 105px));
+  min-height: 280px;
+  padding: 12px;
+  border: 1px solid #dce8ec;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 18px 55px #173d5833;
+}
+.customer-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.customer-ai-head > div { display: grid; gap: 3px; min-width: 0; }
+.customer-ai-head b { color: #16405e; font-size: 13px; }
+.customer-ai-head small { color: #81959e; font-size: 9px; }
+.customer-ai-head .close-button { flex: 0 0 auto; }
+.customer-ai-messages { min-height: 0; max-height: none; }
+.customer-ai-form { min-width: 0; }
+.customer-ai-form input { min-width: 0; width: 100%; }
+.customer-ai-form button { flex: 0 0 auto; }
+.customer-ai-widget .ai-chat-note { font-size: 9px; }
+#admin-panel .ai-chat { width: 100%; max-width: 760px; min-width: 0; }
+#admin-panel .ai-chat-messages { min-width: 0; overflow-x: hidden; overflow-wrap: anywhere; }
+#admin-panel .ai-chat-form { min-width: 0; }
+#admin-panel .ai-chat-form input { min-width: 0; width: 100%; }
+.ai-message { min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 700px) {
+  .customer-ai-launcher {
+    inset-inline-end: 12px;
+    inset-block-end: 12px;
+    min-height: 44px;
+    padding-inline: 15px;
+  }
+  .customer-ai-widget {
+    inset-inline: 10px;
+    inset-block-end: 66px;
+    width: auto;
+    height: min(68dvh, 560px);
+    min-height: 270px;
+    padding: 10px;
+    border-radius: 14px;
+  }
+  .customer-ai-form { gap: 6px; }
+  .customer-ai-form input { font-size: 16px; }
+  .customer-ai-form button { min-height: 40px; padding-inline: 10px; }
+  #admin-panel { min-width: 0; }
+  #admin-panel .ai-chat-messages { min-height: 190px; max-height: 46dvh; padding: 9px; }
+  #admin-panel .ai-chat-form { align-items: stretch; gap: 6px; }
+  #admin-panel .ai-chat-form input { min-height: 42px; font-size: 16px; }
+  #admin-panel .ai-chat-form button { min-height: 42px; padding-inline: 11px; }
+  #admin-panel .ai-action-buttons { flex-direction: column; }
+  #admin-panel .ai-action-buttons .button { width: 100%; }
+}
+@media (max-width: 380px) {
+  .customer-ai-widget { inset-inline: 7px; padding: 8px; }
+  .customer-ai-head b { font-size: 12px; }
+  .customer-ai-form button { font-size: 10px; }
+}
+
+
+/* Global responsive safety rails: preserve the existing design while preventing narrow-screen overflow. */
+html, body { max-width: 100%; }
+#app, .admin-shell, .admin-main, #admin-panel, .site-header, .site-footer,
+.hero, .catalog-section, .contact-section, .admin-top, .admin-tabs { min-width: 0; }
+img, video, iframe, svg { max-width: 100%; }
+input, textarea, select, button { max-width: 100%; }
+.ai-message, .order-card, .product-card, .panel-heading, .admin-welcome { min-width: 0; }
+
+@media (max-width: 980px) {
+  .admin-main { width: 100%; padding-inline: 4vw; }
+  .admin-top { padding-inline: 4vw; }
+}
+@media (max-width: 700px) {
+  .admin-top { flex-wrap: wrap; }
+  .admin-top-actions { flex-wrap: wrap; min-width: 0; }
+  .admin-main { padding-inline: 12px; }
+  .admin-welcome, .panel-heading { flex-wrap: wrap; }
+  .admin-tabs { max-width: 100%; }
+  .order-edit-grid { grid-template-columns: minmax(0, 1fr); }
+  .order-card-head, .order-card-foot { flex-wrap: wrap; }
+  .order-card-foot label { min-width: 0; flex-wrap: wrap; }
+  .order-card-foot select { max-width: 100%; }
+  .product-table-toolbar { flex-wrap: wrap; }
+  .table-wrap, .table-scroll, [class*="table-wrap"], [class*="table-scroll"] {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
