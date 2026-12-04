@@ -108,6 +108,34 @@ async function loadPublicCatalogContext(query) {
   }));
 }
 
+async function loadCustomerOrderContext(request) {
+  const token = String(request.headers?.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!token || !key || !process.env.VITE_SUPABASE_URL) return [];
+  try {
+    const auth = await supabaseRequest('auth/v1/user', { key, token });
+    const userId = auth.data?.id;
+    if (!auth.response.ok || !userId) return [];
+    const profile = await supabaseRequest(
+      `rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=role,business_verified&limit=1`,
+      { key, token },
+    );
+    const customerProfile = profile.data?.[0];
+    if (!profile.response.ok || customerProfile?.role !== 'customer' || customerProfile?.business_verified !== true) return [];
+    const orders = await supabaseRequest(
+      `rest/v1/orders?select=id,status,total_amount,delivery_mode,created_at,order_items(product_name,quantity,unit_price)&customer_id=eq.${encodeURIComponent(userId)}&order=created_at.desc&limit=5`,
+      { key, token },
+    );
+    if (!orders.response.ok || !Array.isArray(orders.data)) return [];
+    return orders.data.map(({ id, ...order }) => ({
+      ...order,
+      reference: String(id || '').slice(0, 8),
+    }));
+  } catch {
+    return [];
+  }
+}
+
 function systemPrompt(mode, context, needsPriceSearch) {
   if (mode === 'customer') {
     return [
@@ -116,7 +144,9 @@ function systemPrompt(mode, context, needsPriceSearch) {
       'لو السؤال عام، جاوب عليه بشكل طبيعي. أي معلومة عن منتج أو سعر أو مخزون أو خصم لازم تعتمد على بيانات الكتالوج العامة المرفقة فقط.',
       'لو طلب العميل خدمة غير متاحة أو وصفها مش واضح، وضح المتاح فعلًا واقترح بدائل مرتبطة بخدمات الموقع مثل تصفح الكتالوج أو البحث والتصفية أو مراجعة العروض أو التواصل من صفحة تواصل معنا. لا تخترع خدمات أو خيارات غير موجودة.',
       'لو فيه أكثر من اختيار حقيقي في بيانات الكتالوج، اعرض أفضل الاختيارات باختصار واذكر سبب الاختيار. لو مش فاهم الطلب، اسأل سؤالًا واحدًا محددًا بدل ما تعرض اقتراحات عشوائية.',
-      'لو السؤال عن متابعة طلب أو بيانات حساب خاصة، وجّه العميل لتسجيل الدخول ومراجعة حسابه أو التواصل مع الشركة؛ لا تحاول استرجاع أو كشف بيانات خاصة في هذه المحادثة العامة.',
+      'لو العميل مسجل الدخول وحسابه معتمد، استخدم customer_orders في السياق للإجابة عن حالة طلباته هو فقط. بيانات الطلبات تم جلبها بجلسة العميل مع فلترة customer_id وتطبيق RLS؛ لا تطلب أو تستخدم معرّف عميل آخر، ولا تعرض رقم الطلب الداخلي كاملًا أو أي هاتف أو عنوان أو بيانات دفع.',
+      'لو customer_orders فارغة أو العميل غير مسجل الدخول، وضّح له بلطف أنه يقدر يسجل الدخول لمتابعة طلباته من حسابه. لا تحاول تخمين حالة طلب أو الوصول لبيانات غير موجودة في السياق.',
+      'لو السؤال عن بيانات حساب خاصة غير متاحة في السياق، وجّه العميل لتسجيل الدخول أو صفحة حسابه؛ لا تحاول استرجاع أو كشف بيانات خاصة.',
       'ممنوع اختراع أسعار أو مخزون أو خصومات أو وعود توصيل. ممنوع التشخيص أو وصف العلاج.',
       'أنت للاستفسار والإرشاد فقط: لا تنشئ طلبات ولا تغيّر حسابات أو أسعار أو مخزون.',
       'لا تطلب كلمة مرور أو رمز تحقق أو مفتاح API أو بيانات دفع أو بيانات شخصية. لا تكشف أي بيانات داخلية أو بيانات تخص عميلًا آخر.',
@@ -191,12 +221,14 @@ export default async function handler(request, response) {
       }
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access) };
     } else {
+      let catalog = [];
       try {
-        context = await loadPublicCatalogContext(messages.at(-1).content);
+        catalog = await loadPublicCatalogContext(messages.at(-1).content);
       } catch (catalogError) {
         console.warn('One Medical catalog lookup failed', catalogError?.message || 'unknown');
-        context = [];
       }
+      const customerOrders = await loadCustomerOrderContext(request);
+      context = { catalog, customer_orders: customerOrders };
     }
 
     const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);
