@@ -22,7 +22,7 @@ const DOMAIN_RULES = [
   },
 ];
 
-const ACTION_PATTERN = /(?:^|\s)(?:عدّل|عدل|غيّر|غير|ضيف|أضف|اضف|احذف|امسح|اعمل|أنشئ|انشئ|حدّث|حدث|فعّل|فعل|اقفل|افتح|اعتمد|ارفض|رتّب|رتب|اظهر|أظهر|اخفي|أخفي|خلّي|خلي|غيّرلي|ظبّط|ظبط|انقل|زود|قلل|change|update|edit|add|create|remove|delete|set|enable|disable|approve|reject|move|adjust|show|hide)(?:\s|$)/i;
+const ACTION_PATTERN = /(?:^|\s)(?:عدّل|عدل|غيّر|غير|ضيف|أضف|اضف|احذف|امسح|اعمل|أنشئ|انشئ|حدّث|حدث|فعّل|فعل|اقفل|افتح|اعتمد|ارفض|رتّب|رتب|اظهر|أظهر|اخفي|أخفي|خلّي|خلي|غيّرلي|ظبّط|ظبط(?:لي)?|عدل(?:لي)?|غير(?:لي)?|زود(?:لي)?|قلل(?:لي)?|ضيف(?:لي)?|انقل|change|update|edit|add|create|remove|delete|set|enable|disable|approve|reject|move|adjust|show|hide)(?:\s|$)/i;
 const VAGUE_REFERENCE = /(?:\b(?:ده|دي|دا|هذا|هذه|ذلك|it|this|that|them)\b|(?:الحاجة دي|الموضوع ده|اللي فات))/i;
 
 function normalizeIntentText(value) {
