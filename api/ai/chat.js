@@ -290,7 +290,7 @@ function extractSources(result, answer = '') {
     .map((annotation) => ({ title: String(annotation.title || 'مصدر'), url: annotation.url }))
     .filter((source, index, all) => all.findIndex((item) => item.url === source.url) === index)
     .slice(0, 10);
-  const linked = [...String(answer).matchAll(/\\[([^\\]]{1,120})\\]\\((https?:\\/\\/[^)\\s]+)\\)/g)]
+  const linked = [...String(answer).matchAll(/\[([^\]]{1,120})\]\((https?:\/\/[^)\s]+)\)/g)]
     .map((match) => ({ title: match[1], url: match[2] }));
   return [...annotated, ...linked]
     .filter((source, index, all) => all.findIndex((item) => item.url === source.url) === index)
