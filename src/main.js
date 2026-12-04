@@ -155,6 +155,15 @@ function whatsappUrl(message = '') {
   if (!number) return '';
   return `https://wa.me/${number}?text=${encodeURIComponent([settings.whatsapp_welcome || '', message].filter(Boolean).join('\n'))}`;
 }
+function phoneCallUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const hasInternationalPrefix = raw.startsWith('+');
+  let digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0') && /^0[1-9]\d{8,}$/.test(digits)) digits = `20${digits.slice(1)}`;
+  return digits ? `tel:${hasInternationalPrefix || digits.startsWith('20') ? '+' : ''}${digits}` : '';
+}
 function companyMapUrl() {
   if (settings.location_latitude == null || settings.location_latitude === '' || settings.location_longitude == null || settings.location_longitude === '') return '';
   const lat = Number(settings.location_latitude);
@@ -254,9 +263,8 @@ function siteShell() {
         <div class="catalog-footnote" id="catalog-footnote"></div>
       </section>
       <section class="service-band" data-site-section="about" id="about" style="${siteSectionStyle('about')}"><div class="service-symbol">${brandLogoMarkup()}</div><div><span class="eyebrow">${esc(settings.about_eyebrow||'عن One Medical')}</span><h2>${esc(settings.about_heading || 'عناية، تجميل، ومستلزمات صيدلية')}</h2><p>${esc(settings.about_text || 'One Medical متجر إلكتروني لعرض منتجات ومستلزمات الصيدليات والعناية والتجميل، بإدارة دكتور هشام الشطوري، مع تفاصيل واضحة ومتابعة مباشرة لكل طلب.')}</p></div><a class="button button-light" href="#contact">${esc(settings.about_button||'تواصل مع فريقنا')} <span>←</span></a></section>
-      <section class="contact-section" data-site-section="contact" id="contact" style="${siteSectionStyle('contact')}"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${esc(settings.contact_eyebrow||'تواصل معنا')}</span><h2>${esc(settings.contact_heading||'محتاج تعرف')} <em>${esc(settings.contact_highlight||'تفاصيل أكتر؟')}</em></h2><p>${esc(settings.contact_text || 'اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.')}</p></div><div class="contact-cards"><div class="contact-card"><span class="contact-icon">☎</span><small>الهاتف</small><b>${esc(settings.phone || 'يُضاف من لوحة الإدارة')}</b></div><div class="contact-card"><span class="contact-icon teal">${icons.whatsapp}</span><small>واتساب</small>${whatsappUrl()?`<a href="${esc(whatsappUrl('مرحبًا، أود التواصل معكم.'))}" target="_blank" rel="noopener noreferrer">ابدأ محادثة ↗</a>`:'<b>لا يوجد رقم مسجل</b>'}</div><div class="contact-card"><span class="contact-icon">⌖</span><small>العنوان</small>${companyMapUrl()?`<a href="${companyMapUrl()}" target="_blank" rel="noopener noreferrer">${esc(settings.address || 'عرض الموقع على الخريطة')}</a>`:`<b>${esc(settings.address || 'يُضاف من لوحة الإدارة')}</b>`}</div></div>${companyMapUrl()?`<iframe class="company-map" title="موقع ${esc(settings.company_name || 'الشركة')}" src="https://maps.google.com/maps?q=${Number(settings.location_latitude)},${Number(settings.location_longitude)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:''}</section>
+      <section class="contact-section" data-site-section="contact" id="contact" style="${siteSectionStyle('contact')}"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${esc(settings.contact_eyebrow||'تواصل معنا')}</span><h2>${esc(settings.contact_heading||'محتاج تعرف')} <em>${esc(settings.contact_highlight||'تفاصيل أكتر؟')}</em></h2><p>${esc(settings.contact_text || 'اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.')}</p></div><div class="contact-cards"><div class="contact-card"><span class="contact-icon">☎</span><small>الهاتف</small>${phoneCallUrl(settings.phone) ? `<a class="contact-phone-link" href="${esc(phoneCallUrl(settings.phone))}" dir="ltr" aria-label="اتصل على ${esc(settings.phone)}">${esc(settings.phone)}</a><button class="contact-copy-button" type="button" data-action="copy-phone" data-phone="${esc(settings.phone)}">نسخ الرقم</button>` : `<b>${esc(settings.phone || 'يُضاف من لوحة الإدارة')}</b>`}</div><div class="contact-card"><span class="contact-icon teal">${icons.whatsapp}</span><small>واتساب</small>${whatsappUrl()?`<a href="${esc(whatsappUrl('مرحبًا، أود التواصل معكم.'))}" target="_blank" rel="noopener noreferrer">ابدأ محادثة ↗</a>`:'<b>لا يوجد رقم مسجل</b>'}</div><div class="contact-card"><span class="contact-icon">⌖</span><small>العنوان</small>${companyMapUrl()?`<a href="${companyMapUrl()}" target="_blank" rel="noopener noreferrer">${esc(settings.address || 'عرض الموقع على الخريطة')}</a>`:`<b>${esc(settings.address || 'يُضاف من لوحة الإدارة')}</b>`}</div></div>${companyMapUrl()?`<iframe class="company-map" title="موقع ${esc(settings.company_name || 'الشركة')}" src="https://maps.google.com/maps?q=${Number(settings.location_latitude)},${Number(settings.location_longitude)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:''}</section>
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p><button class="text-link" data-action="admin-open">دخول الإدارة <span>←</span></button></footer>
-    ${whatsappUrl() ? `<a class="floating-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">${icons.whatsapp}<span>تواصل معنا</span></a>` : ''}
     <button class="customer-ai-launcher" type="button" data-action="customer-chat-open" aria-controls="customer-ai-widget" aria-expanded="false"><span class="ai-sparkle-icon">✦</span><span>اسأل One Medical AI</span></button>
     <section class="customer-ai-widget" id="customer-ai-widget" role="dialog" aria-label="مساعد العملاء" aria-modal="false" aria-hidden="true" hidden>
       <div class="customer-ai-head"><div><b>مساعد One Medical</b><small>مساعدك للمنتجات والخدمات والطلبات</small></div><button class="close-button" type="button" data-action="customer-chat-close" aria-label="إغلاق المحادثة">×</button></div>
@@ -451,6 +459,29 @@ async function onSiteClick(e) {
     return;
   }
   const action = button.dataset.action;
+  if (action === 'copy-phone') {
+    const phone = String(button.dataset.phone || '').trim();
+    if (phone) {
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(phone);
+        else {
+          const field = document.createElement('textarea');
+          field.value = phone;
+          field.setAttribute('readonly', '');
+          field.style.position = 'fixed';
+          field.style.opacity = '0';
+          document.body.append(field);
+          field.select();
+          const copied = document.execCommand('copy');
+          field.remove();
+          if (!copied) throw new Error('copy_failed');
+        }
+        showToast('تم نسخ رقم الهاتف');
+      } catch {
+        showToast('تعذر نسخ الرقم تلقائيًا، اضغط مطولًا على الرقم لنسخه', 'error');
+      }
+    }
+  }
   if (action === 'customer-chat-open') {
     const widget = document.querySelector('#customer-ai-widget');
     if (widget) { widget.hidden = false; widget.setAttribute('aria-hidden', 'false'); }
