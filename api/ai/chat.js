@@ -365,7 +365,8 @@ export default async function handler(request, response) {
       context = { catalog, customer_orders: customerOrders };
     }
 
-    const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);\n    const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).content));
+    const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);
+    const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).content));
     const providerResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
