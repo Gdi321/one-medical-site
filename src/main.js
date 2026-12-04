@@ -95,7 +95,7 @@ let cartPreviewProducts = [];
 let searchTimer = 0;
 let authMode = 'login';
 let assistantSubmitInstalled = false;
-const assistantMessages = { admin: [] };
+const assistantMessages = { admin: [], customer: [] };
 let adminTab = 'orders';
 let profile = null;
 let activeAdminProducts = [];
@@ -231,7 +231,7 @@ function siteShell() {
   app.innerHTML = `<div class="announcement"><span class="announcement-dot"></span> ${esc(settings.announcement || 'عناية بالبشرة والتجميل والمستلزمات الطبية من One Medical')}</div>
     <header class="site-header"><a class="brand" href="#home" aria-label="الصفحة الرئيسية">${brandLogoMarkup()}<span><b data-company-name>${esc(name)}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a>
       <nav class="main-nav" aria-label="التنقل الرئيسي"><a href="#home">الرئيسية</a><a href="#catalog">المنتجات</a><a href="#offers">العروض</a><a href="#about">عن الشركة</a><a href="#contact">تواصل معنا</a></nav>
-      <div class="header-actions"><button class="button button-ghost header-login-shortcut" data-action="auth-open">تسجيل الدخول</button><button class="button button-ghost admin-login-shortcut" data-action="admin-open">دخول الإدارة</button><details class="site-more"><summary aria-label="المزيد">⋮</summary><div class="site-more-menu"><button data-action="admin-open">دخول الإدارة</button></div></details><button class="cart-button" data-action="cart-open" aria-label="سلة الطلبات">${icons.bag}<span>طلباتي</span><i data-cart-count hidden>0</i></button><button class="menu-toggle" data-action="menu-toggle" aria-label="القائمة">☰</button></div>
+      <div class="header-actions"><button class="button button-ghost header-login-shortcut" data-action="auth-open">تسجيل الدخول</button><button class="button button-ghost admin-login-shortcut" data-action="admin-open">دخول الإدارة</button><button class="cart-button" data-action="cart-open" aria-label="سلة الطلبات">${icons.bag}<span>طلباتي</span><i data-cart-count hidden>0</i></button><button class="menu-toggle" data-action="menu-toggle" aria-label="القائمة">☰</button></div>
     </header>
     <main id="home">
       <section class="hero ${settings.hero_text_side==='left'?'hero-text-left':''}" data-site-section="hero" style="${siteSectionStyle('hero')}"><div class="hero-copy"><span class="eyebrow"><span class="eyebrow-line"></span> ${esc(settings.hero_eyebrow||'عناية وجمال واحتياجات صيدلية')}</span><h1>${esc(tagline)}<br><em>${esc(heroHighlight)}</em></h1><p>${esc(heroIntro)}</p>
@@ -252,6 +252,16 @@ function siteShell() {
       <section class="contact-section" data-site-section="contact" id="contact" style="${siteSectionStyle('contact')}"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${esc(settings.contact_eyebrow||'تواصل معنا')}</span><h2>${esc(settings.contact_heading||'محتاج تعرف')} <em>${esc(settings.contact_highlight||'تفاصيل أكتر؟')}</em></h2><p>${esc(settings.contact_text || 'اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.')}</p></div><div class="contact-cards"><div class="contact-card"><span class="contact-icon">☎</span><small>الهاتف</small><b>${esc(settings.phone || 'يُضاف من لوحة الإدارة')}</b></div><div class="contact-card"><span class="contact-icon teal">${icons.whatsapp}</span><small>واتساب</small>${whatsappUrl()?`<a href="${esc(whatsappUrl('مرحبًا، أود التواصل معكم.'))}" target="_blank" rel="noopener noreferrer">ابدأ محادثة ↗</a>`:'<b>لا يوجد رقم مسجل</b>'}</div><div class="contact-card"><span class="contact-icon">⌖</span><small>العنوان</small>${companyMapUrl()?`<a href="${companyMapUrl()}" target="_blank" rel="noopener noreferrer">${esc(settings.address || 'عرض الموقع على الخريطة')}</a>`:`<b>${esc(settings.address || 'يُضاف من لوحة الإدارة')}</b>`}</div></div>${companyMapUrl()?`<iframe class="company-map" title="موقع ${esc(settings.company_name || 'الشركة')}" src="https://maps.google.com/maps?q=${Number(settings.location_latitude)},${Number(settings.location_longitude)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:''}</section>
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p><button class="text-link" data-action="admin-open">دخول الإدارة <span>←</span></button></footer>
     ${whatsappUrl() ? `<a class="floating-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">${icons.whatsapp}<span>تواصل معنا</span></a>` : ''}
+    <button class="customer-ai-launcher" type="button" data-action="customer-chat-open" aria-controls="customer-ai-widget" aria-expanded="false">اسأل One Medical</button>
+    <section class="customer-ai-widget" id="customer-ai-widget" role="dialog" aria-label="مساعد العملاء" aria-modal="false" hidden>
+      <div class="customer-ai-head"><div><b>مساعد One Medical</b><small>مساعدك للمنتجات والخدمات والطلبات</small></div><button class="close-button" type="button" data-action="customer-chat-close" aria-label="إغلاق المحادثة">×</button></div>
+      <div class="ai-chat-messages customer-ai-messages" id="customer-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بيك في One Medical. اسألني عن المنتجات أو العروض أو طريقة الطلب، وهساعدك بالمعلومات المتاحة.</div></div>
+      <form class="ai-chat-form customer-ai-form" data-ai-form data-ai-mode="customer">
+        <input id="customer-ai-input" name="message" type="text" maxlength="1200" required autocomplete="off" placeholder="اسأل عن منتج أو خدمة..." aria-label="رسالتك لمساعد العملاء">
+        <button class="button button-primary" type="submit">إرسال</button>
+      </form>
+      <p class="ai-chat-note">لحماية بياناتك، لا تكتب كلمات مرور أو بيانات حساب أو أرقام تواصل هنا. تابع طلبك من حسابك.</p>
+    </section>
     <div class="drawer-backdrop" data-action="cart-close"></div><aside class="cart-drawer" aria-label="طلب المنتجات" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">طلب المنتجات</span><h2>قائمة طلبك</h2></div><button class="close-button" data-action="cart-close" aria-label="إغلاق">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="checkout-area" class="checkout-area"></div></aside>
         <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة *</label><select id="auth-organization-type" name="organization_type"><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني *</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" required placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><div class="social-auth-actions"><button class="button button-soft social-auth-button" type="button" data-action="oauth-signin" data-provider="google">المتابعة باستخدام Google</button><button class="button button-soft social-auth-button" type="button" data-action="oauth-signin" data-provider="facebook">المتابعة باستخدام Facebook</button></div><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
     <dialog id="quick-dialog" class="quick-dialog"><button class="close-button dialog-close" data-action="quick-close" aria-label="إغلاق">×</button><div id="quick-content"></div></dialog>`;
@@ -266,6 +276,7 @@ function siteShell() {
 
 function setupSiteEvents() {
   if (!siteClickInstalled) { app.addEventListener('click', onSiteClick); siteClickInstalled = true; }
+  installAssistantSubmitHandler();
   document.querySelector('#category-pills')?.addEventListener('click', (e) => {
     const pill = e.target.closest('[data-category]');
     if (!pill) return;
@@ -382,6 +393,17 @@ async function onSiteClick(e) {
     return;
   }
   const action = button.dataset.action;
+  if (action === 'customer-chat-open') {
+    const widget = document.querySelector('#customer-ai-widget');
+    if (widget) { widget.hidden = false; widget.setAttribute('aria-hidden', 'false'); }
+    button.setAttribute('aria-expanded', 'true');
+    document.querySelector('#customer-ai-input')?.focus();
+  }
+  if (action === 'customer-chat-close') {
+    const widget = document.querySelector('#customer-ai-widget');
+    if (widget) { widget.hidden = true; widget.setAttribute('aria-hidden', 'true'); }
+    document.querySelector('[data-action="customer-chat-open"]')?.setAttribute('aria-expanded', 'false');
+  }
   if (action === 'auth-open') openAuth();
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
@@ -780,10 +802,11 @@ function assistantPanelMarkup() {
   </section>`;
 }
 
-function renderAssistantThread() {
-  const container = document.getElementById('admin-ai-messages');
+function renderAssistantThread(mode = 'admin') {
+  const container = document.getElementById(mode === 'admin' ? 'admin-ai-messages' : 'customer-ai-messages');
   if (!container) return;
-  container.innerHTML = assistantMessages.admin.map((item, index) => `<div class="ai-message ${item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant'}">${esc(item.content)}${item.action ? `<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>${esc(item.action.summary || 'تعديل في لوحة الإدارة')}</p><details><summary>تفاصيل التعديل</summary><pre>${esc(JSON.stringify(item.action.payload, null, 2))}</pre></details>${item.actionStatus === 'done' ? '<span class="ai-action-status">تم التنفيذ والتحقق من الحفظ</span>' : `<div class="ai-action-buttons"><button class="button button-primary" type="button" data-action="ai-confirm" data-message-index="${index}">موافقة وتنفيذ</button><button class="button button-soft" type="button" data-action="ai-cancel" data-message-index="${index}">إلغاء</button></div>`}</div>` : ''}</div>`).join('');
+  const messages = assistantMessages[mode] || [];
+  container.innerHTML = messages.map((item, index) => `<div class="ai-message ${item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant'}">${esc(item.content)}${mode === 'admin' && item.action ? `<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>${esc(item.action.summary || 'تعديل في لوحة الإدارة')}</p><details><summary>تفاصيل التعديل</summary><pre>${esc(JSON.stringify(item.action.payload, null, 2))}</pre></details>${item.actionStatus === 'done' ? '<span class="ai-action-status">تم التنفيذ والتحقق من الحفظ</span>' : `<div class="ai-action-buttons"><button class="button button-primary" type="button" data-action="ai-confirm" data-message-index="${index}">موافقة وتنفيذ</button><button class="button button-soft" type="button" data-action="ai-cancel" data-message-index="${index}">إلغاء</button></div>`}</div>` : ''}</div>`).join('');
   container.scrollTop = container.scrollHeight;
 }
 
@@ -791,37 +814,43 @@ async function onAssistantSubmit(event) {
   const form = event.target.closest('[data-ai-form]');
   if (!form) return;
   event.preventDefault();
+  const mode = form.dataset.aiMode === 'customer' ? 'customer' : 'admin';
+  const thread = assistantMessages[mode];
   const input = form.elements.message;
   const message = String(input.value || '').trim();
   if (!message) return;
   const button = form.querySelector('button[type="submit"]');
-  assistantMessages.admin.push({ role: 'user', content: message });
-  assistantMessages.admin = assistantMessages.admin.slice(-8);
+  thread.push({ role: 'user', content: message });
+  assistantMessages[mode] = thread.slice(-8);
   input.value = '';
   button.disabled = true;
   button.textContent = 'جاري التفكير...';
-  assistantMessages.admin.push({ role: 'assistant', content: 'جاري التفكير...', pending: true });
-  renderAssistantThread();
+  assistantMessages[mode].push({ role: 'assistant', content: 'جاري التفكير...', pending: true });
+  renderAssistantThread(mode);
   try {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (!token) throw new Error('انتهت الجلسة. سجّل الدخول مرة تانية.');
+    const headers = { 'Content-Type': 'application/json' };
+    if (mode === 'admin') {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('انتهت الجلسة. سجّل الدخول مرة تانية.');
+      headers.Authorization = 'Bearer ' + token;
+    }
     const response = await fetch('/api/ai/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      headers,
       credentials: 'same-origin',
-      body: JSON.stringify({ mode: 'admin', messages: assistantMessages.admin.filter((item) => !item.pending).map(({ role, content }) => ({ role, content })) }),
+      body: JSON.stringify({ mode, messages: assistantMessages[mode].filter((item) => !item.pending).map(({ role, content }) => ({ role, content })) }),
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || 'مش قادر أوصل للمساعد دلوقتي.');
-    if (assistantMessages.admin.at(-1)?.pending) assistantMessages.admin.pop();
-    assistantMessages.admin.push({ role: 'assistant', content: result.answer, action: result.action || null });
+    if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
+    assistantMessages[mode].push({ role: 'assistant', content: result.answer, action: mode === 'admin' ? (result.action || null) : null });
   } catch (error) {
-    if (assistantMessages.admin.at(-1)?.pending) assistantMessages.admin.pop();
-    assistantMessages.admin.push({ role: 'assistant', content: error.message || 'حصلت مشكلة بسيطة. جرّب تاني.' });
+    if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
+    assistantMessages[mode].push({ role: 'assistant', content: error.message || 'حصلت مشكلة بسيطة. جرّب تاني.' });
   } finally {
-    if (assistantMessages.admin.at(-1)?.pending) assistantMessages.admin.pop();
-    renderAssistantThread();
+    if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
+    renderAssistantThread(mode);
     button.disabled = false;
     button.textContent = 'إرسال';
     input.focus();
