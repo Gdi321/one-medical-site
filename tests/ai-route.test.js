@@ -96,7 +96,7 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
     assert.equal(calls[2].options.headers.Authorization, 'Bearer test-only');
     assert.equal(calls[2].options.headers['HTTP-Referer'], 'https://one-medical-site.vercel.app');
     const providerBody = JSON.parse(calls[2].options.body);
-    assert.equal(providerBody.model, 'google/gemini-3.8-flash');
+    assert.equal(providerBody.model, 'google/gemma-4-26b-a4b-it:free');
     assert.match(providerBody.messages[0].content, /خدمة غير متاحة/);
     assert.match(providerBody.messages[0].content, /لا تكشف أي بيانات داخلية/);
     assert.equal(providerBody.stream, true);
