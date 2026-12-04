@@ -72,10 +72,17 @@ test('mobile, tablet, and desktop layouts do not create horizontal page overflow
     await page.setViewportSize(viewport);
     await page.goto('/');
     await expect(page.locator('#app')).toBeVisible();
-    const dimensions = await page.evaluate(() => ({
-      width: document.documentElement.clientWidth,
-      scrollWidth: document.documentElement.scrollWidth,
-    }));
-    expect(dimensions.scrollWidth, `${viewport.label} layout overflow`).toBeLessThanOrEqual(dimensions.width + 1);
+    const dimensions = await page.evaluate(() => {
+      const width = document.documentElement.clientWidth;
+      const offenders = [...document.querySelectorAll('body *')]
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { tag: element.tagName, id: element.id, className: String(element.className || '').slice(0, 100), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+        })
+        .filter((item) => item.width > 0 && (item.right > width + 1 || item.left < -1))
+        .slice(0, 12);
+      return { width, scrollWidth: document.documentElement.scrollWidth, offenders };
+    });
+    expect(dimensions.scrollWidth, `${viewport.label} layout overflow: ${JSON.stringify(dimensions.offenders)}`).toBeLessThanOrEqual(dimensions.width + 1);
   }
 });
