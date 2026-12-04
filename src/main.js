@@ -394,11 +394,11 @@ async function onSiteClick(e) {
     button.disabled = true;
     try {
       const fullName = document.querySelector('#onboard-full-name')?.value.trim() || '';
-      const phone = document.querySelector('#onboard-phone')?.value.replace(/\\D/g, '') || '';
+      const phone = document.querySelector('#onboard-phone')?.value.replace(/\D/g, '') || '';
       const organizationName = document.querySelector('#onboard-organization')?.value.trim() || '';
       const organizationType = document.querySelector('#onboard-organization-type')?.value || '';
       if (!fullName) throw new Error('اكتب الاسم بالكامل.');
-      if (!/^\\d{11}$/.test(phone)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
+      if (!/^\d{11}$/.test(phone)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
       if (!['pharmacy','distributor'].includes(organizationType)) throw new Error('حدد نوع المنشأة.');
       await completeCustomerProfile({ full_name: fullName, phone, organization_name: organizationName, organization_type: organizationType });
       profile = await getProfile(session.user.id);
