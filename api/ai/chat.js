@@ -86,7 +86,7 @@ async function loadAdminReadContext(request, access, domains, query) {
   const result = { products: null, hidden_products: [], orders: null, reports: { available: false } };
   if (!token || !key || !base) return { ...result, unavailable: 'SUPABASE_NOT_CONFIGURED' };
 
-  const allowed = new Set(access.role === 'owner' ? ['products', 'orders', 'team', 'settings'] : domains);
+  const allowed = new Set(domains);
   const read = async (path) => {
     const response = await fetch(base.replace(/\\/$/, '') + '/rest/v1/' + path, {
       headers: {
@@ -118,8 +118,8 @@ async function loadAdminReadContext(request, access, domains, query) {
       };
       const list = await read('products?select=id,name_ar,code,category_id,stock&is_active=eq.false&order=name_ar.asc&limit=40');
       if (list.ok && Array.isArray(list.data)) {
-        result.hidden_products = list.data.map(({ id, name_ar, code, category_id, stock }) => ({
-          id, name: name_ar, code, category_id, stock,
+        result.hidden_products = list.data.map(({ name_ar, code, stock }) => ({
+          name: name_ar, code, stock,
         }));
       } else {
         result.hidden_products_unavailable = true;
