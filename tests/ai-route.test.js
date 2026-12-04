@@ -193,3 +193,78 @@ test('admin assistant returns a validated action proposal but does not execute i
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('authenticated verified customers can ask about only their own RLS-filtered orders', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const calls = [];
+  let providerBody;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'customer-1' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'customer', business_verified: true }] };
+    if (target.includes('/rest/v1/orders')) return { ok: true, status: 200, json: async () => [{
+      id: 'ord-12345678-private-tail', status: 'preparing', total_amount: 240,
+      delivery_mode: 'delivery', created_at: '2026-12-04T10:00:00Z',
+      order_items: [{ product_name: 'منتج العميل', quantity: 2, unit_price: 120 }],
+    }] };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBody = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'طلبك قيد التجهيز.' } }] }) };
+    }
+    throw new Error('Unexpected request');
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer customer-token' },
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'إيه حالة طلبي؟' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().answer, /قيد التجهيز/);
+    const orderRequest = calls.find((call) => call.target.includes('/rest/v1/orders'));
+    assert.match(orderRequest.target, /customer_id=eq.customer-1/);
+    assert.equal(orderRequest.options.headers.Authorization, 'Bearer customer-token');
+    const system = providerBody.messages[0].content;
+    assert.match(system, /customer_orders/);
+    assert.match(system, /ord-1234/);
+    assert.doesNotMatch(system, /private-tail/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('unverified customer profiles never load private order context', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'customer-2' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'customer', business_verified: false }] };
+    if (target.includes('/api/v1/chat/completions')) return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'سجل الدخول وتابع طلباتك من حسابك.' } }] }) };
+    throw new Error('Unverified customers must not load order rows');
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer unverified-token' },
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'فين طلبي؟' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(calls.some((url) => url.includes('/rest/v1/orders')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
