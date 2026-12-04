@@ -1479,6 +1479,7 @@ function handleAuthStateChange(event, nextSession) {
 
   if (!nextSession) {
     profile = null;
+    assistantMessages.admin = [];
     unsubscribeFromAdminDataChanges();
     if (preserveAuthDialogOnSignOut) { preserveAuthDialogOnSignOut = false; return; }
     if (location.hash === '#admin') void renderAdmin();
