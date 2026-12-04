@@ -55,19 +55,48 @@ export async function signIn(identifier, password) {
   return data;
 }
 
-export async function signUp(phone, password, profile) {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (!/^\d{11}$/.test(digits)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
-  const authPhone = `+2${digits}`;
-  const { data, error } = await requireSupabase().auth.signUp({ phone: authPhone, password, options: { data: {
-    full_name: profile.full_name,
-    organization_name: profile.organization_name || '',
-    organization_type: profile.organization_type || '',
-    phone: digits,
-    email_contact: profile.email || '',
-  } } });
+const AUTH_REDIRECT_URL = () => `${window.location.origin}/`;
+
+export async function signUp(email, password, profile) {
+  const value = String(email || '').trim().toLowerCase();
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error('البريد الإلكتروني غير صحيح.');
+  const digits = String(profile.phone || '').replace(/\\D/g, '');
+  if (!/^\\d{11}$/.test(digits)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
+  if (!['pharmacy','distributor'].includes(profile.organization_type)) throw new Error('نوع المنشأة غير صحيح.');
+  const { data, error } = await requireSupabase().auth.signUp({
+    email: value,
+    password,
+    options: {
+      emailRedirectTo: AUTH_REDIRECT_URL(),
+      data: {
+        full_name: profile.full_name,
+        organization_name: profile.organization_name || '',
+        organization_type: profile.organization_type,
+        phone: digits,
+      },
+    },
+  });
   if (error) throw error;
   return data;
+}
+
+export async function signInWithOAuth(provider) {
+  if (!['google', 'facebook'].includes(provider)) throw new Error('طريقة تسجيل الدخول غير مدعومة.');
+  const { error } = await requireSupabase().auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: AUTH_REDIRECT_URL(), queryParams: provider === 'google' ? { access_type: 'online', prompt: 'select_account' } : undefined },
+  });
+  if (error) throw error;
+}
+
+export async function completeCustomerProfile(profile) {
+  const { error } = await requireSupabase().rpc('complete_customer_profile', {
+    p_full_name: String(profile.full_name || '').trim(),
+    p_phone: String(profile.phone || '').replace(/\\D/g, ''),
+    p_organization_name: String(profile.organization_name || '').trim(),
+    p_organization_type: String(profile.organization_type || ''),
+  });
+  if (error) throw error;
 }
 
 export async function sendPasswordReset(email) {
