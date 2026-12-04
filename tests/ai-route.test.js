@@ -66,7 +66,10 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
     assert.match(calls[0].url, /rpc\/search_products/);
     assert.match(calls[1].url, /api\/v1\/chat\/completions/);
     assert.equal(calls[1].options.headers.Authorization, 'Bearer test-only');
-    assert.equal(JSON.parse(calls[1].options.body).model, 'openrouter/free');
+    const providerBody = JSON.parse(calls[1].options.body);
+    assert.equal(providerBody.model, 'openrouter/free');
+    assert.match(providerBody.messages[0].content, /خدمة غير متاحة/);
+    assert.match(providerBody.messages[0].content, /لا تكشف أي بيانات داخلية/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -183,6 +186,9 @@ test('admin assistant returns a validated action proposal but does not execute i
     assert.equal(response.json().action.type, 'product.update');
     assert.equal(response.json().action.payload.changes.price, 120);
     assert.equal(providerBody.response_format.type, 'json_object');
+    assert.match(providerBody.messages[0].content, /لا تطلب من المستخدم أبدًا كتابة كود HEX/);
+    assert.match(providerBody.messages[0].content, /أزرق فاتح #7CC8F2/);
+    assert.match(providerBody.messages[0].content, /المالك يستطيع طرح الأسئلة العامة والخارجية بحرية/);
   } finally {
     globalThis.fetch = originalFetch;
   }
