@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+const seo = readFileSync(new URL('../api/seo.js', import.meta.url), 'utf8');
 
 test('customer and admin assistants have separate UI modes and message histories', () => {
   assert.match(main, /assistantMessages = \{ admin: \[\], customer: \[\] \}/);
@@ -36,4 +37,12 @@ test('customer and admin chat layouts have narrow-screen responsive rules', () =
   assert.match(styles, /\.customer-ai-widget/);
   assert.match(styles, /@media \(max-width: 700px\)[\s\S]*\.customer-ai-widget/);
   assert.match(styles, /#admin-panel \.ai-chat-form input \{ min-height: 42px; font-size: 16px; \}/);
+});
+
+test('product and category SEO pages also show customer chat and keep admin outside the three-dot menu', () => {
+  assert.match(seo, /customer-ai-launcher/);
+  assert.match(seo, /id="customer-ai-widget"/);
+  assert.doesNotMatch(seo, /<details class="site-more">[\\s\\S]*?دخول الإدارة/);
+  assert.match(seo, /admin-login-shortcut/);
+  assert.match(main, /if \(routeParts\.length === 2 && \['product','category'\]\.includes\(routeParts\[0\]\)\) \{\s*setupSiteEvents\(\);/);
 });
