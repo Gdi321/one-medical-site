@@ -1097,3 +1097,11 @@ input, textarea, select, button { max-width: 100%; }
   .main-nav.nav-open { display: flex; }
   .main-nav a { padding: 10px 4px; border-bottom: 1px solid #f1f4f5; }
 }
+
+
+/* Contact phone actions: direct calling and one-tap copy. */
+.contact-phone-link { display: inline-block; margin-top: 2px; color: #466577; font-size: 10px; font-weight: 700; text-decoration: none; direction: ltr; unicode-bidi: isolate; }
+.contact-phone-link:hover { color: #0891b2; text-decoration: underline; }
+.contact-copy-button { margin-top: 8px; padding: 5px 10px; border: 1px solid #cffafe; border-radius: 7px; color: #087e91; background: #f0fdff; font: inherit; font-size: 9px; cursor: pointer; }
+.contact-copy-button:hover { border-color: #67e8f9; background: #ecfeff; }
+.contact-copy-button:focus-visible, .contact-phone-link:focus-visible { outline: 2px solid #0891b2; outline-offset: 3px; }
