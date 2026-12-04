@@ -8,7 +8,7 @@ function streamResponse(text) {
     ok: true,
     status: 200,
     body: new ReadableStream({ start(controller) {
-      controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] }));
+      controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] })));
       controller.enqueue(encoder.encode('data: [DONE]\n\n'));
       controller.close();
     } }),
