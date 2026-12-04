@@ -61,7 +61,7 @@ async function supabaseRequest(path, options = {}) {
 }
 
 async function authorizeAdmin(request) {
-  const token = String(request.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
+  const token = access.token;
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   if (!token || !key) return { ok: false, status: 401 };
   const auth = await supabaseRequest('auth/v1/user', { key, token });
@@ -76,7 +76,7 @@ async function authorizeAdmin(request) {
     (profile.role === 'staff' && permissions.some((permission) =>
       ['products.manage', 'orders.manage', 'settings.manage'].includes(permission)
     ));
-  return allowed ? { ok: true, id: auth.data.id, role: profile.role, permissions } : { ok: false, status: 403 };
+  return allowed ? { ok: true, id: auth.data.id, role: profile.role, permissions, token } : { ok: false, status: 403 };
 }
 
 async function loadAdminReadContext(request, access, domains, query) {
