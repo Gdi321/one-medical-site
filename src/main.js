@@ -900,10 +900,48 @@ async function onAssistantSubmit(event) {
       credentials: 'same-origin',
       body: JSON.stringify({ mode, messages: assistantMessages[mode].filter((item) => !item.pending).map(({ role, content }) => ({ role, content })) }),
     });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'مش قادر أوصل للمساعد دلوقتي.');
-    if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
-    assistantMessages[mode].push({ role: 'assistant', content: result.answer, action: mode === 'admin' ? (result.action || null) : null });
+    if (!response.ok) {
+      const errorResult = await response.json().catch(() => ({}));
+      throw new Error(errorResult.error || 'مش قادر أوصل للمساعد دلوقتي.');
+    }
+    if (mode === 'customer') {
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('المتصفح لم يستطع استقبال الرد المباشر.');
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let streamedAnswer = '';
+      let streamError = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\\n\\n');
+        buffer = events.pop() || '';
+        for (const event of events) {
+          const line = event.split('\\n').find((item) => item.startsWith('data:'));
+          if (!line) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          let chunk;
+          try { chunk = JSON.parse(payload); } catch { continue; }
+          if (chunk.error) { streamError = chunk.error; continue; }
+          if (typeof chunk.delta === 'string') {
+            streamedAnswer += chunk.delta;
+            const pending = assistantMessages[mode].at(-1);
+            if (pending?.pending) pending.content = streamedAnswer;
+            renderAssistantThread(mode);
+          }
+        }
+      }
+      if (streamError) throw new Error(streamError);
+      if (!streamedAnswer.trim()) throw new Error('الرد اتقطع قبل ما يكتمل. جرّب تاني.');
+      if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
+      assistantMessages[mode].push({ role: 'assistant', content: streamedAnswer });
+    } else {
+      const result = await response.json().catch(() => ({}));
+      if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
+      assistantMessages[mode].push({ role: 'assistant', content: result.answer, action: result.action || null });
+    }
   } catch (error) {
     if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
     assistantMessages[mode].push({ role: 'assistant', content: error.message || 'حصلت مشكلة بسيطة. جرّب تاني.' });
