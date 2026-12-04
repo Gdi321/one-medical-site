@@ -39,3 +39,30 @@ test('Auth redirects are scoped to the live site and local development, with ema
   assert.match(config, /enable_anonymous_sign_ins = false/);
   assert.match(client, /flowType: 'pkce'/);
 });
+
+
+test('customer auth supports email confirmation and Google/Facebook OAuth without self-approval', async () => {
+  const source = await text('../src/main.js');
+  const api = await text('../src/lib/api.js');
+  const migration = await text('../supabase/migrations/20261204140000_customer_auth_onboarding.sql');
+  assert.match(source, /data-action="oauth-signin" data-provider="google"/);
+  assert.match(source, /data-action="oauth-signin" data-provider="facebook"/);
+  assert.match(source, /data-action="customer-onboarding-submit"/);
+  assert.match(api, /auth\.signInWithOAuth\([\s\S]*provider/);
+  assert.match(api, /emailRedirectTo:/);
+  assert.match(api, /AUTH_REDIRECT_URL/);
+  assert.match(migration, /role = 'customer'/);
+  assert.match(migration, /grant execute on function public\.complete_customer_profile[\s\S]*to authenticated/i);
+  assert.doesNotMatch(migration, /business_verified/i);
+});
+
+test('admin assistant requires section access and explicit action confirmation', async () => {
+  const source = await text('../src/main.js');
+  const action = await text('../api/ai/admin-action.js');
+  assert.match(source, /data-action="ai-confirm"/);
+  assert.match(source, /window\.confirm\(/);
+  assert.match(source, /fetch\('\/api\/ai\/admin-action'/);
+  assert.match(action, /current_profile_has_permission|staff_permissions/);
+  assert.match(action, /Bearer/);
+  assert.doesNotMatch(action, /service_role/i);
+});

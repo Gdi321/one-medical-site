@@ -864,3 +864,33 @@ body { color: var(--ink); background: #fff; }
   .header-actions > .header-login-shortcut { display: inline-flex; min-height: 34px; padding-inline: 9px; font-size: 9px; }
   .header-actions > .admin-login-shortcut { display: inline-flex; min-height: 34px; padding-inline: 9px; font-size: 9px; }
 }
+
+.social-auth-actions { display: grid; gap: 8px; margin: 0 0 14px; }
+.social-auth-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 39px; border: 1px solid #dfe9ec; border-radius: 8px; color: #35596d; background: #fff; font: inherit; font-size: 10px; cursor: pointer; }
+.social-auth-button:hover { background: #f7fafb; border-color: #b9d1d9; }
+.ai-chat { display: grid; gap: 10px; }
+.ai-chat-messages { min-height: 220px; max-height: 390px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid #e7eef0; border-radius: 12px; background: #f8fbfc; }
+.ai-message { max-width: 92%; padding: 10px 12px; border-radius: 11px; color: #456477; font-size: 11px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-message-assistant { align-self: flex-start; background: #eaf4f5; }
+.ai-message-user { align-self: flex-end; color: #fff; background: #287f91; }
+.ai-chat-form { display: flex; gap: 8px; }
+.ai-chat-form input { min-width: 0; flex: 1; height: 42px; padding: 0 12px; border: 1px solid #dfe9ec; border-radius: 8px; outline: 0; color: #284d63; font-size: 11px; }
+.ai-chat-form input:focus { border-color: #71b5bd; }
+.ai-chat-form button { flex: 0 0 auto; }
+.ai-chat-note { margin: 0; color: #91a2a9; font-size: 8px; line-height: 1.7; }
+#admin-panel .ai-chat { max-width: 760px; }
+#admin-panel .ai-chat-messages { min-height: 300px; }
+.ai-action-proposal { margin-top: 12px; padding: 12px; border: 1px solid #d7e6ee; border-radius: 12px; background: #f5fafc; white-space: normal; }
+.ai-action-proposal > b { display: block; color: #16405e; font-size: 12px; }
+.ai-action-proposal p { margin: 6px 0 10px; font-size: 12px; line-height: 1.7; }
+.ai-action-proposal details { margin: 8px 0 12px; }
+.ai-action-proposal summary { cursor: pointer; color: #42677a; font-size: 10px; }
+.ai-action-proposal pre { max-height: 220px; overflow: auto; padding: 9px; border-radius: 7px; background: #eaf1f5; color: #37566a; font-size: 9px; white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: left; }
+.ai-action-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-action-buttons .button { min-height: 36px; font-size: 11px; }
+.ai-action-status { display: inline-block; color: #18765c; font-size: 11px; font-weight: 700; }
+.site-header .brand b { color: var(--brand-title-color, #55b8f2); }
+@media (max-width: 700px) {
+  #admin-panel .ai-chat-messages { min-height: 190px; max-height: 48dvh; }
+  .ai-chat-form button { padding-inline: 12px; }
+}
