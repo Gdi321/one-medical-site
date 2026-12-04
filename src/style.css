@@ -1,10 +1,10 @@
 :root {
   font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
-  color: #16334a;
+  color: #164e63;
   background: #fff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --ink: #14334c;
+  --ink: #164e63;
   --muted: #78909e;
   --blue: #0891b2;
   --blue-deep: #155e75;
@@ -150,7 +150,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .loader { width: 23px; height: 23px; border: 2px solid #dcecef; border-top-color: #06b6d4; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .empty-state { grid-column: 1/-1; min-height: 205px; padding: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border: 1px dashed #dce8ec; border-radius: 13px; background: #fbfdfe; }
-.empty-state > span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: #429ca2; background: #ecfeff; font-size: 20px; }
+.empty-state > span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: #0891b2; background: #ecfeff; font-size: 20px; }
 .empty-state h3 { margin: 9px 0 2px; color: #365b6e; font-size: 13px; }
 .empty-state p { max-width: 430px; margin: 3px 0 13px; color: #8499a4; font-size: 10px; line-height: 1.8; }
 .error-state > span { color: #ba6158; background: #fff0ed; }
@@ -187,7 +187,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .site-footer p { margin: 0; color: #9aaab1; font-size: 9px; }
 .floating-whatsapp { position: fixed; z-index: 15; bottom: 22px; left: 21px; min-height: 46px; padding: 0 15px; display: flex; align-items: center; gap: 8px; border: 1px solid #cffafe; border-radius: 30px; color: #fff; background: #0891b2; box-shadow: 0 9px 22px #1b886344; font-size: 10px; font-weight: 700; }
 .floating-whatsapp svg { width: 19px; }
-.toast { position: fixed; z-index: 99; bottom: 24px; right: 50%; max-width: min(90vw,500px); padding: 12px 19px; border: 1px solid #cffafe; border-radius: 10px; color: #285f62; background: #f0fdff; box-shadow: var(--shadow); font-size: 11px; opacity: 0; pointer-events: none; transform: translate(50%,20px); transition: .22s; }
+.toast { position: fixed; z-index: 99; bottom: 24px; right: 50%; max-width: min(90vw,500px); padding: 12px 19px; border: 1px solid #cffafe; border-radius: 10px; color: #164e63; background: #f0fdff; box-shadow: var(--shadow); font-size: 11px; opacity: 0; pointer-events: none; transform: translate(50%,20px); transition: .22s; }
 .toast.show { opacity: 1; transform: translate(50%,0); }
 .toast[data-tone=error] { color: #874843; border-color: #f0d9d4; background: #fff5f2; }
 .drawer-backdrop { position: fixed; z-index: 30; inset: 0; background: #0e2a3c66; opacity: 0; visibility: hidden; transition: .24s; }
@@ -199,7 +199,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .close-button { width: 35px; height: 35px; display: grid; place-items: center; border: 1px solid #e5edf0; border-radius: 50%; color: #678190; background: #fff; font-size: 23px; line-height: 1; }
 .cart-lines { overflow-y: auto; flex: 1; padding: 9px 0; }
 .cart-empty, .order-success { min-height: 250px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.cart-empty > span, .order-success > span { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; color: #439ba1; background: #f0fdff; font-size: 25px; }
+.cart-empty > span, .order-success > span { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; color: #0891b2; background: #f0fdff; font-size: 25px; }
 .cart-empty h3, .order-success h3 { margin: 12px 0 3px; font-size: 14px; }
 .cart-empty p, .order-success p { max-width: 290px; color: #8499a2; font-size: 10px; line-height: 1.9; }
 .order-success > span { color: white; background: #06b6d4; font-size: 24px; }
@@ -274,12 +274,12 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .admin-tabs { display: flex; overflow-x: auto; gap: 6px; padding: 0 0 12px; border-bottom: 1px solid #e1e9ec; }
 .admin-tab { min-height: 38px; padding: 0 15px; border: 0; border-radius: 8px; color: #77909b; background: transparent; white-space: nowrap; font-size: 10px; font-weight: 700; }
 .admin-tab.active { color: #1d718e; background: #e7f3f6; }
-.admin-tab i { margin-right: 5px; padding: 2px 6px; border-radius: 9px; color: #fff; background: #39a8a4; font-size: 8px; font-style: normal; }
+.admin-tab i { margin-right: 5px; padding: 2px 6px; border-radius: 9px; color: #fff; background: #06b6d4; font-size: 8px; font-style: normal; }
 #admin-panel { padding-top: 22px; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
 .panel-heading h2 { margin: 0; color: #264d64; font-size: 17px; }
 .panel-heading p { margin: 3px 0 0; color: #8499a2; font-size: 9px; }
-.summary-chip { padding: 7px 11px; border: 1px solid #d7ece7; border-radius: 20px; color: #338b83; background: #eff9f6; font-size: 9px; }
+.summary-chip { padding: 7px 11px; border: 1px solid #cffafe; border-radius: 20px; color: #0e7490; background: #f0fdff; font-size: 9px; }
 .orders-list { display: grid; gap: 12px; }
 .order-card { padding: 16px; border: 1px solid #e4ecef; border-radius: 11px; background: white; box-shadow: 0 3px 12px #1d3f5206; }
 .order-card-head, .order-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -287,7 +287,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .order-number { color: #31586e; font-size: 11px; font-weight: 800; }
 .order-card-head > small { color: #92a1a8; font-size: 8px; }
 .status-badge { padding: 4px 8px; border-radius: 12px; color: #8a7441; background: #faf4df; font-size: 8px; }
-.status-confirmed, .status-completed { color: #2c826e; background: #e8f6ee; }
+.status-confirmed, .status-completed { color: #0e7490; background: #ecfeff; }
 .status-cancelled { color: #aa635b; background: #fdf0ed; }
 .status-preparing { color: #507ea0; background: #eaf4fa; }
 .order-customer { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 10px 0; color: #718791; font-size: 9px; }
@@ -358,13 +358,13 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .category-admin-list .category-disabled { opacity: .65; background: #f9fbfc; }
 .delete-action { color: #bb6d65; }
 .sub-cell { display: block; margin-top: 2px; color: #95a5ab; font-size: 8px; }
-.verify-button { padding: 5px 8px; border: 1px solid #e3e9e9; border-radius: 6px; color: #8e7650; background: #fbf7eb; font-size: 8px; }
+.verify-button { padding: 5px 8px; border: 1px solid #e5edf1; border-radius: 6px; color: #8e7650; background: #fbf7eb; font-size: 8px; }
 .verify-button.verified { border-color: #cffafe; color: #0e7490; background: #ecfeff; }
 .settings-form { max-width: 850px; }
 .settings-form .button { margin-top: 3px; }
 .uuid-cell { font: 8px ui-monospace, Consolas, monospace !important; direction: ltr; }
 .admin-access { min-height: 65vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; text-align: center; }
-.admin-access > span { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; color: #408e9b; background: #eaf6f6; font-size: 28px; }
+.admin-access > span { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; color: #408e9b; background: #ecfeff; font-size: 28px; }
 .admin-access h2 { margin: 5px 0 0; color: #34596d; font-size: 19px; }
 .admin-access p { max-width: 420px; margin: 0 0 9px; color: #81959e; font-size: 10px; }
 
