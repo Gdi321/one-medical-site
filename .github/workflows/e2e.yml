@@ -3,7 +3,7 @@ name: Browser E2E
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feature/error-monitoring-phase5-2026-12-04]
   workflow_dispatch:
 
 jobs:
