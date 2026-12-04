@@ -34,7 +34,9 @@ function scrubStack(value) {
     return value
       .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
       .replace(/(?:\+?\d[\d\s().-]{7,}\d)/g, '[redacted-number]')
-      .replace(/([?&](?:token|key|code|auth|session|password)=)[^&#\s]*/gi, '$1[redacted]');
+      .replace(/([?&](?:token|key|code|auth|session|password)=)[^&#\s]*/gi, '$1[redacted]')
+      .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [redacted]')
+      .replace(/\b(?:sk|pk)_[A-Za-z0-9_-]{10,}\b/g, '[redacted-secret]');
   }
   if (Array.isArray(value)) return value.map(scrubStack);
   if (value && typeof value === 'object') {
@@ -89,5 +91,25 @@ if (projectKey) {
       }
       return { ...event, properties };
     },
+  });
+}
+
+ 
+function captureSafeException(error, source) {
+  if (!projectKey || typeof posthog.captureException !== 'function') return;
+  try {
+    const safeError = error instanceof Error ? error : new Error('Unhandled application exception');
+    posthog.captureException(safeError, { source });
+  } catch {
+    // Error monitoring must never interfere with customer or admin workflows.
+  }
+}
+
+if (projectKey && typeof window !== 'undefined') {
+  window.addEventListener('error', (event) => {
+    captureSafeException(event.error, 'window.error');
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    captureSafeException(event.reason, 'unhandledrejection');
   });
 }
