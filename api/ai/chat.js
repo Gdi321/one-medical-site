@@ -4,7 +4,8 @@ import { enforceAiRateLimit } from './rate-limit.js';
 
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
-const MODEL = process.env.OPENROUTER_MODEL || 'google/gemini-3.8-flash';
+const MODEL = process.env.OPENROUTER_MODEL || 'openrouter/free';
+const CUSTOMER_MODEL = process.env.AI_CUSTOMER_MODEL || 'google/gemini-3.8-flash';
 const PRICE_INTENT = /price|prices|compare|comparison|سعر|اسعار|أسعار|قارن|مطابق|مطابقة|متاجر|المتاجر|السوق|ارخص|أرخص|تكلف|بكام/i;
 
 function send(res, status, payload) {
@@ -194,7 +195,7 @@ export default async function handler(request, response) {
     response.setHeader('Allow', 'POST');
     return send(response, 405, { error: 'الطريقة دي مش مدعومة.' });
   }
-  if (!process.env.OPENROUTER_API_KEY) return send(response, 503, { error: 'المساعد محتاج إعداد مفتاح الخدمة المجانية على بيئة المعاينة.' });
+  if (!process.env.OPENROUTER_API_KEY) return send(response, 503, { error: 'المساعد محتاج إعداد مفتاح OpenRouter على بيئة الموقع.' });
 
   let body;
   try {
@@ -254,7 +255,7 @@ export default async function handler(request, response) {
         'X-Title': 'One Medical',
       },
       body: JSON.stringify({
-        model: mode === 'customer' ? (process.env.AI_CUSTOMER_MODEL || MODEL) : MODEL,
+        model: mode === 'customer' ? CUSTOMER_MODEL : MODEL,
         ...(mode === 'customer' ? { stream: true, stream_options: { include_usage: true } } : {}),
         messages: [
           { role: 'system', content: systemPrompt(mode, context, needsPriceSearch) },
@@ -292,6 +293,18 @@ export default async function handler(request, response) {
             try { chunk = JSON.parse(payload); } catch { continue; }
             const delta = chunk?.choices?.[0]?.delta?.content;
             if (typeof delta === 'string' && delta) response.write('data: ' + JSON.stringify({ delta }) + '\n\n');
+          }
+        }
+        buffer += decoder.decode();
+        const finalLine = buffer.trim();
+        if (finalLine.startsWith('data:')) {
+          const finalPayload = finalLine.slice(5).trim();
+          if (finalPayload && finalPayload !== '[DONE]') {
+            try {
+              const finalChunk = JSON.parse(finalPayload);
+              const finalDelta = finalChunk?.choices?.[0]?.delta?.content;
+              if (typeof finalDelta === 'string' && finalDelta) response.write('data: ' + JSON.stringify({ delta: finalDelta }) + '\n\n');
+            } catch { /* Ignore an incomplete provider event at stream end. */ }
           }
         }
         response.write('data: [DONE]\n\n');
