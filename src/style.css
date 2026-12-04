@@ -223,6 +223,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .checkout-form input, .checkout-form textarea, .admin-form input, .admin-form textarea, .admin-form select, .inline-form input, .inline-form select { width: 100%; min-height: 36px; padding: 7px 9px; border: 1px solid #dfe9ec; border-radius: 7px; outline: 0; color: #31566b; background: #fff; font-size: 10px; }
 .checkout-form input:focus, .checkout-form textarea:focus, .admin-form input:focus, .admin-form textarea:focus, .admin-form select:focus, .inline-form input:focus { border-color: #76b9bf; box-shadow: 0 0 0 2px #49b5ae19; }
 .checkout-form .full-button { width: 100%; margin-top: 3px; }
+.order-turnstile { display: flex; justify-content: center; min-height: 0; margin: 5px 0; }
 .sign-in-checkout { padding: 8px 0; text-align: center; }
 .sign-in-checkout p { color: #879aa3; font-size: 9px; }
 .sign-in-checkout button { width: 100%; }

@@ -13,6 +13,10 @@ import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
 import catalogImportRows from './data/catalog-import-preview.json';
 
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
+let turnstileWidgetId = null;
+let turnstileScriptPromise = null;
+
 const app = document.querySelector('#app');
 const toastEl = document.querySelector('#toast');
 const currency = new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 2 });
@@ -726,6 +730,31 @@ function openCart() {
   renderCart();
 }
 function closeCart() { document.querySelector('.cart-drawer').classList.remove('open'); document.querySelector('.drawer-backdrop').classList.remove('visible'); document.querySelector('.cart-drawer').setAttribute('aria-hidden', 'true'); }
+async function loadTurnstileApi() {
+  if (window.turnstile) return window.turnstile;
+  if (!turnstileScriptPromise) {
+    turnstileScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.onload = () => window.turnstile ? resolve(window.turnstile) : reject(new Error('تعذر تهيئة اختبار الحماية.'));
+      script.onerror = () => reject(new Error('تعذر تحميل اختبار الحماية.'));
+      document.head.append(script);
+    });
+  }
+  return turnstileScriptPromise;
+}
+
+async function renderOrderTurnstile() {
+  if (!TURNSTILE_SITE_KEY) return;
+  const container = document.querySelector('#order-turnstile');
+  if (!container) return;
+  const turnstile = await loadTurnstileApi();
+  if (turnstileWidgetId && turnstile.remove) turnstile.remove(turnstileWidgetId);
+  turnstileWidgetId = turnstile.render(container, { sitekey: TURNSTILE_SITE_KEY, theme: 'light', size: 'normal' });
+}
+
 async function renderCart() {
   const ids = Object.keys(cart);
   const linesEl = document.querySelector('#cart-lines');
@@ -746,7 +775,8 @@ async function renderCart() {
     const total = valid.reduce((sum, p) => sum + productPrice(p) * Number(cart[p.id]), 0);
     linesEl.innerHTML = valid.map((p) => `<div class="cart-line"><img src="${esc(productImage(p))}" alt="" onerror="this.src='${placeholder}'"><div class="cart-line-main"><b>${esc(p.name_ar)}</b><small>${fmt(productPrice(p))} للقطعة · قيمة السطر ${fmt(productPrice(p) * Number(cart[p.id]))}</small><div class="quantity-control"><button data-action="cart-qty" data-id="${esc(p.id)}" data-delta="-1" aria-label="تقليل الكمية">−</button><span>${Number(cart[p.id])}</span><button data-action="cart-qty" data-id="${esc(p.id)}" data-delta="1" aria-label="زيادة الكمية" ${Number(cart[p.id]) >= 10000 ? 'disabled' : ''}>＋</button></div></div><button class="remove-line" data-action="cart-remove" data-id="${esc(p.id)}" aria-label="حذف المنتج">×</button></div>`).join('');
     checkout.innerHTML = `<div class="cart-total"><span>قيمة المنتجات</span><strong>${fmt(total)}</strong></div><p class="checkout-note">السعر والتوافر يُراجعان معك هاتفيًا قبل تأكيد الطلب. لا تحتاج إلى حساب أو بريد إلكتروني.</p>
-      <form id="checkout-form" class="checkout-form"><h3>بيانات التواصل</h3>${session && profile?.role === 'customer' && profile.business_verified && !['pharmacy','distributor'].includes(profile.organization_type) ? '<label>نوع المنشأة<select name="organization_type" required><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></label>' : ''}<label>اسمك<input name="organization_name" required maxlength="120" autocomplete="name"></label><label>رقم الهاتف<input name="phone" type="tel" required inputmode="tel" minlength="8" maxlength="30" autocomplete="tel"></label><label>العنوان أو مكان الاستلام<input name="address" required minlength="3" maxlength="300" placeholder="اكتب العنوان أو استلام من مقر الشركة"></label><label>ملاحظات إضافية<textarea name="customer_note" rows="2" maxlength="500"></textarea></label><label class="honeypot-field" aria-hidden="true">الموقع<input name="company_website" tabindex="-1" autocomplete="off"></label><button class="button button-primary full-button" type="submit">تأكيد كل الطلب وإرساله لواتساب</button></form>`;
+      <form id="checkout-form" class="checkout-form"><h3>بيانات التواصل</h3>${session && profile?.role === 'customer' && profile.business_verified && !['pharmacy','distributor'].includes(profile.organization_type) ? '<label>نوع المنشأة<select name="organization_type" required><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></label>' : ''}<label>اسمك<input name="organization_name" required maxlength="120" autocomplete="name"></label><label>رقم الهاتف<input name="phone" type="tel" required inputmode="tel" minlength="8" maxlength="30" autocomplete="tel"></label><label>العنوان أو مكان الاستلام<input name="address" required minlength="3" maxlength="300" placeholder="اكتب العنوان أو استلام من مقر الشركة"></label><label>ملاحظات إضافية<textarea name="customer_note" rows="2" maxlength="500"></textarea></label>${TURNSTILE_SITE_KEY ? '<div id="order-turnstile" class="order-turnstile" aria-label="التحقق من الطلب"></div>' : ''}<label class="honeypot-field" aria-hidden="true">الموقع<input name="company_website" tabindex="-1" autocomplete="off"></label><button class="button button-primary full-button" type="submit">تأكيد كل الطلب وإرساله لواتساب</button></form>`;
+    if (TURNSTILE_SITE_KEY) { try { await renderOrderTurnstile(); } catch (error) { showToast(error.message || 'تعذر تحميل اختبار الحماية', 'error'); } }
     document.querySelector('#checkout-form')?.addEventListener('submit', (e) => { e.preventDefault(); submitOrder(new FormData(e.currentTarget)); });  } catch (error) { linesEl.innerHTML = `<div class="empty-state error-state"><p>تعذر تحديث الطلب: ${esc(error.message)}</p></div>`; }
 }
 async function submitOrder(formData) {
@@ -762,6 +792,9 @@ async function submitOrder(formData) {
   }
   try {
     const payload = { lines: Object.entries(cart).map(([product_id, quantity]) => ({ product_id, quantity })), organization_name: formData.get('organization_name'), phone: formData.get('phone'), address: formData.get('address'), organization_type: String(formData.get('organization_type') || ''), customer_note: formData.get('customer_note') || '', company_website: formData.get('company_website') || '' };
+    const turnstileToken = TURNSTILE_SITE_KEY ? window.turnstile?.getResponse(turnstileWidgetId) || '' : '';
+    if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error('أكمل اختبار الحماية قبل إرسال الطلب.');
+    payload.turnstile_token = turnstileToken;
     const result = await createOrder(payload);
     const orderId = result?.id || result?.[0]?.id;
     const orderNumber = String(orderId || '').slice(0, 8).toUpperCase();
@@ -790,6 +823,7 @@ async function submitOrder(formData) {
     document.querySelector('#checkout-area').innerHTML = '';
     showToast('تم تسجيل الطلب وتجهيز تفاصيله على واتساب');
   } catch (error) {
+    if (turnstileWidgetId && window.turnstile?.reset) window.turnstile.reset(turnstileWidgetId);
     if (whatsappWindow && !whatsappWindow.closed) whatsappWindow.close();
     showToast(error.message || 'تعذر إرسال الطلب', 'error');
     if (submit) { submit.disabled = false; submit.textContent = 'تأكيد كل الطلب وإرساله لواتساب'; }
