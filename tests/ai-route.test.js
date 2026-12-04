@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../api/ai/chat.js';
 
-function streamResponse(text) {
+function streamResponse(text, unterminated = false) {
   const encoder = new TextEncoder();
   return {
     ok: true,
     status: 200,
     body: new ReadableStream({ start(controller) {
-      controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] })));
-      controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] }) + (unterminated ? '' : '\n\n')));
+      if (!unterminated) controller.enqueue(encoder.encode('data: [DONE]\n\n'));
       controller.close();
     } }),
   };
@@ -78,7 +78,7 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
         code: 'T-1', current_price: 120, stock: 4, is_discounted: false,
       }] };
     }
-    return streamResponse('المنتج متاح.');
+    return streamResponse('المنتج متاح.', true);
   };
   try {
     const response = responseMock();
