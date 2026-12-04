@@ -164,3 +164,11 @@ test('category creation and updates accept only known category fields', () => {
     payload: { category_name: 'تصنيف', changes: { role: 'owner' } },
   }));
 });
+
+
+test('product discount must stay below its regular price', () => {
+  assert.throws(() => validateAdminAction({
+    type: 'product.update',
+    payload: { product_name: 'منتج', changes: { price: 100, discount_price: 110 } },
+  }));
+});
