@@ -60,7 +60,7 @@ const AUTH_REDIRECT_URL = () => `${window.location.origin}/`;
 export async function signUp(email, password, profile) {
   const value = String(email || '').trim().toLowerCase();
   if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error('البريد الإلكتروني غير صحيح.');
-  const digits = String(profile.phone || '').replace(/\\D/g, '');
+  const digits = String(profile.phone || '').replace(/\D/g, '');
   if (!/^\\d{11}$/.test(digits)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
   if (!['pharmacy','distributor'].includes(profile.organization_type)) throw new Error('نوع المنشأة غير صحيح.');
   const { data, error } = await requireSupabase().auth.signUp({
@@ -92,7 +92,7 @@ export async function signInWithOAuth(provider) {
 export async function completeCustomerProfile(profile) {
   const { error } = await requireSupabase().rpc('complete_customer_profile', {
     p_full_name: String(profile.full_name || '').trim(),
-    p_phone: String(profile.phone || '').replace(/\\D/g, ''),
+    p_phone: String(profile.phone || '').replace(/\D/g, ''),
     p_organization_name: String(profile.organization_name || '').trim(),
     p_organization_type: String(profile.organization_type || ''),
   });
