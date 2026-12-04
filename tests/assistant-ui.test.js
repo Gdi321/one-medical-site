@@ -37,6 +37,8 @@ test('customer and admin chat layouts have narrow-screen responsive rules', () =
   assert.match(styles, /\.customer-ai-widget/);
   assert.match(styles, /@media \(max-width: 700px\)[\s\S]*\.customer-ai-widget/);
   assert.match(styles, /#admin-panel \.ai-chat-form input \{ min-height: 42px; font-size: 16px; \}/);
+  assert.match(styles, /Global responsive safety rails/);
+  assert.match(styles, /\.table-wrap, \.table-scroll/);
 });
 
 test('product and category SEO pages also show customer chat and keep admin outside the three-dot menu', () => {
