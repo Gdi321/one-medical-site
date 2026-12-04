@@ -370,3 +370,43 @@ test('customer AI fails closed when Upstash is unavailable', async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('admin AI makes exactly one repair attempt when the first JSON response is malformed', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerCalls = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerCalls += 1;
+      const body = JSON.parse(options.body);
+      if (providerCalls === 1) {
+        assert.equal(body.response_format.type, 'json_object');
+        return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'هذا ليس JSON صالحًا' } }] }) };
+      }
+      assert.equal(body.response_format.type, 'json_object');
+      assert.match(body.messages.at(-1).content, /أصلح تنسيق ردك السابق/);
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'تم توضيح المطلوب.', action: null }) } }] }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اشرح لي حالة الطلبات' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().answer, 'تم توضيح المطلوب.');
+    assert.equal(response.json().action, null);
+    assert.equal(providerCalls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
