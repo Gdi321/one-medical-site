@@ -46,7 +46,7 @@ async function supabaseRequest(path, options = {}) {
   const base = process.env.VITE_SUPABASE_URL;
   const key = options.key;
   if (!base || !key) throw new Error('SUPABASE_NOT_CONFIGURED');
-  const response = await fetch(base.replace(/\/$/, '') + '/' + path, {
+      const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
     method: options.method || 'GET',
     headers: {
       apikey: key,
