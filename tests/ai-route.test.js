@@ -144,7 +144,7 @@ test('admin price comparison does not invent external store prices in free mode'
     if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
     if (target.includes('/api/v1/chat/completions')) {
       openRouterBody = JSON.parse(options.body);
-      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'سعر الكتالوج هو ١٢٠ جنيه، ومش هخمن أسعار المتاجر.' } }] }) };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'سعر الكتالوج هو ١٢٠ جنيه، ومش هخمن أسعار المتاجر.', action: null }) } }] }) };
     }
     throw new Error('Unexpected external request');
   };
