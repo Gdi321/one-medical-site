@@ -42,7 +42,7 @@ test('customer and admin chat layouts have narrow-screen responsive rules', () =
 test('product and category SEO pages also show customer chat and keep admin outside the three-dot menu', () => {
   assert.match(seo, /customer-ai-launcher/);
   assert.match(seo, /id="customer-ai-widget"/);
-  assert.doesNotMatch(seo, /<details class="site-more">[\\s\\S]*?دخول الإدارة/);
+  assert.doesNotMatch(seo, /<details class="site-more">[\s\S]*?دخول الإدارة/);
   assert.match(seo, /admin-login-shortcut/);
   assert.match(main, /if \(routeParts\.length === 2 && \['product','category'\]\.includes\(routeParts\[0\]\)\) \{\s*setupSiteEvents\(\);/);
 });
