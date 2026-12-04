@@ -1496,7 +1496,10 @@ async function initialize() {
   });
   if (location.hash === '#admin') { await renderAdmin(); return; }
   const routeParts = location.pathname.split('/').filter(Boolean);
-  if (routeParts.length === 2 && ['product','category'].includes(routeParts[0])) return;
+  if (routeParts.length === 2 && ['product','category'].includes(routeParts[0])) {
+    setupSiteEvents();
+    return;
+  }
   siteShell();
   if (!isConfigured) document.querySelector('#product-grid').innerHTML = `<div class="empty-state config-state"><span>⚙</span><h3>جاهز للاتصال بكتالوج الشركة</h3><p>أضف متغيري Supabase في ملف <code>.env.local</code> وطبّق migration قاعدة البيانات لعرض المنتجات الحقيقية.</p></div>`;
   else { renderCategories(); await runSearch(''); await renderOffers(); }
