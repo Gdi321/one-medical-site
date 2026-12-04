@@ -50,6 +50,7 @@ test('ambiguous mutation requests ask for clarification instead of silently pass
   const intent = parseAdminIntent('عدّل ده');
   assert.equal(intent.actionRequested, true);
   assert.equal(intent.needsClarification, true);
+  assert.equal(parseAdminIntent('ظبطلي ده').needsClarification, true);
   assert.deepEqual(intent.domains, []);
   assert.equal(parseAdminIntent('اشرحلي طريقة عمل الموقع').needsClarification, false);
 });
