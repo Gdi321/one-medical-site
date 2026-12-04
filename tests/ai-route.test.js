@@ -66,8 +66,6 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
   process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
   process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
-  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
-  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
   const calls = [];
@@ -158,7 +156,7 @@ test('admin price comparison does not invent external store prices in free mode'
       body: { mode: 'admin', messages: [{ role: 'user', content: 'قارن سعر المنتج في المتاجر' }] },
     }, response);
     assert.equal(response.statusCode, 200);
-    assert.equal(openRouterBody.model, 'google/gemini-3.8-flash');
+    assert.equal(openRouterBody.model, 'openrouter/free');
     assert.match(openRouterBody.messages[0].content, /لا تتحقق من أسعار المنافسين لحظيًا/);
     assert.deepEqual(response.json().sources, []);
   } finally {
@@ -243,9 +241,6 @@ test('authenticated verified customers can ask about only their own RLS-filtered
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     calls.push({ target, options });
-    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
-    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
-    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
     if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
     if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
     if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'customer-1' }) };
