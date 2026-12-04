@@ -33,10 +33,10 @@ function getClientIp(request) {
 }
 
 async function getUserId(request, supabaseUrl, anonKey) {
-  const token = String(request.headers?.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = String(request.headers?.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token || !supabaseUrl || !anonKey) return null;
   try {
-    const response = await fetch(supabaseUrl.replace(/\\/$/, '') + '/auth/v1/user', {
+    const response = await fetch(supabaseUrl.replace(/\/$/, '') + '/auth/v1/user', {
       headers: { apikey: anonKey, Authorization: 'Bearer ' + token },
       signal: AbortSignal.timeout(5000),
     });
@@ -76,7 +76,7 @@ export async function enforceAiRateLimit(request) {
     WINDOW_LIMIT, DAILY_IP_LIMIT, WINDOW_LIMIT, DAILY_USER_LIMIT,
     WINDOW_SECONDS, 86400, WINDOW_SECONDS, 86400,
   ];
-  const response = await fetch(url.replace(/\\/$/, ''), {
+  const response = await fetch(url.replace(/\/$/, ''), {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(command),
