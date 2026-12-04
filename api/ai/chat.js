@@ -61,7 +61,7 @@ async function supabaseRequest(path, options = {}) {
 }
 
 async function authorizeAdmin(request) {
-  const token = access.token;
+  const token = String(request.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   if (!token || !key) return { ok: false, status: 401 };
   const auth = await supabaseRequest('auth/v1/user', { key, token });
@@ -80,7 +80,7 @@ async function authorizeAdmin(request) {
 }
 
 async function loadAdminReadContext(request, access, domains, query) {
-  const token = String(request.headers.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = access.token;
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   const base = process.env.VITE_SUPABASE_URL;
   const result = { products: null, hidden_products: [], orders: null, reports: { available: false } };
