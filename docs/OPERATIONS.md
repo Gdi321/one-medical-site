@@ -55,3 +55,19 @@ Vercel logs are a diagnostic source; their availability alone does not mean aler
 ## Load testing
 
 The previous 1,000-client check covered static HTML/JavaScript/CSS requests only. It did not validate authenticated browser sessions, Supabase reads/writes, Realtime fan-out, or order/database contention. Run those scenarios only against staging with synthetic users and isolated test data. Report concurrency, duration, request mix, p50/p95/p99 latency, error rate, and database resource usage.
+
+
+## Customer AI protection (Phase 1)
+
+The customer AI endpoint uses Upstash Redis REST for shared, atomic request limits. Configure these encrypted Vercel environment variables before enabling the updated endpoint:
+
+- `UPSTASH_REDIS_REST_URL`: HTTPS REST endpoint from the Upstash database.
+- `UPSTASH_REDIS_REST_TOKEN`: Standard REST token (server-side only; never expose it with a `VITE_` prefix).
+- `AI_CUSTOMER_MODEL` (optional): fixed OpenRouter model ID; default is `google/gemini-3.8-flash`.
+- `PUBLIC_APP_URL` (optional): production site URL used as the OpenRouter HTTP-Referer; default is `https://one-medical-site.vercel.app`.
+
+The limiter allows 20 requests per 10 minutes per IP and per identity, plus 100 requests/day per IP and 60/day per authenticated user (guest identities are tied to the hashed IP). IP addresses are hashed before being stored in Redis. If Redis is unavailable or unconfigured, customer AI fails closed with HTTP 503 rather than bypassing protection. A request is limited before catalog lookup and model invocation.
+
+Customer AI responses stream as server-sent events. Admin AI retains its existing JSON response and authorization flow. Customer model output is capped at 900 generated tokens per request; daily request caps are enforced, not a precise aggregate token budget.
+
+After setting the variables, redeploy the preview/production target and verify a successful customer chat, a 429 response after the limit, and a 503 response when Redis is unavailable. Do not deploy to production until the preview and security tests pass.
