@@ -905,9 +905,9 @@ function renderAssistantThread(mode = 'admin') {
         ).join('') + '</ul></div>'
       : '';
     return '<div class="ai-message ' + (item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant') + '">' +
-      esc(item.content) + sourceMarkup +
+      esc(String(item.content || '').replace(/\[([^\]]+)\]\(https?:\/\/[^)\s]+\)/g, '$1')) + sourceMarkup +
       (mode === 'admin' && item.action ? '<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>' +
-        esc(item.action.summary || 'تعديل في لوحة الإدارة') +
+        esc(item.action.summary || 'تعديل في لوحة الإدارة') + '</p>' +
         '<details><summary>تفاصيل التعديل</summary><pre>' + esc(JSON.stringify(item.action.payload, null, 2)) +
         '</pre></details>' +
         (item.actionStatus === 'done' ? '<span class="ai-action-status">تم التنفيذ والتحقق من الحفظ</span>' :
