@@ -59,4 +59,8 @@ test('cross-domain requests retain every detected permission domain', async () =
   const { parseAdminIntent } = await import('../api/ai/permissions.js');
   assert.deepEqual(parseAdminIntent('عدّل المنتج وغيّر حالة الطلب').domains.sort(), ['orders', 'products']);
 });
-\ntest('hidden product and report-count queries are classified under the correct admin domains', () => {\n  assert.deepEqual(classifyAdminDomains('اعرض المنتجات المخفية وانشر منتج'), ['products']);\n  assert.deepEqual(classifyAdminDomains('كم تقرير مسجلين؟'), ['orders']);\n});\n
+
+test('hidden product and report-count queries are classified under the correct admin domains', () => {
+  assert.deepEqual(classifyAdminDomains('اعرض المنتجات المخفية وانشر منتج'), ['products']);
+  assert.deepEqual(classifyAdminDomains('كم تقرير مسجلين؟'), ['orders']);
+});
