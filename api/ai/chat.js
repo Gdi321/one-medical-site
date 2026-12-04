@@ -5,7 +5,7 @@ import { enforceAiRateLimit } from './rate-limit.js';
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
 const MODEL = process.env.OPENROUTER_MODEL || 'openrouter/free';
-const CUSTOMER_MODEL = process.env.AI_CUSTOMER_MODEL || 'google/gemini-3.8-flash';
+const CUSTOMER_MODEL = process.env.AI_CUSTOMER_MODEL || 'google/gemma-4-26b-a4b-it:free';
 const PRICE_INTENT = /price|prices|compare|comparison|سعر|اسعار|أسعار|قارن|مطابق|مطابقة|متاجر|المتاجر|السوق|ارخص|أرخص|تكلف|بكام/i;
 
 function send(res, status, payload) {
