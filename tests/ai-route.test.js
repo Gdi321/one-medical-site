@@ -145,7 +145,7 @@ test('admin price comparison does not invent external store prices in free mode'
       body: { mode: 'admin', messages: [{ role: 'user', content: 'قارن سعر المنتج في المتاجر' }] },
     }, response);
     assert.equal(response.statusCode, 200);
-    assert.equal(openRouterBody.model, 'openrouter/free');
+    assert.equal(openRouterBody.model, 'google/gemini-3.8-flash');
     assert.match(openRouterBody.messages[0].content, /لا تتحقق من أسعار المنافسين لحظيًا/);
     assert.deepEqual(response.json().sources, []);
   } finally {
@@ -289,6 +289,47 @@ test('unverified customer profiles never load private order context', async () =
     }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(calls.some((url) => url.includes('/rest/v1/orders')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('customer AI fails closed when the shared rate limiter is not configured', async () => {
+  const originalFetch = globalThis.fetch;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  let externalCalls = 0;
+  globalThis.fetch = async () => { externalCalls += 1; throw new Error('Provider must not be called'); };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: {}, body: { mode: 'customer', messages: [{ role: 'user', content: 'أهلًا' }] } }, response);
+    assert.equal(response.statusCode, 503);
+    assert.equal(externalCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('customer AI enforces the shared request limit before loading catalog or calling the model', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  let command;
+  globalThis.fetch = async (url, options = {}) => {
+    assert.equal(String(url), 'https://redis.example');
+    command = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ result: [0, 1, 21, 600] }) };
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: { 'x-vercel-forwarded-for': '203.0.113.10' }, body: { mode: 'customer', messages: [{ role: 'user', content: 'أهلًا' }] } }, response);
+    assert.equal(response.statusCode, 429);
+    assert.equal(response.headers['Retry-After'], '600');
+    assert.equal(command[0], 'EVAL');
+    assert.equal(command[2], 4);
   } finally {
     globalThis.fetch = originalFetch;
   }
