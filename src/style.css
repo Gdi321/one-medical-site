@@ -1024,7 +1024,7 @@ input, textarea, select, button { max-width: 100%; }
 /* Floating controls: keep WhatsApp and the AI assistant on opposite sides. */
 .header-whatsapp { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: #238b6e !important; border-color: #ccece2 !important; }
 .header-whatsapp svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-.floating-whatsapp { z-index: 82; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.floating-whatsapp { left: 18px; right: auto; bottom: 22px; z-index: 82; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .floating-whatsapp:active { cursor: grabbing; }
 .customer-ai-launcher { inset-inline-end: 18px; inset-inline-start: auto; bottom: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 176px; }
 .ai-sparkle-icon { display: inline-flex; width: 19px; height: 19px; align-items: center; justify-content: center; }
