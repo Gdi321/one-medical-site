@@ -80,9 +80,12 @@ test('owner action rechecks session and verifies product update through caller J
   const originalFetch = globalThis.fetch;
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.com';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), options });
+    if (String(url).endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
     if (String(url).endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
     if (String(url).includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
     if (String(url).includes('/rest/v1/products?select=')) return { ok: true, status: 200, json: async () => [{ id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج الاختبار', price: 90 }] };
@@ -98,11 +101,59 @@ test('owner action rechecks session and verifies product update through caller J
     }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(response.json().ok, true);
-    assert.ok(calls.every((call) => call.options.headers.Authorization === 'Bearer owner-session'));
-    assert.ok(calls.every((call) => call.options.headers.apikey === 'public-test-key'));
+    const supabaseCalls = calls.filter((call) => call.url.includes('example.supabase.co'));
+    assert.ok(supabaseCalls.length >= 4);
+    assert.ok(supabaseCalls.every((call) => call.options.headers.Authorization === 'Bearer owner-session'));
+    assert.ok(supabaseCalls.every((call) => call.options.headers.apikey === 'public-test-key'));
+    assert.equal(calls.filter((call) => call.url.endsWith('/pipeline')).length, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('cancelled admin AI actions are audited without attempting a database mutation', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.com';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  let auditCommands;
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (String(url).includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (String(url).endsWith('/pipeline')) {
+      auditCommands = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    }
+    throw new Error('A cancelled action must not mutate Supabase.');
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: { authorization: 'Bearer owner-session' }, body: { event: 'cancelled', action: { type: 'product.update', payload: { product_name: 'منتج', changes: { price: 120 } } } } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(auditCommands[0][0], 'LPUSH');
+    assert.equal(JSON.parse(auditCommands[0][2]).event, 'cancelled');
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('owner can read the recent admin AI audit stream', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.com';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (String(url).includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner' }] };
+    if (String(url).endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: [JSON.stringify({ event: 'executed', action_type: 'product.update' })] }] };
+    throw new Error('Unexpected request: ' + String(url));
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'GET', headers: { authorization: 'Bearer owner-session' } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().events[0].event, 'executed');
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test('staff cannot execute an action outside their assigned section', async () => {

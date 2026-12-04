@@ -1,6 +1,7 @@
 import { classifyAdminDomains, canUseAdminDomains, allowedAdminDomains } from './permissions.js';
 import { validateAdminAction } from './admin-action.js';
 import { enforceAiRateLimit } from './rate-limit.js';
+import { writeAdminAuditEvent } from './audit-store.js';
 
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
@@ -75,7 +76,7 @@ async function authorizeAdmin(request) {
     (profile.role === 'staff' && permissions.some((permission) =>
       ['products.manage', 'orders.manage', 'settings.manage'].includes(permission)
     ));
-  return allowed ? { ok: true, role: profile.role, permissions } : { ok: false, status: 403 };
+  return allowed ? { ok: true, id: auth.data.id, role: profile.role, permissions } : { ok: false, status: 403 };
 }
 
 async function loadPublicCatalogContext(query) {
@@ -256,9 +257,11 @@ export default async function handler(request, response) {
       }
     }
     let context = [];
+    let adminActor = null;
     if (mode === 'admin') {
       const access = await authorizeAdmin(request);
       if (!access.ok) return send(response, access.status, { error: 'مش مسموح للحساب ده يستخدم مساعد الإدارة.' });
+      adminActor = { id: access.id, role: access.role };
       const requestedDomains = classifyAdminDomains(messages.at(-1).content);
       if (!canUseAdminDomains(access, requestedDomains)) {
         return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
@@ -381,6 +384,14 @@ export default async function handler(request, response) {
           action = { ...validateAdminAction(parsed.action), summary: String(parsed.action.summary || safeAnswer).slice(0, 400) };
         } catch {
           action = null;
+        }
+      }
+      if (action) {
+        try {
+          await writeAdminAuditEvent({ actorId: adminActor?.id, actorRole: adminActor?.role, event: 'proposed', action });
+        } catch {
+          console.error('One Medical admin audit unavailable for proposed action');
+          return send(response, 503, { error: 'سجل تدقيق المساعد غير متاح مؤقتًا؛ لم يتم عرض إجراء قابل للتنفيذ.' });
         }
       }
       return send(response, 200, { answer: safeAnswer, action, sources: [] });

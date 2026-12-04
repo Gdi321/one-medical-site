@@ -195,11 +195,14 @@ test('admin assistant returns a validated action proposal but does not execute i
   process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.com';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
   let providerBody;
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
     if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
     if (target.includes('/api/v1/chat/completions')) {
       providerBody = JSON.parse(options.body);
       return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({
