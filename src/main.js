@@ -11,7 +11,6 @@ import {
 } from './lib/api.js';
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
-import catalogImportRows from './data/catalog-import-preview.json';
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 let turnstileWidgetId = null;
@@ -36,7 +35,7 @@ function applySearchMetadata() {
   const openGraphImage = document.querySelector('meta[property="og:image"]');
   if (canonical) canonical.href = siteUrl;
   if (openGraphUrl) openGraphUrl.content = siteUrl;
-  if (openGraphImage) openGraphImage.content = new URL('/images/one-medical-logo.jpg', siteUrl).href;
+  if (openGraphImage) openGraphImage.content = new URL('/images/one-medical-social.webp', siteUrl).href;
 
   const structuredData = document.createElement('script');
   structuredData.type = 'application/ld+json';
@@ -111,7 +110,9 @@ let favoriteProductIds = readFavoriteProductIds();
 let activeSearchQuery = '';
 let activeSearchOptions = {};
 let showingFavorites = false;
-let importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
+let importCatalogRows = [];
+let importCatalogRowsSource = null;
+let importCatalogRowsLoaded = false;
 let activeImportPage = 1;
 let importSourceName = 'معاينة ملف أكتوبر المحفوظة';
 let importPdfPageTexts = [];
@@ -1085,7 +1086,19 @@ async function renderOffersPanel() {
     } catch (error) { showToast(error.message || 'تعذر تطبيق الخصم', 'error'); button.disabled = false; }
   });
 }
+async function ensureImportCatalogRows(reset = false) {
+  if (!importCatalogRowsSource) {
+    const catalogModule = await import('./data/catalog-import-preview.json');
+    importCatalogRowsSource = catalogModule.default;
+  }
+  if (!importCatalogRowsLoaded || reset) {
+    importCatalogRows = importCatalogRowsSource.map((row) => ({ ...row, selected: !row.name_missing }));
+    importCatalogRowsLoaded = true;
+  }
+}
+
 async function renderProductImportPanel() {
+  await ensureImportCatalogRows();
   const importCategories = await listAdminCategories();
   categories = importCategories;
   activeAdminProducts = await listAdminProducts();
@@ -1464,7 +1477,7 @@ async function onAdminClick(e) {
     if (row) { importCatalogRows.splice(Number(b.dataset.importIndex), 1); await renderProductImportPanel(); showToast('تم حذف الصف من المعاينة'); }
   }
   if (b.dataset.action === 'import-reset-sample') {
-    importCatalogRows = catalogImportRows.map((row) => ({ ...row, selected: !row.name_missing }));
+    await ensureImportCatalogRows(true);
     importSourceName = 'معاينة ملف أكتوبر المحفوظة';
     importPdfPageTexts = [];
     importPdfWarnings = [];
