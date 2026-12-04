@@ -122,7 +122,7 @@ export function imageUrl(path) {
 }
 
 export function companyLogoUrl(path) {
-  if (!path) return '/images/one-medical-logo.jpg';
+  if (!path) return '/images/one-medical-social.webp';
   if (String(path).startsWith('https://') || String(path).startsWith('http://')) return path;
   const { data } = requireSupabase().storage.from('company-assets').getPublicUrl(path);
   return data.publicUrl;

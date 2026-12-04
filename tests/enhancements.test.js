@@ -36,3 +36,20 @@ test('existing monthly CSV reporting remains available', async () => {
   assert.match(main, /downloadMonthlyOrdersCsv/);
   assert.match(main, /data-action="orders-export"/);
 });
+
+ 
+test('large catalog import preview data is loaded only when the admin import panel opens', async () => {
+  const main = await read('../src/main.js');
+  assert.doesNotMatch(main, /import catalogImportRows from ['"]\.\/data\/catalog-import-preview\.json['"]/);
+  assert.match(main, /await import\(['"]\.\/data\/catalog-import-preview\.json['"]\)/);
+  assert.match(main, /async function renderProductImportPanel\(\) \{\s*await ensureImportCatalogRows\(\)/);
+  assert.match(main, /await ensureImportCatalogRows\(true\)/);
+});
+
+test('optimized WebP social image and vector favicon are configured without changing site presentation', async () => {
+  const [html, api, main] = await Promise.all([read('../index.html'), read('../src/lib/api.js'), read('../src/main.js')]);
+  assert.match(html, /one-medical-social\.webp/);
+  assert.match(html, /favicon\.svg/);
+  assert.match(api, /one-medical-social\.webp/);
+  assert.match(main, /one-medical-social\.webp/);
+});
