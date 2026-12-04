@@ -806,6 +806,7 @@ function renderAssistantThread(mode = 'admin') {
   const container = document.getElementById(mode === 'admin' ? 'admin-ai-messages' : 'customer-ai-messages');
   if (!container) return;
   const messages = assistantMessages[mode] || [];
+  if (!messages.length) return;
   container.innerHTML = messages.map((item, index) => `<div class="ai-message ${item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant'}">${esc(item.content)}${mode === 'admin' && item.action ? `<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>${esc(item.action.summary || 'تعديل في لوحة الإدارة')}</p><details><summary>تفاصيل التعديل</summary><pre>${esc(JSON.stringify(item.action.payload, null, 2))}</pre></details>${item.actionStatus === 'done' ? '<span class="ai-action-status">تم التنفيذ والتحقق من الحفظ</span>' : `<div class="ai-action-buttons"><button class="button button-primary" type="button" data-action="ai-confirm" data-message-index="${index}">موافقة وتنفيذ</button><button class="button button-soft" type="button" data-action="ai-cancel" data-message-index="${index}">إلغاء</button></div>`}</div>` : ''}</div>`).join('');
   container.scrollTop = container.scrollHeight;
 }
