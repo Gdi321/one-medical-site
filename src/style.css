@@ -39,8 +39,8 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .header-actions { display: flex; align-items: center; gap: 10px; }
 .button { border: 0; border-radius: 10px; min-height: 43px; padding: 0 18px; display: inline-flex; justify-content: center; align-items: center; gap: 9px; font-size: 12px; font-weight: 700; transition: transform .18s, background .18s, box-shadow .18s; }
 .button:hover { transform: translateY(-1px); }
-.button-primary { color: white; background: linear-gradient(115deg, #176d9f, #238aab); box-shadow: 0 8px 18px rgba(25,111,157,.18); }
-.button-primary:hover { background: linear-gradient(115deg, #125d89, #1d7b9a); box-shadow: 0 10px 20px rgba(25,111,157,.24); }
+.button-primary { color: white; background: linear-gradient(115deg, #0284c7, #06b6d4); box-shadow: 0 8px 18px rgba(25,111,157,.18); }
+.button-primary:hover { background: linear-gradient(115deg, #075985, #0891b2); box-shadow: 0 10px 20px rgba(25,111,157,.24); }
 .button-primary.added { background: #2b829d; }
 .button-primary:disabled { transform: none; box-shadow: none; }
 .button-soft { color: #246887; background: #eef7fa; }
