@@ -1,4 +1,4 @@
-import { classifyAdminDomains, canUseAdminDomains, allowedAdminDomains } from './permissions.js';
+import { parseAdminIntent, canUseAdminDomains, allowedAdminDomains } from './permissions.js';
 import { validateAdminAction } from './admin-action.js';
 import { enforceAiRateLimit } from './rate-limit.js';
 import { writeAdminAuditEvent } from './audit-store.js';
@@ -262,8 +262,15 @@ export default async function handler(request, response) {
       const access = await authorizeAdmin(request);
       if (!access.ok) return send(response, access.status, { error: 'مش مسموح للحساب ده يستخدم مساعد الإدارة.' });
       adminActor = { id: access.id, role: access.role };
-      const requestedDomains = classifyAdminDomains(messages.at(-1).content);
-      if (!canUseAdminDomains(access, requestedDomains)) {
+      const intent = parseAdminIntent(messages.at(-1).content);
+      if (intent.needsClarification) {
+        return send(response, 200, {
+          answer: 'تقصد تعدّل إيه تحديدًا؟ وضّحلي هل التغيير خاص بالمنتجات أو الطلبات أو إعدادات الموقع أو فريق العمل.',
+          action: null,
+          sources: [],
+        });
+      }
+      if (!canUseAdminDomains(access, intent.domains)) {
         return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
       }
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access) };
