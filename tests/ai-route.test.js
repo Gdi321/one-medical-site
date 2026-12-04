@@ -8,7 +8,7 @@ function streamResponse(text) {
     ok: true,
     status: 200,
     body: new ReadableStream({ start(controller) {
-      controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] }) + '\n\n'));
+      controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] }));
       controller.enqueue(encoder.encode('data: [DONE]\n\n'));
       controller.close();
     } }),
@@ -346,6 +346,26 @@ test('customer AI enforces the shared request limit before loading catalog or ca
     assert.equal(response.headers['Retry-After'], '600');
     assert.equal(command[0], 'EVAL');
     assert.equal(command[2], 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('customer AI fails closed when Upstash is unavailable', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    throw new Error('Redis unavailable');
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: {}, body: { mode: 'customer', messages: [{ role: 'user', content: 'أهلًا' }] } }, response);
+    assert.equal(response.statusCode, 503);
+    assert.equal(calls, 1);
   } finally {
     globalThis.fetch = originalFetch;
   }
