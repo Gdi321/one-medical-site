@@ -98,7 +98,8 @@ async function loadAdminReadContext(request, access, domains, query) {
       signal: AbortSignal.timeout(8000),
     });
     const data = await response.json().catch(() => null);
-    const total = Number(response.headers.get('content-range')?.split('/').at(-1));
+    const contentRange = response.headers?.get?.('content-range') || response.headers?.['content-range'];
+    const total = Number(contentRange?.split('/').at(-1));
     return { ok: response.ok, data, count: Number.isFinite(total) ? total : null };
   };
 
@@ -231,7 +232,9 @@ function systemPrompt(mode, context, needsPriceSearch) {
     'أنت مساعد إداري قادر على اقتراح إجراءات محددة من القائمة المسموح بها فقط. لا تدّعي تنفيذ الإجراء؛ التنفيذ يحدث فقط بعد موافقة المستخدم الصريحة في واجهة الموقع.',
     'لا تطلب كلمات مرور أو مفاتيح أو رموز جلسات، ولا تكشف بيانات شخصية أو بيانات عملاء أو أسرار النظام.',
     'دور المستخدم المصرح: ' + context.role + '. الصلاحيات: ' + (context.permissions.join(', ') || 'لا توجد') + '.',
-    'نطاقات الإدارة المسموح بها لهذا الحساب فقط: ' + (context.domains.join('، ') || 'لا توجد') + '.',\n    'بيانات الإدارة الحية التي جرى جلبها من Supabase باستخدام جلسة المستخدم نفسها وتطبيق RLS: ' + JSON.stringify(context.live_data || {}) + '.',\n    'استخدم الأعداد الحية فقط كما هي. إذا كانت القيمة null أو تعذر جلبها فقل إن القراءة غير متاحة ولا تخمّن. قائمة hidden_products تعرض المنتجات المخفية حتى 40 عنصرًا فقط؛ اعرض الاسم والكود، ولا تعرض المعرّف الداخلي للمستخدم. إذا طلب نشر منتج مخفي دون تحديده، اعرض أسماء وأكواد الخيارات المتاحة واسأل المستخدم يختار واحدًا. لا تقترح is_active=true إلا بعد تحديد منتج واحد بوضوح؛ وسيظل التنفيذ محتاجًا موافقة صريحة منفصلة. إذا كانت القائمة فارغة فلا تخترع منتجات. عدد التقارير المستقلة غير متاح ما لم يوجد جدول تقارير؛ لا تساوِ عدد الطلبات بعدد التقارير.',
+    'نطاقات الإدارة المسموح بها لهذا الحساب فقط: ' + (context.domains.join('، ') || 'لا توجد') + '.',
+    'بيانات الإدارة الحية التي جرى جلبها من Supabase باستخدام جلسة المستخدم نفسها وتطبيق RLS: ' + JSON.stringify(context.live_data || {}) + '.',
+    'استخدم الأعداد الحية فقط كما هي. إذا كانت القيمة null أو تعذر جلبها فقل إن القراءة غير متاحة ولا تخمّن. قائمة hidden_products تعرض المنتجات المخفية حتى 40 عنصرًا فقط؛ اعرض الاسم والكود، ولا تعرض المعرّف الداخلي للمستخدم. إذا طلب نشر منتج مخفي دون تحديده، اعرض أسماء وأكواد الخيارات المتاحة واسأل المستخدم يختار واحدًا. لا تقترح is_active=true إلا بعد تحديد منتج واحد بوضوح؛ وسيظل التنفيذ محتاجًا موافقة صريحة منفصلة. إذا كانت القائمة فارغة فلا تخترع منتجات. عدد التقارير المستقلة غير متاح ما لم يوجد جدول تقارير؛ لا تساوِ عدد الطلبات بعدد التقارير.',
     context.role === 'owner'
       ? 'المالك يستطيع طرح الأسئلة العامة والخارجية بحرية. أما إجراءات الموقع فتظل محصورة في الأنواع المسموحة، ولا تنفذ إلا بعد موافقته.'
       : 'احترم صلاحيات الموظف في كل إجراء أو معلومة إدارية خاصة. إذا طلب إجراءً خارج نطاقه، وضح القسم المختص باختصار ولا تكشف بياناته. الأسئلة العامة غير الحساسة مسموحة.',
@@ -240,7 +243,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
     'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. استخدم لوحة ألوان مفهومة: أزرق فاتح #7CC8F2، أزرق سماوي #38BDF8، أزرق داكن #2563EB، أخضر #16A34A، ذهبي #D4A017، أسود #111827، أبيض #FFFFFF. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
     'لا تنشئ action إلا إذا كان المستخدم يطلب تغييرًا واضحًا وكل بيانات الهدف المطلوبة موجودة في المحادثة. لا تخترع معرّفات أو أسماء منتجات أو طلبات أو موظفين. إذا كانت المعلومة ناقصة أو الهدف غير محدد بدقة، اسأل سؤالًا واحدًا واجعل action=null.',
     'لا تقترح حذف بيانات أو تغيير دور owner أو تعديل صلاحياتك أو تجاوز صلاحيات المستخدم. إجراءات الفريق والاعتماد للمالك فقط. موظف المنتجات لا ينفذ إلا المنتجات، وموظف الطلبات لا ينفذ إلا الطلبات، وموظف الإعدادات لا ينفذ إلا الإعدادات.',
-    needsPriceSearch ? 'لو السؤال عن مقارنة أسعار المتاجر، وضّح إنك لا تتحقق من أسعار المنافسين لحظيًا، ولا تخترع أسعارًا أو روابط.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ. عند مقارنة الأسعار استخدم بحث الويب الفعلي، واذكر اسم المتجر والسعر والعملة وتاريخ التحقق ورابط المصدر لكل سعر؛ قارن المنتج المطابق فقط، وميّز اختلاف العبوة أو التركيز، ولا تملأ أي سعر غير موجود.'
+    needsPriceSearch ? 'استخدم أداة بحث الويب المرفقة عند مقارنة أسعار المتاجر، واذكر اسم المتجر والسعر والعملة وتاريخ التحقق ورابط المصدر لكل سعر. قارن المنتج المطابق فقط، وميّز اختلاف العبوة أو التركيز، ولا تملأ أي سعر غير موجود أو تستنتج سعرًا من مصدر غير واضح.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ.'
   ].join('\n');
 }
 
@@ -278,13 +281,18 @@ async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
   return JSON.parse(text);
 }
 
-function extractSources(result) {
-  return (result?.steps || [])
+function extractSources(result, answer = '') {
+  const annotated = (result?.steps || [])
     .filter((step) => step.type === 'model_output')
     .flatMap((step) => step.content || [])
     .flatMap((part) => part.annotations || [])
     .filter((annotation) => annotation.type === 'url_citation' && /^https?:\/\//i.test(annotation.url || ''))
     .map((annotation) => ({ title: String(annotation.title || 'مصدر'), url: annotation.url }))
+    .filter((source, index, all) => all.findIndex((item) => item.url === source.url) === index)
+    .slice(0, 10);
+  const linked = [...String(answer).matchAll(/\\[([^\\]]{1,120})\\]\\((https?:\\/\\/[^)\\s]+)\\)/g)]
+    .map((match) => ({ title: match[1], url: match[2] }));
+  return [...annotated, ...linked]
     .filter((source, index, all) => all.findIndex((item) => item.url === source.url) === index)
     .slice(0, 10);
 }
@@ -341,7 +349,11 @@ export default async function handler(request, response) {
       if (!canUseAdminDomains(access, intent.domains)) {
         return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
       }
-      const liveData = await loadAdminReadContext(request, access, access.role === 'owner' ? allowedAdminDomains(access) : intent.domains, messages.at(-1).content);\n      context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access), live_data: liveData };
+      const adminQuery = messages.at(-1).content;
+      const shouldReadAdminData = /كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|المخفي|مخفية|مخفي|hidden|list|count|report|تقارير|تقرير/i.test(adminQuery);
+      const readDomains = intent.domains.length ? intent.domains : allowedAdminDomains(access);
+      const liveData = shouldReadAdminData ? await loadAdminReadContext(request, access, readDomains, adminQuery) : {};
+      context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access), live_data: liveData };
     } else {
       let catalog = [];
       try {
@@ -371,7 +383,8 @@ export default async function handler(request, response) {
         ],
         temperature: 0.3,
         max_tokens: 900,
-        ...(mode === 'admin' ? { response_format: { type: 'json_object' } } : {}),\n        ...(needsPriceSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
+        ...(mode === 'admin' ? { response_format: { type: 'json_object' } } : {}),
+        ...(needsPriceSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
       }),
       signal: AbortSignal.timeout(25000),
     });
