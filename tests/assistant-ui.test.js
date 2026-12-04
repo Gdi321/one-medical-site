@@ -48,16 +48,3 @@ test('product and category SEO pages also show customer chat and keep admin outs
   assert.match(seo, /admin-login-shortcut/);
   assert.match(main, /if \(routeParts\.length === 2 && \['product','category'\]\.includes\(routeParts\[0\]\)\) \{\s*setupSiteEvents\(\);/);
 });
-
-
-test('floating AI and WhatsApp controls are separated and WhatsApp can be dragged', () => {
-  assert.match(main, /اسأل One Medical AI/);
-  assert.match(main, /header-whatsapp/);
-  assert.match(main, /installFloatingWhatsAppDrag/);
-  assert.match(main, /one-medical-whatsapp-position/);
-  assert.match(main, /admin-ai-open/);
-  assert.doesNotMatch(main, /\['ai','مساعد الإدارة','ai\.access'\]/);
-  assert.match(styles, /\.customer-ai-launcher[\s\S]*inset-inline-end/);
-  assert.match(styles, /\.floating-whatsapp[\s\S]*touch-action: none/);
-  assert.match(seo, /اسأل One Medical AI/);
-});

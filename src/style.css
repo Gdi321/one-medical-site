@@ -1049,3 +1049,5 @@ input, textarea, select, button { max-width: 100%; }
   .customer-ai-launcher { max-width: 48vw; }
   .floating-whatsapp { max-width: 48vw; }
 }
+
+@media (max-width: 700px) { .header-actions > .header-whatsapp { display: inline-flex !important; } }
