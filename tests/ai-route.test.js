@@ -233,6 +233,7 @@ test('authenticated verified customers can ask about only their own RLS-filtered
     assert.equal(orderRequest.options.headers.Authorization, 'Bearer customer-token');
     const system = providerBody.messages[0].content;
     assert.match(system, /customer_orders/);
+    assert.match(system, /بيانات طلبات هذا العميل المصرح بها فقط/);
     assert.match(system, /ord-1234/);
     assert.doesNotMatch(system, /private-tail/);
   } finally {
