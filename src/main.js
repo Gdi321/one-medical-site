@@ -895,7 +895,25 @@ function renderAssistantThread(mode = 'admin') {
   if (!container) return;
   const messages = assistantMessages[mode] || [];
   if (!messages.length) return;
-  container.innerHTML = messages.map((item, index) => `<div class="ai-message ${item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant'}">${esc(item.content)}${mode === 'admin' && item.action ? `<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>${esc(item.action.summary || 'تعديل في لوحة الإدارة')}</p><details><summary>تفاصيل التعديل</summary><pre>${esc(JSON.stringify(item.action.payload, null, 2))}</pre></details>${item.actionStatus === 'done' ? '<span class="ai-action-status">تم التنفيذ والتحقق من الحفظ</span>' : `<div class="ai-action-buttons"><button class="button button-primary" type="button" data-action="ai-confirm" data-message-index="${index}">موافقة وتنفيذ</button><button class="button button-soft" type="button" data-action="ai-cancel" data-message-index="${index}">إلغاء</button></div>`}</div>` : ''}</div>`).join('');
+  container.innerHTML = messages.map((item, index) => {
+    const sources = mode === 'admin' && Array.isArray(item.sources)
+      ? item.sources.filter((source) => /^https?:\/\//i.test(String(source?.url || ''))).slice(0, 10)
+      : [];
+    const sourceMarkup = sources.length
+      ? '<div class="ai-sources"><b>المصادر</b><ul>' + sources.map((source) =>
+          '<li><a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(source.title || source.url) + '</a></li>'
+        ).join('') + '</ul></div>'
+      : '';
+    return '<div class="ai-message ' + (item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant') + '">' +
+      esc(item.content) + sourceMarkup +
+      (mode === 'admin' && item.action ? '<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>' +
+        esc(item.action.summary || 'تعديل في لوحة الإدارة') +
+        '<details><summary>تفاصيل التعديل</summary><pre>' + esc(JSON.stringify(item.action.payload, null, 2)) +
+        '</pre></details>' +
+        (item.actionStatus === 'done' ? '<span class="ai-action-status">تم التنفيذ والتحقق من الحفظ</span>' :
+          '<div class="ai-action-buttons"><button class="button button-primary" type="button" data-action="ai-confirm" data-message-index="' + index + '">موافقة وتنفيذ</button><button class="button button-soft" type="button" data-action="ai-cancel" data-message-index="' + index + '">إلغاء</button></div>') +
+        '</div>' : '') + '</div>';
+  }).join('');
   container.scrollTop = container.scrollHeight;
 }
 
@@ -978,7 +996,7 @@ async function onAssistantSubmit(event) {
     } else {
       const result = await response.json().catch(() => ({}));
       if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
-      assistantMessages[mode].push({ role: 'assistant', content: result.answer, action: result.action || null });
+      assistantMessages[mode].push({ role: 'assistant', content: result.answer, action: result.action || null, sources: Array.isArray(result.sources) ? result.sources : [] });
     }
   } catch (error) {
     if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
