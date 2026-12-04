@@ -88,19 +88,23 @@ async function loadAdminReadContext(request, access, domains, query) {
 
   const allowed = new Set(domains);
   const read = async (path) => {
-    const response = await fetch(base.replace(/\\/$/, '') + '/rest/v1/' + path, {
-      headers: {
-        apikey: key,
-        Authorization: 'Bearer ' + token,
-        Prefer: 'count=exact',
-        Range: path.includes('name_ar') ? '0-39' : '0-0',
-      },
-      signal: AbortSignal.timeout(8000),
-    });
-    const data = await response.json().catch(() => null);
-    const contentRange = response.headers?.get?.('content-range') || response.headers?.['content-range'];
-    const total = Number(contentRange?.split('/').at(-1));
-    return { ok: response.ok, data, count: Number.isFinite(total) ? total : null };
+    try {
+      const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+        headers: {
+          apikey: key,
+          Authorization: 'Bearer ' + token,
+          Prefer: 'count=exact',
+          Range: path.includes('name_ar') ? '0-39' : '0-0',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      const data = await response.json().catch(() => null);
+      const contentRange = response.headers?.get?.('content-range') || response.headers?.['content-range'];
+      const total = Number(contentRange?.split('/').at(-1));
+      return { ok: response.ok, data, count: Number.isFinite(total) ? total : null };
+    } catch {
+      return { ok: false, data: null, count: null };
+    }
   };
 
   const jobs = [];
