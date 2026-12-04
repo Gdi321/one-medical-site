@@ -2,12 +2,12 @@ const DOMAIN_RULES = [
   {
     key: 'products',
     permission: 'products.manage',
-    terms: /منتج|المنتجات|الكتالوج|تصنيف|التصنيفات|مخزون|المخزون|باركود|سعر المنتج|كمية|كميات|خصم|عروض المنتجات|product|catalog|category|inventory|stock|barcode|product price|discount|offer/i,
+    terms: /منتج|المنتجات|الكتالوج|تصنيف|التصنيفات|مخزون|المخزون|باركود|سعر المنتج|كمية|كميات|خصم|عروض المنتجات|مخفي|مخفية|غير منشور|غير ظاهرة|نشر|اظهر|أظهر|منتجاتي المخفية|product|catalog|category|inventory|stock|barcode|product price|discount|offer|hidden product|publish product/i,
   },
   {
     key: 'orders',
     permission: 'orders.manage',
-    terms: /طلب|الطلبات|حالة الطلب|اوردر|أوردر|توصيل|شحن|فاتورة|order|delivery|shipping|invoice/i,
+    terms: /طلب|الطلبات|حالة الطلب|اوردر|أوردر|توصيل|شحن|فاتورة|تقرير|تقارير|عدد الطلبات|احصائيات الطلبات|إحصائيات الطلبات|order|delivery|shipping|invoice|report/i,
   },
   {
     key: 'settings',
