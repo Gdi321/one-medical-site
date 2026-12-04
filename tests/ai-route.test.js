@@ -66,6 +66,8 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
   process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
   process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
   const calls = [];
@@ -241,6 +243,8 @@ test('authenticated verified customers can ask about only their own RLS-filtered
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     calls.push({ target, options });
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
     if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
     if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
     if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
