@@ -144,7 +144,7 @@ test('admin price comparison uses live web search and never invents external pri
     if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
     if (target.includes('/api/v1/chat/completions')) {
       openRouterBody = JSON.parse(options.body);
-      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'سعر الكتالوج هو ١٢٠ جنيه، ومش هخمن أسعار المتاجر.', action: null }) } }] }) };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'سعر الكتالوج هو ١٢٠ جنيه، ووجدت [متجر تجريبي](https://shop.example/product) بسعر منشور.', action: null }) } }] }) };
     }
     throw new Error('Unexpected external request');
   };
@@ -160,7 +160,7 @@ test('admin price comparison uses live web search and never invents external pri
     assert.equal(openRouterBody.tools[0].type, 'openrouter:web_search');
     assert.equal(openRouterBody.tools[0].parameters.max_results, 5);
     assert.match(openRouterBody.messages[0].content, /أداة بحث الويب المرفقة/);
-    assert.deepEqual(response.json().sources, []);
+    assert.deepEqual(response.json().sources, [{ title: 'متجر تجريبي', url: 'https://shop.example/product' }]);
   } finally {
     globalThis.fetch = originalFetch;
   }
