@@ -152,7 +152,7 @@ export function validateAdminAction(action) {
           if (!Array.isArray(value) || value.length !== 5 || new Set(value).size !== 5 || value.some((item) => !allowed.has(item))) throw new Error('ترتيب أقسام الموقع غير صحيح.');
           changes[key] = value;
         } else if (key === 'site_design') {
-          if (!isObject(value) || Object.keys(value).length > 5) throw new Error('إعدادات تصميم الموقع غير صحيحة.');
+          if (!isObject(value) || Object.keys(value).length > 6) throw new Error('إعدادات تصميم الموقع غير صحيحة.');
           const design = {};
           for (const [section, spec] of Object.entries(value)) {
             if (section === 'brand_title_color') {
@@ -385,7 +385,7 @@ export default async function handler(request, response) {
     const result = await executeAction(base, key, token, action);
     return send(200, { ok: true, summary: result.summary });
   } catch (error) {
-    console.error('One Medical admin action failed', error?.name || 'Error', error?.message || 'unknown');
+    console.error('One Medical admin action failed', action.type, error?.name || 'Error');
     return send(400, { error: error.message || 'تعذر تنفيذ الإجراء.' });
   }
 }
