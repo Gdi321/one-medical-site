@@ -46,7 +46,7 @@ async function supabaseRequest(path, options = {}) {
   const base = process.env.VITE_SUPABASE_URL;
   const key = options.key;
   if (!base || !key) throw new Error('SUPABASE_NOT_CONFIGURED');
-  const response = await fetch(base.replace(/\/$/, '') + '/' + path, {
+      const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
     method: options.method || 'GET',
     headers: {
       apikey: key,
@@ -76,7 +76,80 @@ async function authorizeAdmin(request) {
     (profile.role === 'staff' && permissions.some((permission) =>
       ['products.manage', 'orders.manage', 'settings.manage'].includes(permission)
     ));
-  return allowed ? { ok: true, id: auth.data.id, role: profile.role, permissions } : { ok: false, status: 403 };
+  return allowed ? { ok: true, id: auth.data.id, role: profile.role, permissions, token } : { ok: false, status: 403 };
+}
+
+async function loadAdminReadContext(request, access, domains, query) {
+  const token = access.token;
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  const base = process.env.VITE_SUPABASE_URL;
+  const result = { products: null, hidden_products: [], orders: null, reports: { available: false } };
+  if (!token || !key || !base) return { ...result, unavailable: 'SUPABASE_NOT_CONFIGURED' };
+
+  const allowed = new Set(domains);
+  const read = async (path) => {
+    try {
+      const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+        headers: {
+          apikey: key,
+          Authorization: 'Bearer ' + token,
+          Prefer: 'count=exact',
+          Range: path.includes('name_ar') ? '0-39' : '0-0',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      const data = await response.json().catch(() => null);
+      const contentRange = response.headers?.get?.('content-range') || response.headers?.['content-range'];
+      const total = Number(contentRange?.split('/').at(-1));
+      return { ok: response.ok, data, count: Number.isFinite(total) ? total : null };
+    } catch {
+      return { ok: false, data: null, count: null };
+    }
+  };
+
+  const jobs = [];
+  if (allowed.has('products')) {
+    jobs.push((async () => {
+      const [all, hidden, visible] = await Promise.all([
+        read('products?select=id'),
+        read('products?select=id&is_active=eq.false'),
+        read('products?select=id&is_active=eq.true'),
+      ]);
+      result.products = {
+        total: all.ok ? all.count : null,
+        hidden: hidden.ok ? hidden.count : null,
+        visible: visible.ok ? visible.count : null,
+      };
+      const list = await read('products?select=id,name_ar,code,category_id,stock&is_active=eq.false&order=name_ar.asc&limit=40');
+      if (list.ok && Array.isArray(list.data)) {
+        result.hidden_products = list.data.map(({ name_ar, code, stock }) => ({
+          name: name_ar, code, stock,
+        }));
+      } else {
+        result.hidden_products_unavailable = true;
+      }
+    })());
+  }
+  if (allowed.has('orders')) {
+    jobs.push((async () => {
+      const orders = await read('orders?select=id');
+      result.orders = { total: orders.ok ? orders.count : null };
+    })());
+  }
+  if (allowed.has('team') && access.role === 'owner') {
+    jobs.push((async () => {
+      const requests = await read('staff_access_requests?select=id&status=eq.pending');
+      result.pending_staff_requests = requests.ok ? requests.count : null;
+    })());
+  }
+  await Promise.all(jobs);
+  if (/تقرير|تقارير|report/i.test(query)) {
+    result.reports = {
+      available: false,
+      note: 'لا يوجد جدول تقارير مستقل في قاعدة البيانات الحالية؛ لا تعتبر عدد الطلبات عدد التقارير.',
+    };
+  }
+  return result;
 }
 
 async function loadPublicCatalogContext(query) {
@@ -159,20 +232,22 @@ function systemPrompt(mode, context, needsPriceSearch) {
   return [
     'أنت مساعد One Medical الداخلي للإدارة. اتكلم بالمصري الطبيعي والواضح في كل الردود، مهما كان موضوع السؤال.',
     'جاوب عن الأسئلة العامة والإدارية بشكل مباشر ومختصر، ووضح حدود معلوماتك بدل ما ترفض لمجرد إن السؤال خارج الكتالوج.',
-    'ساعد المالك في الأسئلة العامة والموضوعات الخارجية والشرح والتخطيط وصياغة المحتوى، ولا تحصره في وظائف الموقع. لو كانت المعلومة لحظية أو تتطلب فتح موقع أو تنفيذ إجراء خارجي غير متاح لك، وضّح ذلك بصراحة واطلب الرابط أو اقترح الخطوة العملية؛ لا تدّعِ البحث المباشر أو التنفيذ.',
+    'ساعد المالك في الأسئلة العامة والموضوعات الخارجية والشرح والتخطيط وصياغة المحتوى، ولا تحصره في وظائف الموقع. عند توفر أداة بحث الويب في الطلب، استخدمها للأسئلة التي تحتاج معلومات حديثة أو مقارنة خارجية، واستشهد بروابط المصادر وتواريخها. لا تدّعِ أنك بحثت إذا لم تُرجع الأداة نتائج.',
     'أنت مساعد إداري قادر على اقتراح إجراءات محددة من القائمة المسموح بها فقط. لا تدّعي تنفيذ الإجراء؛ التنفيذ يحدث فقط بعد موافقة المستخدم الصريحة في واجهة الموقع.',
     'لا تطلب كلمات مرور أو مفاتيح أو رموز جلسات، ولا تكشف بيانات شخصية أو بيانات عملاء أو أسرار النظام.',
     'دور المستخدم المصرح: ' + context.role + '. الصلاحيات: ' + (context.permissions.join(', ') || 'لا توجد') + '.',
     'نطاقات الإدارة المسموح بها لهذا الحساب فقط: ' + (context.domains.join('، ') || 'لا توجد') + '.',
+    'بيانات الإدارة الحية التي جرى جلبها من Supabase باستخدام جلسة المستخدم نفسها وتطبيق RLS: ' + JSON.stringify(context.live_data || {}) + '.',
+    'استخدم الأعداد الحية فقط كما هي. إذا كانت القيمة null أو تعذر جلبها فقل إن القراءة غير متاحة ولا تخمّن. قائمة hidden_products تعرض أول 40 منتجًا مخفيًا كحد أقصى؛ اعرض الاسم والكود فقط، ولا تعرض المعرّف الداخلي للمستخدم، واذكر أنها أول 40 نتيجة إذا كان العدد الكلي أكبر من 40. إذا طلب نشر منتج مخفي دون تحديده، اعرض أسماء وأكواد الخيارات المتاحة واسأل المستخدم يختار واحدًا. لا تقترح is_active=true إلا بعد تحديد منتج واحد بوضوح؛ وسيظل التنفيذ محتاجًا موافقة صريحة منفصلة. إذا كانت القائمة فارغة فلا تخترع منتجات. عدد التقارير المستقلة غير متاح ما لم يوجد جدول تقارير؛ لا تساوِ عدد الطلبات بعدد التقارير.',
     context.role === 'owner'
       ? 'المالك يستطيع طرح الأسئلة العامة والخارجية بحرية. أما إجراءات الموقع فتظل محصورة في الأنواع المسموحة، ولا تنفذ إلا بعد موافقته.'
       : 'احترم صلاحيات الموظف في كل إجراء أو معلومة إدارية خاصة. إذا طلب إجراءً خارج نطاقه، وضح القسم المختص باختصار ولا تكشف بياناته. الأسئلة العامة غير الحساسة مسموحة.',
     'أعد ردك ككائن JSON صالح فقط وبالمفاتيح answer و action. answer نص مصري مختصر. action إما null أو كائن يحتوي type و payload و summary.',
     'الأنواع المسموحة فقط: product.update (payload: product_name أو product_code و changes؛ الحقول: name_ar, code, barcode, manufacturer, description_ar, price, discount_price, discount_starts_at, discount_ends_at, category_id, is_active, sort_order)، product.create (payload: changes بنفس الحقول، ويجب name_ar و price؛ المنتج الجديد يظل مخفيًا)، product.stock (payload: product_name أو product_code و new_stock و reason)، category.create (payload: changes تحتوي name_ar ووصفًا اختياريًا وترتيبًا اختياريًا)، category.update (payload: category_name أو category_id و changes من name_ar, description_ar, is_active, sort_order)، order.status (payload: order_id أو organization_name و status من new, reviewing, waiting_contact, confirmed, preparing, completed, cancelled و note اختياري)، settings.update (payload: changes من حقول إعدادات الموقع المعروفة فقط؛ ولون عنوان الموقع استخدم site_design مع brand_title_color كقيمة لون سداسية من ست خانات)، team.permissions (payload: user_id أو full_name و role من staff/customer و permissions)، team.review_request (payload: request_id و approved و permissions)، team.verify_customer (payload: user_id أو full_name و verified).',
-    'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. استخدم لوحة ألوان مفهومة: أزرق فاتح #7CC8F2، أزرق سماوي #38BDF8، أزرق داكن #2563EB، أخضر #16A34A، ذهبي #D4A017، أسود #111827، أبيض #FFFFFF. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
+    'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. ثيم الموقع الحالي Cyan & Ice: سماوي #06B6D4، سماوي فاتح #67E8F9، جليدي #CFFAFE، خلفية فاتحة #F0FDFF، ونص داكن #164E63. استخدم هذه الدرجات عند طلب ألوان الموقع. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
     'لا تنشئ action إلا إذا كان المستخدم يطلب تغييرًا واضحًا وكل بيانات الهدف المطلوبة موجودة في المحادثة. لا تخترع معرّفات أو أسماء منتجات أو طلبات أو موظفين. إذا كانت المعلومة ناقصة أو الهدف غير محدد بدقة، اسأل سؤالًا واحدًا واجعل action=null.',
     'لا تقترح حذف بيانات أو تغيير دور owner أو تعديل صلاحياتك أو تجاوز صلاحيات المستخدم. إجراءات الفريق والاعتماد للمالك فقط. موظف المنتجات لا ينفذ إلا المنتجات، وموظف الطلبات لا ينفذ إلا الطلبات، وموظف الإعدادات لا ينفذ إلا الإعدادات.',
-    needsPriceSearch ? 'لو السؤال عن مقارنة أسعار المتاجر، وضّح إنك لا تتحقق من أسعار المنافسين لحظيًا، ولا تخترع أسعارًا أو روابط.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ.'
+    needsPriceSearch ? 'استخدم أداة بحث الويب المرفقة عند مقارنة أسعار المتاجر، واذكر اسم المتجر والسعر والعملة وتاريخ التحقق ورابط المصدر لكل سعر. قارن المنتج المطابق فقط، وميّز اختلاف العبوة أو التركيز، ولا تملأ أي سعر غير موجود أو تستنتج سعرًا من مصدر غير واضح.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ.'
   ].join('\n');
 }
 
@@ -210,13 +285,18 @@ async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
   return JSON.parse(text);
 }
 
-function extractSources(result) {
-  return (result?.steps || [])
+function extractSources(result, answer = '') {
+  const annotated = (result?.steps || [])
     .filter((step) => step.type === 'model_output')
     .flatMap((step) => step.content || [])
     .flatMap((part) => part.annotations || [])
     .filter((annotation) => annotation.type === 'url_citation' && /^https?:\/\//i.test(annotation.url || ''))
     .map((annotation) => ({ title: String(annotation.title || 'مصدر'), url: annotation.url }))
+    .filter((source, index, all) => all.findIndex((item) => item.url === source.url) === index)
+    .slice(0, 10);
+  const linked = [...String(answer).matchAll(/\[([^\]]{1,120})\]\((https?:\/\/[^)\s]+)\)/g)]
+    .map((match) => ({ title: match[1], url: match[2] }));
+  return [...annotated, ...linked]
     .filter((source, index, all) => all.findIndex((item) => item.url === source.url) === index)
     .slice(0, 10);
 }
@@ -273,7 +353,11 @@ export default async function handler(request, response) {
       if (!canUseAdminDomains(access, intent.domains)) {
         return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
       }
-      context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access) };
+      const adminQuery = messages.at(-1).content;
+      const shouldReadAdminData = /كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|المخفي|مخفية|مخفي|hidden|list|count|report|تقارير|تقرير/i.test(adminQuery);
+      const readDomains = intent.domains.length ? intent.domains : allowedAdminDomains(access);
+      const liveData = shouldReadAdminData ? await loadAdminReadContext(request, access, readDomains, adminQuery) : {};
+      context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access), live_data: liveData };
     } else {
       let catalog = [];
       try {
@@ -286,6 +370,7 @@ export default async function handler(request, response) {
     }
 
     const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);
+    const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).content));
     const providerResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -304,6 +389,7 @@ export default async function handler(request, response) {
         temperature: 0.3,
         max_tokens: 900,
         ...(mode === 'admin' ? { response_format: { type: 'json_object' } } : {}),
+        ...(needsWebSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
       }),
       signal: AbortSignal.timeout(25000),
     });
@@ -401,7 +487,7 @@ export default async function handler(request, response) {
           return send(response, 503, { error: 'سجل تدقيق المساعد غير متاح مؤقتًا؛ لم يتم عرض إجراء قابل للتنفيذ.' });
         }
       }
-      return send(response, 200, { answer: safeAnswer, action, sources: [] });
+      return send(response, 200, { answer: safeAnswer, action, sources: extractSources(result, safeAnswer) });
     }
     return send(response, 200, { answer, sources: [] });
   } catch (error) {

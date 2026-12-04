@@ -272,7 +272,11 @@ async function executeAction(base, key, token, action) {
     }
     const updated = await supabaseRequest(base, key, token, 'rest/v1/products?id=eq.' + row.id, 'PATCH', changes);
     if (!Array.isArray(updated) || updated.length !== 1) throw new Error('لم أستطع التحقق من حفظ تعديل المنتج.');
-    return { summary: 'تم حفظ تعديل المنتج ' + updated[0].name_ar + '.', result: updated[0] };
+    if (changes.is_active === true && updated[0].is_active !== true) throw new Error('لم أستطع تأكيد نشر المنتج وظهوره بعد التحديث.');
+    const summary = changes.is_active === true
+      ? 'تم نشر المنتج ' + updated[0].name_ar + ' والتحقق من أن حالته أصبحت ظاهرة.'
+      : 'تم حفظ تعديل المنتج ' + updated[0].name_ar + '.';
+    return { summary, result: updated[0] };
   }
   if (action.type === 'product.create') {
     const created = await supabaseRequest(base, key, token, 'rest/v1/products', 'POST', p.changes);

@@ -132,7 +132,7 @@ test('customer chat continues when the public catalog lookup is temporarily unav
   }
 });
 
-test('admin price comparison does not invent external store prices in free mode', async () => {
+test('admin price comparison uses live web search and never invents external prices', async () => {
   const originalFetch = globalThis.fetch;
   process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
@@ -144,7 +144,7 @@ test('admin price comparison does not invent external store prices in free mode'
     if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
     if (target.includes('/api/v1/chat/completions')) {
       openRouterBody = JSON.parse(options.body);
-      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'سعر الكتالوج هو ١٢٠ جنيه، ومش هخمن أسعار المتاجر.', action: null }) } }] }) };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'سعر الكتالوج هو ١٢٠ جنيه، ووجدت [متجر تجريبي](https://shop.example/product) بسعر منشور.', action: null }) } }] }) };
     }
     throw new Error('Unexpected external request');
   };
@@ -157,8 +157,10 @@ test('admin price comparison does not invent external store prices in free mode'
     }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(openRouterBody.model, 'openrouter/free');
-    assert.match(openRouterBody.messages[0].content, /لا تتحقق من أسعار المنافسين لحظيًا/);
-    assert.deepEqual(response.json().sources, []);
+    assert.equal(openRouterBody.tools[0].type, 'openrouter:web_search');
+    assert.equal(openRouterBody.tools[0].parameters.max_results, 5);
+    assert.match(openRouterBody.messages[0].content, /أداة بحث الويب المرفقة/);
+    assert.deepEqual(response.json().sources, [{ title: 'متجر تجريبي', url: 'https://shop.example/product' }]);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -224,7 +226,8 @@ test('admin assistant returns a validated action proposal but does not execute i
     assert.equal(response.json().action.payload.changes.price, 120);
     assert.equal(providerBody.response_format.type, 'json_object');
     assert.match(providerBody.messages[0].content, /لا تطلب من المستخدم أبدًا كتابة كود HEX/);
-    assert.match(providerBody.messages[0].content, /أزرق فاتح #7CC8F2/);
+    assert.match(providerBody.messages[0].content, /Cyan & Ice/);
+    assert.match(providerBody.messages[0].content, /سماوي #06B6D4/);
     assert.match(providerBody.messages[0].content, /المالك يستطيع طرح الأسئلة العامة والخارجية بحرية/);
   } finally {
     globalThis.fetch = originalFetch;
@@ -409,6 +412,91 @@ test('admin AI makes exactly one repair attempt when the first JSON response is 
     assert.equal(response.json().answer, 'تم توضيح المطلوب.');
     assert.equal(response.json().action, null);
     assert.equal(providerCalls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('admin AI lists hidden products and exact counts using the owner session and RLS', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerBody;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/products')) {
+      const isList = target.includes('name_ar');
+      const count = target.includes('is_active=eq.false') ? 2 : target.includes('is_active=eq.true') ? 2 : 4;
+      return {
+        ok: true, status: 200,
+        headers: { get: (name) => name === 'content-range' ? `0-0/${count}` : null },
+        json: async () => isList ? [{ name_ar: 'منتج مخفي', code: 'H-001', stock: 0 }] : [{ id: 'row-1' }],
+      };
+    }
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBody = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'وجدت منتجًا مخفيًا.', action: null }) } }] }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اعرض المنتجات المخفية' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    const system = providerBody.messages[0].content;
+    assert.match(system, /"total":4/);
+    assert.match(system, /"hidden":2/);
+    assert.match(system, /منتج مخفي/);
+    assert.match(system, /H-001/);
+    assert.equal(calls.filter((call) => call.target.includes('/rest/v1/products')).length, 4);
+    assert.ok(calls.filter((call) => call.target.includes('/rest/v1/products')).every((call) => call.options.headers.Authorization === 'Bearer owner-token'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('admin AI distinguishes unavailable report records from real order counts', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerBody;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/orders')) return {
+      ok: true, status: 200,
+      headers: { get: (name) => name === 'content-range' ? '0-0/4' : null },
+      json: async () => [{ id: 'order-1' }],
+    };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBody = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'لا يوجد جدول تقارير مستقل حاليًا.', action: null }) } }] }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'كم تقرير مسجلين؟' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(providerBody.messages[0].content, /"available":false/);
+    assert.match(providerBody.messages[0].content, /"total":4/);
+    assert.match(providerBody.messages[0].content, /لا يوجد جدول تقارير مستقل/);
   } finally {
     globalThis.fetch = originalFetch;
   }

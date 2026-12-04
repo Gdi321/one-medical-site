@@ -21,7 +21,7 @@ const toastEl = document.querySelector('#toast');
 const currency = new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 2 });
 const esc = (value = '') => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => currency.format(Number(n || 0));
-const placeholder = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420"><rect width="600" height="420" fill="#eff6fa"/><circle cx="300" cy="185" r="70" fill="#dcecf2"/><path d="M280 150h40v70h-40zM265 165h70v40h-70z" fill="#48b3ae"/><text x="300" y="315" text-anchor="middle" font-family="Arial" font-size="22" fill="#688394">صورة المنتج</text></svg>');
+const placeholder = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420"><rect width="600" height="420" fill="#eff6fa"/><circle cx="300" cy="185" r="70" fill="#dcecf2"/><path d="M280 150h40v70h-40zM265 165h70v40h-70z" fill="#06b6d4"/><text x="300" y="315" text-anchor="middle" font-family="Arial" font-size="22" fill="#688394">صورة المنتج</text></svg>');
 
 function applySearchMetadata() {
   const routeParts = window.location.pathname.split('/').filter(Boolean);
@@ -895,7 +895,25 @@ function renderAssistantThread(mode = 'admin') {
   if (!container) return;
   const messages = assistantMessages[mode] || [];
   if (!messages.length) return;
-  container.innerHTML = messages.map((item, index) => `<div class="ai-message ${item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant'}">${esc(item.content)}${mode === 'admin' && item.action ? `<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>${esc(item.action.summary || 'تعديل في لوحة الإدارة')}</p><details><summary>تفاصيل التعديل</summary><pre>${esc(JSON.stringify(item.action.payload, null, 2))}</pre></details>${item.actionStatus === 'done' ? '<span class="ai-action-status">تم التنفيذ والتحقق من الحفظ</span>' : `<div class="ai-action-buttons"><button class="button button-primary" type="button" data-action="ai-confirm" data-message-index="${index}">موافقة وتنفيذ</button><button class="button button-soft" type="button" data-action="ai-cancel" data-message-index="${index}">إلغاء</button></div>`}</div>` : ''}</div>`).join('');
+  container.innerHTML = messages.map((item, index) => {
+    const sources = mode === 'admin' && Array.isArray(item.sources)
+      ? item.sources.filter((source) => /^https?:\/\//i.test(String(source?.url || ''))).slice(0, 10)
+      : [];
+    const sourceMarkup = sources.length
+      ? '<div class="ai-sources"><b>المصادر</b><ul>' + sources.map((source) =>
+          '<li><a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(source.title || source.url) + '</a></li>'
+        ).join('') + '</ul></div>'
+      : '';
+    return '<div class="ai-message ' + (item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant') + '">' +
+      esc(String(item.content || '').replace(/\[([^\]]+)\]\(https?:\/\/[^)\s]+\)/g, '$1')) + sourceMarkup +
+      (mode === 'admin' && item.action ? '<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>' +
+        esc(item.action.summary || 'تعديل في لوحة الإدارة') + '</p>' +
+        '<details><summary>تفاصيل التعديل</summary><pre>' + esc(JSON.stringify(item.action.payload, null, 2)) +
+        '</pre></details>' +
+        (item.actionStatus === 'done' ? '<span class="ai-action-status">تم التنفيذ والتحقق من الحفظ</span>' :
+          '<div class="ai-action-buttons"><button class="button button-primary" type="button" data-action="ai-confirm" data-message-index="' + index + '">موافقة وتنفيذ</button><button class="button button-soft" type="button" data-action="ai-cancel" data-message-index="' + index + '">إلغاء</button></div>') +
+        '</div>' : '') + '</div>';
+  }).join('');
   container.scrollTop = container.scrollHeight;
 }
 
@@ -978,7 +996,7 @@ async function onAssistantSubmit(event) {
     } else {
       const result = await response.json().catch(() => ({}));
       if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
-      assistantMessages[mode].push({ role: 'assistant', content: result.answer, action: result.action || null });
+      assistantMessages[mode].push({ role: 'assistant', content: result.answer, action: result.action || null, sources: Array.isArray(result.sources) ? result.sources : [] });
     }
   } catch (error) {
     if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
