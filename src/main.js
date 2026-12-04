@@ -231,7 +231,7 @@ function siteShell() {
   app.innerHTML = `<div class="announcement"><span class="announcement-dot"></span> ${esc(settings.announcement || 'عناية بالبشرة والتجميل والمستلزمات الطبية من One Medical')}</div>
     <header class="site-header"><a class="brand" href="#home" aria-label="الصفحة الرئيسية">${brandLogoMarkup()}<span><b data-company-name>${esc(name)}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a>
       <nav class="main-nav" aria-label="التنقل الرئيسي"><a href="#home">الرئيسية</a><a href="#catalog">المنتجات</a><a href="#offers">العروض</a><a href="#about">عن الشركة</a><a href="#contact">تواصل معنا</a></nav>
-      <div class="header-actions"><button class="button button-ghost header-login-shortcut" data-action="auth-open">تسجيل الدخول</button><button class="button button-ghost admin-login-shortcut" data-action="admin-open">دخول الإدارة</button><button class="cart-button" data-action="cart-open" aria-label="سلة الطلبات">${icons.bag}<span>طلباتي</span><i data-cart-count hidden>0</i></button><button class="menu-toggle" data-action="menu-toggle" aria-label="القائمة">☰</button></div>
+      <div class="header-actions">${whatsappUrl() ? `<a class="button button-ghost header-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer">${icons.whatsapp}<span>دردشة واتساب</span></a>` : ''}<button class="button button-ghost header-login-shortcut" data-action="auth-open">تسجيل الدخول</button><button class="button button-ghost admin-login-shortcut" data-action="admin-open">دخول الإدارة</button><button class="cart-button" data-action="cart-open" aria-label="سلة الطلبات">${icons.bag}<span>طلباتي</span><i data-cart-count hidden>0</i></button><button class="menu-toggle" data-action="menu-toggle" aria-label="القائمة">☰</button></div>
     </header>
     <main id="home">
       <section class="hero ${settings.hero_text_side==='left'?'hero-text-left':''}" data-site-section="hero" style="${siteSectionStyle('hero')}"><div class="hero-copy"><span class="eyebrow"><span class="eyebrow-line"></span> ${esc(settings.hero_eyebrow||'عناية وجمال واحتياجات صيدلية')}</span><h1>${esc(tagline)}<br><em>${esc(heroHighlight)}</em></h1><p>${esc(heroIntro)}</p>
@@ -252,7 +252,7 @@ function siteShell() {
       <section class="contact-section" data-site-section="contact" id="contact" style="${siteSectionStyle('contact')}"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${esc(settings.contact_eyebrow||'تواصل معنا')}</span><h2>${esc(settings.contact_heading||'محتاج تعرف')} <em>${esc(settings.contact_highlight||'تفاصيل أكتر؟')}</em></h2><p>${esc(settings.contact_text || 'اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.')}</p></div><div class="contact-cards"><div class="contact-card"><span class="contact-icon">☎</span><small>الهاتف</small><b>${esc(settings.phone || 'يُضاف من لوحة الإدارة')}</b></div><div class="contact-card"><span class="contact-icon teal">${icons.whatsapp}</span><small>واتساب</small>${whatsappUrl()?`<a href="${esc(whatsappUrl('مرحبًا، أود التواصل معكم.'))}" target="_blank" rel="noopener noreferrer">ابدأ محادثة ↗</a>`:'<b>لا يوجد رقم مسجل</b>'}</div><div class="contact-card"><span class="contact-icon">⌖</span><small>العنوان</small>${companyMapUrl()?`<a href="${companyMapUrl()}" target="_blank" rel="noopener noreferrer">${esc(settings.address || 'عرض الموقع على الخريطة')}</a>`:`<b>${esc(settings.address || 'يُضاف من لوحة الإدارة')}</b>`}</div></div>${companyMapUrl()?`<iframe class="company-map" title="موقع ${esc(settings.company_name || 'الشركة')}" src="https://maps.google.com/maps?q=${Number(settings.location_latitude)},${Number(settings.location_longitude)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:''}</section>
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p><button class="text-link" data-action="admin-open">دخول الإدارة <span>←</span></button></footer>
     ${whatsappUrl() ? `<a class="floating-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">${icons.whatsapp}<span>تواصل معنا</span></a>` : ''}
-    <button class="customer-ai-launcher" type="button" data-action="customer-chat-open" aria-controls="customer-ai-widget" aria-expanded="false">اسأل One Medical</button>
+    <button class="customer-ai-launcher" type="button" data-action="customer-chat-open" aria-controls="customer-ai-widget" aria-expanded="false"><span class="ai-sparkle-icon">✦</span><span>اسأل One Medical AI</span></button>
     <section class="customer-ai-widget" id="customer-ai-widget" role="dialog" aria-label="مساعد العملاء" aria-modal="false" aria-hidden="true" hidden>
       <div class="customer-ai-head"><div><b>مساعد One Medical</b><small>مساعدك للمنتجات والخدمات والطلبات</small></div><button class="close-button" type="button" data-action="customer-chat-close" aria-label="إغلاق المحادثة">×</button></div>
       <div class="ai-chat-messages customer-ai-messages" id="customer-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بيك في One Medical. اسألني عن المنتجات أو العروض أو طريقة الطلب، وهساعدك بالمعلومات المتاحة.</div></div>
@@ -274,9 +274,62 @@ function siteShell() {
   setupSiteEvents();
 }
 
+function installFloatingWhatsAppDrag() {
+  const button = document.querySelector('.floating-whatsapp');
+  if (!button || button.dataset.dragReady === 'true') return;
+  button.dataset.dragReady = 'true';
+  try {
+    const saved = JSON.parse(localStorage.getItem('one-medical-whatsapp-position') || 'null');
+    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+      button.style.left = saved.left + 'px';
+      button.style.top = saved.top + 'px';
+      button.style.right = 'auto';
+      button.style.bottom = 'auto';
+    }
+  } catch { /* Ignore invalid saved positions. */ }
+  let pointerId = null, startX = 0, startY = 0, originX = 0, originY = 0, moved = false;
+  button.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const rect = button.getBoundingClientRect();
+    pointerId = event.pointerId; startX = event.clientX; startY = event.clientY;
+    originX = rect.left; originY = rect.top; moved = false;
+    button.setPointerCapture?.(event.pointerId);
+  });
+  button.addEventListener('pointermove', (event) => {
+    if (pointerId !== event.pointerId) return;
+    const dx = event.clientX - startX, dy = event.clientY - startY;
+    if (!moved && Math.hypot(dx, dy) < 7) return;
+    moved = true; event.preventDefault();
+    const maxLeft = Math.max(0, window.innerWidth - button.offsetWidth);
+    const maxTop = Math.max(0, window.innerHeight - button.offsetHeight);
+    button.style.left = Math.min(maxLeft, Math.max(0, originX + dx)) + 'px';
+    button.style.top = Math.min(maxTop, Math.max(0, originY + dy)) + 'px';
+    button.style.right = 'auto'; button.style.bottom = 'auto';
+  });
+  const finish = (event) => {
+    if (pointerId !== event.pointerId) return;
+    if (moved) {
+      try {
+        const rect = button.getBoundingClientRect();
+        localStorage.setItem('one-medical-whatsapp-position', JSON.stringify({ left: rect.left, top: rect.top }));
+      } catch { /* Storage may be unavailable. */ }
+      button.dataset.dragged = 'true';
+    }
+    pointerId = null;
+  };
+  button.addEventListener('pointerup', finish);
+  button.addEventListener('pointercancel', finish);
+  button.addEventListener('click', (event) => {
+    if (button.dataset.dragged === 'true') {
+      event.preventDefault(); event.stopPropagation(); button.dataset.dragged = 'false';
+    }
+  }, true);
+}
+
 function setupSiteEvents() {
   if (!siteClickInstalled) { app.addEventListener('click', onSiteClick); siteClickInstalled = true; }
   installAssistantSubmitHandler();
+  installFloatingWhatsAppDrag();
   document.querySelector('#category-pills')?.addEventListener('click', (e) => {
     const pill = e.target.closest('[data-category]');
     if (!pill) return;
@@ -763,14 +816,14 @@ async function renderAdmin() {
 }
 function can(permission) { if (permission === 'users.manage') return profile?.role === 'owner'; if (permission === 'ai.access') return profile?.role === 'owner' || (profile?.role === 'staff' && (profile.staff_permissions || []).some((item) => ['products.manage','orders.manage','settings.manage'].includes(item))); return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission); }
 function adminNav() {
-  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage'],['ai','مساعد الإدارة','ai.access']];
+  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
   return items.filter(([, , perm]) => can(perm)).map(([id,label]) => `<button class="admin-tab ${adminTab === id ? 'active' : ''}" data-action="admin-tab" data-tab="${id}">${label}${id === 'orders' && activeOrders.length ? `<i>${activeOrders.length}</i>` : ''}</button>`).join('');
 }
 async function renderAdminTab() {
   const content = document.querySelector('#admin-content');
   if (!content) return;
   if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage',ai:'ai.access'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
-  content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
+  content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-welcome-side">${can('ai.access') ? '<button class="admin-ai-entry" type="button" data-action="admin-ai-open"><span class="admin-ai-entry-icon">✦</span><span><b>One Medical في خدمتك في الإدارة</b><small>مساعد الذكاء الاصطناعي للإدارة</small></span></button>' : ''}<div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
   try {
     if (adminTab === 'dashboard') await renderDashboardPanel();
     if (adminTab === 'activity') await renderActivityPanel();
@@ -1293,6 +1346,7 @@ async function onAdminClick(e) {
     }
     return;
   }
+  if (b.dataset.action === 'admin-ai-open') { if (!can('ai.access')) { showToast('حسابك لا يملك صلاحية استخدام مساعد الإدارة.', 'error'); return; } adminTab = 'ai'; await renderAdminTab(); return; }
   if (b.dataset.action === 'admin-back') { location.hash=''; siteShell(); await runSearch(''); await renderOffers(); }
   if (b.dataset.action === 'admin-login') {
     if (!isConfigured) return;
