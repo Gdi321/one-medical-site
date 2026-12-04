@@ -223,3 +223,45 @@ test('product discount must stay below its regular price', () => {
     payload: { product_name: 'منتج', changes: { price: 100, discount_price: 110 } },
   }));
 });
+
+
+test('approved hidden-product publication verifies the returned active state', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.com';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target.endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/products?select=')) return {
+      ok: true, status: 200,
+      json: async () => [{ id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج مخفي', code: 'H-001', price: 90, is_active: false }],
+    };
+    if (target.includes('/rest/v1/products?id=eq.')) return {
+      ok: true, status: 200,
+      json: async () => [{ id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج مخفي', code: 'H-001', price: 90, is_active: true }],
+    };
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-session' },
+      body: { action: { type: 'product.update', payload: { product_code: 'H-001', changes: { is_active: true } } } },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().ok, true);
+    assert.match(response.json().summary, /التحقق من أن حالته أصبحت ظاهرة/);
+    const patch = calls.find((call) => call.target.includes('/rest/v1/products?id=eq.'));
+    assert.equal(JSON.parse(patch.options.body).is_active, true);
+    assert.equal(patch.options.headers.Authorization, 'Bearer owner-session');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
