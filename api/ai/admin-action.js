@@ -1,3 +1,5 @@
+import { readAdminAuditEvents, writeAdminAuditEvent } from './audit-store.js';
+
 const DOMAIN_PERMISSION = {
   products: 'products.manage',
   orders: 'orders.manage',
@@ -355,9 +357,24 @@ export default async function handler(request, response) {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.end(JSON.stringify(payload));
   };
-  if (request.method !== 'POST') {
-    response.setHeader('Allow', 'POST');
+  if (!['GET', 'POST'].includes(request.method)) {
+    response.setHeader('Allow', 'GET, POST');
     return send(405, { error: 'الطريقة دي مش مدعومة.' });
+  }
+  const token = String(request.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
+  const base = process.env.VITE_SUPABASE_URL;
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!token || !base || !key) return send(401, { error: 'انتهت الجلسة أو إعدادات الخدمة غير مكتملة.' });
+  if (request.method === 'GET') {
+    try {
+      const auth = await supabaseRequest(base, key, token, 'auth/v1/user');
+      if (!auth?.id) return send(401, { error: 'الجلسة غير صالحة.' });
+      const profiles = await supabaseRequest(base, key, token, 'rest/v1/profiles?select=role&id=eq.' + encodeURIComponent(auth.id) + '&limit=1');
+      if (!Array.isArray(profiles) || profiles[0]?.role !== 'owner') return send(403, { error: 'سجل التدقيق متاح لمالك الموقع فقط.' });
+      return send(200, { events: await readAdminAuditEvents(100) });
+    } catch {
+      return send(503, { error: 'تعذر تحميل سجل تدقيق المساعد مؤقتًا.' });
+    }
   }
   let body;
   try { body = typeof request.body === 'string' ? JSON.parse(request.body) : request.body; }
@@ -366,10 +383,7 @@ export default async function handler(request, response) {
   try { action = validateAdminAction(body?.action); }
   catch (error) { return send(400, { error: error.message }); }
 
-  const token = String(request.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
-  const base = process.env.VITE_SUPABASE_URL;
-  const key = process.env.VITE_SUPABASE_ANON_KEY;
-  if (!token || !base || !key) return send(401, { error: 'انتهت الجلسة أو إعدادات الخدمة غير مكتملة.' });
+  if (body?.event && body.event !== 'cancelled') return send(400, { error: 'نوع حدث التدقيق غير صحيح.' });
 
   try {
     const auth = await supabaseRequest(base, key, token, 'auth/v1/user');
@@ -382,8 +396,29 @@ export default async function handler(request, response) {
       (domain !== 'team' && profile.role === 'staff' &&
         Array.isArray(profile.staff_permissions) && profile.staff_permissions.includes(DOMAIN_PERMISSION[domain]));
     if (!permitted) return send(403, { error: 'لا تملك صلاحية تنفيذ هذا الإجراء.' });
-    const result = await executeAction(base, key, token, action);
-    return send(200, { ok: true, summary: result.summary });
+    if (body.event === 'cancelled') {
+      try {
+        await writeAdminAuditEvent({ actorId: auth.id, actorRole: profile.role, event: 'cancelled', action });
+        return send(200, { ok: true, summary: 'تم تسجيل إلغاء الإجراء.' });
+      } catch {
+        return send(503, { error: 'تعذر تسجيل إلغاء الإجراء في سجل التدقيق.' });
+      }
+    }
+    try {
+      await writeAdminAuditEvent({ actorId: auth.id, actorRole: profile.role, event: 'approved', action });
+    } catch {
+      return send(503, { error: 'تعذر تسجيل الموافقة في سجل التدقيق؛ لم يتم تنفيذ الإجراء.' });
+    }
+    try {
+      const result = await executeAction(base, key, token, action);
+      try { await writeAdminAuditEvent({ actorId: auth.id, actorRole: profile.role, event: 'executed', action }); }
+      catch { console.error('One Medical admin action completed but audit outcome could not be recorded', action.type); }
+      return send(200, { ok: true, summary: result.summary });
+    } catch (executionError) {
+      try { await writeAdminAuditEvent({ actorId: auth.id, actorRole: profile.role, event: 'failed', action }); }
+      catch { console.error('One Medical admin action failure could not be recorded in audit log', action.type); }
+      throw executionError;
+    }
   } catch (error) {
     console.error('One Medical admin action failed', action.type, error?.name || 'Error');
     return send(400, { error: error.message || 'تعذر تنفيذ الإجراء.' });

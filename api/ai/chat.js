@@ -1,6 +1,7 @@
-import { classifyAdminDomains, canUseAdminDomains, allowedAdminDomains } from './permissions.js';
+import { parseAdminIntent, canUseAdminDomains, allowedAdminDomains } from './permissions.js';
 import { validateAdminAction } from './admin-action.js';
 import { enforceAiRateLimit } from './rate-limit.js';
+import { writeAdminAuditEvent } from './audit-store.js';
 
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
@@ -75,7 +76,7 @@ async function authorizeAdmin(request) {
     (profile.role === 'staff' && permissions.some((permission) =>
       ['products.manage', 'orders.manage', 'settings.manage'].includes(permission)
     ));
-  return allowed ? { ok: true, role: profile.role, permissions } : { ok: false, status: 403 };
+  return allowed ? { ok: true, id: auth.data.id, role: profile.role, permissions } : { ok: false, status: 403 };
 }
 
 async function loadPublicCatalogContext(query) {
@@ -179,6 +180,36 @@ function extractText(result) {
   return String(result?.choices?.[0]?.message?.content || '').trim();
 }
 
+async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
+  const repairResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
+      'HTTP-Referer': process.env.PUBLIC_APP_URL || 'https://one-medical-site.vercel.app',
+      'X-Title': 'One Medical',
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      response_format: { type: 'json_object' },
+      temperature: 0,
+      max_tokens: 900,
+      messages: [
+        { role: 'system', content: systemPrompt('admin', context, needsPriceSearch) },
+        ...messages.map(({ role, content }) => ({ role, content })),
+        { role: 'assistant', content: String(rawAnswer).slice(0, 6000) },
+        { role: 'user', content: 'أصلح تنسيق ردك السابق مرة واحدة فقط. أعد كائن JSON صالحًا فقط بالمفاتيح answer و action، دون إضافة أي إجراء جديد أو تغيير معنى الإجراء المقترح. إذا تعذر التأكد من صحة الإجراء، اجعل action=null.' },
+      ],
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!repairResponse.ok) throw new Error('ADMIN_JSON_REPAIR_FAILED');
+  const repaired = await repairResponse.json().catch(() => null);
+  const text = extractText(repaired);
+  if (!text) throw new Error('ADMIN_JSON_REPAIR_EMPTY');
+  return JSON.parse(text);
+}
+
 function extractSources(result) {
   return (result?.steps || [])
     .filter((step) => step.type === 'model_output')
@@ -226,11 +257,20 @@ export default async function handler(request, response) {
       }
     }
     let context = [];
+    let adminActor = null;
     if (mode === 'admin') {
       const access = await authorizeAdmin(request);
       if (!access.ok) return send(response, access.status, { error: 'مش مسموح للحساب ده يستخدم مساعد الإدارة.' });
-      const requestedDomains = classifyAdminDomains(messages.at(-1).content);
-      if (!canUseAdminDomains(access, requestedDomains)) {
+      adminActor = { id: access.id, role: access.role };
+      const intent = parseAdminIntent(messages.at(-1).content);
+      if (intent.needsClarification) {
+        return send(response, 200, {
+          answer: 'تقصد تعدّل إيه تحديدًا؟ وضّحلي هل التغيير خاص بالمنتجات أو الطلبات أو إعدادات الموقع أو فريق العمل.',
+          action: null,
+          sources: [],
+        });
+      }
+      if (!canUseAdminDomains(access, intent.domains)) {
         return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
       }
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access) };
@@ -328,7 +368,22 @@ export default async function handler(request, response) {
     if (!answer) return send(response, 502, { error: 'الرد اتأخر ومكتملش. جرّب تبعت السؤال تاني.' });
     if (mode === 'admin') {
       let parsed;
-      try { parsed = JSON.parse(answer); } catch { return send(response, 200, { answer, action: null, sources: [] }); }
+      try {
+        parsed = JSON.parse(answer);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.answer !== 'string') {
+          throw new Error('ADMIN_JSON_SCHEMA_INVALID');
+        }
+      } catch {
+        try {
+          parsed = await repairAdminJson(answer, messages, context, needsPriceSearch);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.answer !== 'string') {
+            throw new Error('ADMIN_JSON_REPAIR_SCHEMA_INVALID');
+          }
+        } catch (repairError) {
+          console.error('One Medical admin JSON repair failed', repairError?.name || 'Error');
+          return send(response, 502, { error: 'تعذر تجهيز رد إداري منسق بشكل آمن. أعد صياغة الطلب وحاول مرة أخرى.' });
+        }
+      }
       const safeAnswer = typeof parsed.answer === 'string' && parsed.answer.trim() ? parsed.answer.trim().slice(0, 1800) : 'محتاج توضيح إضافي قبل اقتراح الإجراء.';
       let action = null;
       if (parsed.action) {
@@ -336,6 +391,14 @@ export default async function handler(request, response) {
           action = { ...validateAdminAction(parsed.action), summary: String(parsed.action.summary || safeAnswer).slice(0, 400) };
         } catch {
           action = null;
+        }
+      }
+      if (action) {
+        try {
+          await writeAdminAuditEvent({ actorId: adminActor?.id, actorRole: adminActor?.role, event: 'proposed', action });
+        } catch {
+          console.error('One Medical admin audit unavailable for proposed action');
+          return send(response, 503, { error: 'سجل تدقيق المساعد غير متاح مؤقتًا؛ لم يتم عرض إجراء قابل للتنفيذ.' });
         }
       }
       return send(response, 200, { answer: safeAnswer, action, sources: [] });

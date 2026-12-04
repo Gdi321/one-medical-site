@@ -36,3 +36,26 @@ test('assistant classifies settings, products, orders, and team intents', () => 
   assert.deepEqual(classifyAdminDomains('حدّث حالة الطلب'), ['orders']);
   assert.deepEqual(classifyAdminDomains('اعتمد حساب الموظف وحدّث صلاحياته'), ['team']);
 });
+
+test('structured intent parser recognizes colloquial Arabic and English requests', async () => {
+  const { parseAdminIntent } = await import('../api/ai/permissions.js');
+  assert.deepEqual(parseAdminIntent('ظبطلي مخزون المنتج وزوّد الكمية').domains, ['products']);
+  assert.deepEqual(parseAdminIntent('غيّر حالة الأوردر للتجهيز').domains, ['orders']);
+  assert.deepEqual(parseAdminIntent('change the website logo').domains, ['settings']);
+  assert.deepEqual(parseAdminIntent('اعتمد حساب الموظف').domains, ['team']);
+});
+
+test('ambiguous mutation requests ask for clarification instead of silently passing as domain-free', async () => {
+  const { parseAdminIntent } = await import('../api/ai/permissions.js');
+  const intent = parseAdminIntent('عدّل ده');
+  assert.equal(intent.actionRequested, true);
+  assert.equal(intent.needsClarification, true);
+  assert.equal(parseAdminIntent('ظبطلي ده').needsClarification, true);
+  assert.deepEqual(intent.domains, []);
+  assert.equal(parseAdminIntent('اشرحلي طريقة عمل الموقع').needsClarification, false);
+});
+
+test('cross-domain requests retain every detected permission domain', async () => {
+  const { parseAdminIntent } = await import('../api/ai/permissions.js');
+  assert.deepEqual(parseAdminIntent('عدّل المنتج وغيّر حالة الطلب').domains.sort(), ['orders', 'products']);
+});

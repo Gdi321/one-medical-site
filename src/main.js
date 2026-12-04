@@ -1357,7 +1357,17 @@ async function onAdminClick(e) {
   const b = e.target.closest('[data-action]'); if (!b) return;
   if (b.dataset.action === 'ai-cancel') {
     const item = assistantMessages.admin[Number(b.dataset.messageIndex)];
-    if (item?.action) { item.action = null; item.content += '\\n\\nتم إلغاء الإجراء بناءً على طلبك.'; renderAssistantThread(); }
+    if (item?.action) {
+      const action = item.action;
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (token) await fetch('/api/ai/admin-action', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ event: 'cancelled', action }) });
+      } catch { /* Cancellation remains available even if audit logging is temporarily unavailable. */ }
+      item.action = null;
+      item.content += '\\n\\nتم إلغاء الإجراء بناءً على طلبك.';
+      renderAssistantThread();
+    }
     return;
   }
   if (b.dataset.action === 'ai-confirm') {
