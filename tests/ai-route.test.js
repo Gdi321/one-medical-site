@@ -132,7 +132,7 @@ test('customer chat continues when the public catalog lookup is temporarily unav
   }
 });
 
-test('admin price comparison does not invent external store prices in free mode', async () => {
+test('admin price comparison uses live web search and never invents external prices', async () => {
   const originalFetch = globalThis.fetch;
   process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
@@ -157,7 +157,9 @@ test('admin price comparison does not invent external store prices in free mode'
     }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(openRouterBody.model, 'openrouter/free');
-    assert.match(openRouterBody.messages[0].content, /لا تتحقق من أسعار المنافسين لحظيًا/);
+    assert.equal(openRouterBody.tools[0].type, 'openrouter:web_search');
+    assert.equal(openRouterBody.tools[0].parameters.max_results, 5);
+    assert.match(openRouterBody.messages[0].content, /أداة بحث الويب المرفقة/);
     assert.deepEqual(response.json().sources, []);
   } finally {
     globalThis.fetch = originalFetch;
