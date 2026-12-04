@@ -181,7 +181,11 @@ export function validateAdminAction(action) {
         } else {
           const max = key === 'about_text' || key === 'contact_text' || key === 'hero_intro' ? 2000 : key === 'address' ? 300 : 500;
           if (typeof value !== 'string' || value.length > max) throw new Error('قيمة الإعداد ' + key + ' غير صحيحة.');
-          changes[key] = value.trim();
+          const clean = value.trim();
+          if (key === 'email' && clean && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(clean)) throw new Error('البريد الإلكتروني غير صحيح.');
+          if (key === 'phone' && clean && !/^[+0-9 ()-]{6,25}$/.test(clean)) throw new Error('رقم الهاتف غير صحيح.');
+          if (key === 'whatsapp_number' && clean && !/^[+0-9 ()-]{8,25}$/.test(clean)) throw new Error('رقم واتساب غير صحيح.');
+          changes[key] = clean;
         }
       }
       return { type: action.type, payload: { changes } };
@@ -253,6 +257,13 @@ async function executeAction(base, key, token, action) {
       return { summary: 'تم تحديث مخزون ' + row.name_ar + ' إلى ' + p.new_stock + '.', result };
     }
     const changes = { ...p.changes };
+    const effectivePrice = Number(changes.price ?? row.price);
+    if (changes.discount_price !== undefined && changes.discount_price !== null && Number(changes.discount_price) >= effectivePrice) {
+      throw new Error('سعر الخصم يجب أن يكون أقل من السعر الأساسي الحالي.');
+    }
+    if (changes.discount_starts_at && changes.discount_ends_at && Date.parse(changes.discount_starts_at) >= Date.parse(changes.discount_ends_at)) {
+      throw new Error('بداية العرض يجب أن تسبق نهايته.');
+    }
     if (p.category_name) {
       const category = await findSingle(base, key, token, 'categories', 'name_ar', p.category_name, 'id,name_ar');
       changes.category_id = category.id;
