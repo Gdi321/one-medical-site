@@ -6,3 +6,6 @@ dist/
 !.env.example
 .vercel/
 public/ocr/
+
+test-results/
+playwright-report/

@@ -223,6 +223,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .checkout-form input, .checkout-form textarea, .admin-form input, .admin-form textarea, .admin-form select, .inline-form input, .inline-form select { width: 100%; min-height: 36px; padding: 7px 9px; border: 1px solid #dfe9ec; border-radius: 7px; outline: 0; color: #31566b; background: #fff; font-size: 10px; }
 .checkout-form input:focus, .checkout-form textarea:focus, .admin-form input:focus, .admin-form textarea:focus, .admin-form select:focus, .inline-form input:focus { border-color: #76b9bf; box-shadow: 0 0 0 2px #49b5ae19; }
 .checkout-form .full-button { width: 100%; margin-top: 3px; }
+.order-turnstile { display: flex; justify-content: center; min-height: 0; margin: 5px 0; }
 .sign-in-checkout { padding: 8px 0; text-align: center; }
 .sign-in-checkout p { color: #879aa3; font-size: 9px; }
 .sign-in-checkout button { width: 100%; }
@@ -1053,3 +1054,41 @@ input, textarea, select, button { max-width: 100%; }
 }
 
 @media (max-width: 700px) { .header-actions > .header-whatsapp { display: inline-flex !important; } }
+
+
+/* Tablet header: keep the existing compact navigation pattern before the
+   desktop header controls run out of horizontal space. */
+@media (min-width: 701px) and (max-width: 820px) {
+  .site-header { min-height: 67px; padding: 10px 4.5vw; gap: 7px; }
+  .brand { min-width: 0; }
+  .header-actions { gap: 5px; flex-wrap: nowrap; }
+  .header-actions > .button { display: none; }
+  .header-actions > .header-whatsapp,
+  .header-actions > .header-login-shortcut,
+  .header-actions > .admin-login-shortcut {
+    display: inline-flex;
+    min-height: 34px;
+    padding-inline: 9px;
+    font-size: 9px;
+  }
+  .cart-button { width: 39px; justify-content: center; }
+  .cart-button span { display: none; }
+  .cart-button i { right: 0; }
+  .menu-toggle { display: block; width: 34px; }
+  .main-nav {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 7px 5vw 14px;
+    border-bottom: 1px solid var(--line);
+    background: white;
+    box-shadow: 0 12px 20px #14364a10;
+  }
+  .main-nav.nav-open { display: flex; }
+  .main-nav a { padding: 10px 4px; border-bottom: 1px solid #f1f4f5; }
+}

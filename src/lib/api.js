@@ -33,10 +33,19 @@ export async function searchProducts(query, options = {}) {
 }
 
 export async function createOrder(order) {
-  const { data, error } = await requireSupabase().rpc('submit_customer_order', { p_order: order });
-  if (error) throw error;
-  if (data?.error) throw new Error(data.error);
-  return data;
+  const client = requireSupabase();
+  const { data: sessionData } = await client.auth.getSession();
+  const token = sessionData.session?.access_token;
+  const response = await fetch('/api/orders/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify({ order, turnstile_token: order.turnstile_token || '' }),
+    credentials: 'same-origin',
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.error || 'تعذر إرسال الطلب حاليًا. حاول مرة أخرى.');
+  if (result?.error) throw new Error(result.error);
+  return result;
 }
 
 export async function signIn(identifier, password) {
@@ -122,7 +131,7 @@ export function imageUrl(path) {
 }
 
 export function companyLogoUrl(path) {
-  if (!path) return '/images/one-medical-logo.jpg';
+  if (!path) return '/images/one-medical-social.webp';
   if (String(path).startsWith('https://') || String(path).startsWith('http://')) return path;
   const { data } = requireSupabase().storage.from('company-assets').getPublicUrl(path);
   return data.publicUrl;
