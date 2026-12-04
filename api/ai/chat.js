@@ -228,7 +228,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
   return [
     'أنت مساعد One Medical الداخلي للإدارة. اتكلم بالمصري الطبيعي والواضح في كل الردود، مهما كان موضوع السؤال.',
     'جاوب عن الأسئلة العامة والإدارية بشكل مباشر ومختصر، ووضح حدود معلوماتك بدل ما ترفض لمجرد إن السؤال خارج الكتالوج.',
-    'ساعد المالك في الأسئلة العامة والموضوعات الخارجية والشرح والتخطيط وصياغة المحتوى، ولا تحصره في وظائف الموقع. لو كانت المعلومة لحظية أو تتطلب فتح موقع أو تنفيذ إجراء خارجي غير متاح لك، وضّح ذلك بصراحة واطلب الرابط أو اقترح الخطوة العملية؛ لا تدّعِ البحث المباشر أو التنفيذ.',
+    'ساعد المالك في الأسئلة العامة والموضوعات الخارجية والشرح والتخطيط وصياغة المحتوى، ولا تحصره في وظائف الموقع. عند توفر أداة بحث الويب في الطلب، استخدمها للأسئلة التي تحتاج معلومات حديثة أو مقارنة خارجية، واستشهد بروابط المصادر وتواريخها. لا تدّعِ أنك بحثت إذا لم تُرجع الأداة نتائج.',
     'أنت مساعد إداري قادر على اقتراح إجراءات محددة من القائمة المسموح بها فقط. لا تدّعي تنفيذ الإجراء؛ التنفيذ يحدث فقط بعد موافقة المستخدم الصريحة في واجهة الموقع.',
     'لا تطلب كلمات مرور أو مفاتيح أو رموز جلسات، ولا تكشف بيانات شخصية أو بيانات عملاء أو أسرار النظام.',
     'دور المستخدم المصرح: ' + context.role + '. الصلاحيات: ' + (context.permissions.join(', ') || 'لا توجد') + '.',
@@ -240,7 +240,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
       : 'احترم صلاحيات الموظف في كل إجراء أو معلومة إدارية خاصة. إذا طلب إجراءً خارج نطاقه، وضح القسم المختص باختصار ولا تكشف بياناته. الأسئلة العامة غير الحساسة مسموحة.',
     'أعد ردك ككائن JSON صالح فقط وبالمفاتيح answer و action. answer نص مصري مختصر. action إما null أو كائن يحتوي type و payload و summary.',
     'الأنواع المسموحة فقط: product.update (payload: product_name أو product_code و changes؛ الحقول: name_ar, code, barcode, manufacturer, description_ar, price, discount_price, discount_starts_at, discount_ends_at, category_id, is_active, sort_order)، product.create (payload: changes بنفس الحقول، ويجب name_ar و price؛ المنتج الجديد يظل مخفيًا)، product.stock (payload: product_name أو product_code و new_stock و reason)، category.create (payload: changes تحتوي name_ar ووصفًا اختياريًا وترتيبًا اختياريًا)، category.update (payload: category_name أو category_id و changes من name_ar, description_ar, is_active, sort_order)، order.status (payload: order_id أو organization_name و status من new, reviewing, waiting_contact, confirmed, preparing, completed, cancelled و note اختياري)، settings.update (payload: changes من حقول إعدادات الموقع المعروفة فقط؛ ولون عنوان الموقع استخدم site_design مع brand_title_color كقيمة لون سداسية من ست خانات)، team.permissions (payload: user_id أو full_name و role من staff/customer و permissions)، team.review_request (payload: request_id و approved و permissions)، team.verify_customer (payload: user_id أو full_name و verified).',
-    'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. استخدم لوحة ألوان مفهومة: أزرق فاتح #7CC8F2، أزرق سماوي #38BDF8، أزرق داكن #2563EB، أخضر #16A34A، ذهبي #D4A017، أسود #111827، أبيض #FFFFFF. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
+    'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. ثيم الموقع الحالي Cyan & Ice: سماوي #06B6D4، سماوي فاتح #67E8F9، جليدي #CFFAFE، خلفية فاتحة #F0FDFF، ونص داكن #164E63. استخدم هذه الدرجات عند طلب ألوان الموقع. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
     'لا تنشئ action إلا إذا كان المستخدم يطلب تغييرًا واضحًا وكل بيانات الهدف المطلوبة موجودة في المحادثة. لا تخترع معرّفات أو أسماء منتجات أو طلبات أو موظفين. إذا كانت المعلومة ناقصة أو الهدف غير محدد بدقة، اسأل سؤالًا واحدًا واجعل action=null.',
     'لا تقترح حذف بيانات أو تغيير دور owner أو تعديل صلاحياتك أو تجاوز صلاحيات المستخدم. إجراءات الفريق والاعتماد للمالك فقط. موظف المنتجات لا ينفذ إلا المنتجات، وموظف الطلبات لا ينفذ إلا الطلبات، وموظف الإعدادات لا ينفذ إلا الإعدادات.',
     needsPriceSearch ? 'استخدم أداة بحث الويب المرفقة عند مقارنة أسعار المتاجر، واذكر اسم المتجر والسعر والعملة وتاريخ التحقق ورابط المصدر لكل سعر. قارن المنتج المطابق فقط، وميّز اختلاف العبوة أو التركيز، ولا تملأ أي سعر غير موجود أو تستنتج سعرًا من مصدر غير واضح.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ.'
@@ -365,7 +365,7 @@ export default async function handler(request, response) {
       context = { catalog, customer_orders: customerOrders };
     }
 
-    const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);
+    const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);\n    const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).content));
     const providerResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -384,7 +384,7 @@ export default async function handler(request, response) {
         temperature: 0.3,
         max_tokens: 900,
         ...(mode === 'admin' ? { response_format: { type: 'json_object' } } : {}),
-        ...(needsPriceSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
+        ...(needsWebSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
       }),
       signal: AbortSignal.timeout(25000),
     });
