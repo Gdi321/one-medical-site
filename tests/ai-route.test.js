@@ -2,13 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../api/ai/chat.js';
 
+function streamResponse(text) {
+  const encoder = new TextEncoder();
+  return {
+    ok: true,
+    status: 200,
+    body: new ReadableStream({ start(controller) {
+      controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] }) + '\n\n'));
+      controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      controller.close();
+    } }),
+  };
+}
+
 function responseMock() {
   return {
     statusCode: 200,
     headers: {},
     body: '',
     setHeader(name, value) { this.headers[name] = value; },
-    end(value) { this.body = value; },
+    end(value) { this.body = value || ''; },
+    chunks: [],
+    write(value) { this.chunks.push(value); },
     json() { return JSON.parse(this.body); },
   };
 }
@@ -40,18 +55,21 @@ test('admin assistant requires a verified Supabase user and does not accept anon
 test('customer assistant uses only public catalog context and calls OpenRouter server-side', async () => {
   const originalFetch = globalThis.fetch;
   process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
   const calls = [];
   globalThis.fetch = async (url, options) => {
     calls.push({ url: String(url), options });
+    if (String(url) === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
     if (String(url).includes('/rpc/search_products')) {
       return { ok: true, status: 200, json: async () => [{
         name_ar: 'منتج تجريبي', category_name: 'العناية بالبشرة', manufacturer: null,
         code: 'T-1', current_price: 120, stock: 4, is_discounted: false,
       }] };
     }
-    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'المنتج متاح.' } }] }) };
+    return streamResponse('المنتج متاح.');
   };
   try {
     const response = responseMock();
@@ -62,14 +80,18 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
     }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(response.json().answer, 'المنتج متاح.');
-    assert.equal(calls.length, 2);
-    assert.match(calls[0].url, /rpc\/search_products/);
-    assert.match(calls[1].url, /api\/v1\/chat\/completions/);
-    assert.equal(calls[1].options.headers.Authorization, 'Bearer test-only');
-    const providerBody = JSON.parse(calls[1].options.body);
-    assert.equal(providerBody.model, 'openrouter/free');
+    assert.equal(calls.length, 3);
+    assert.equal(calls[0].url, 'https://redis.example');
+    assert.match(calls[1].url, /rpc\/search_products/);
+    assert.match(calls[2].url, /api\/v1\/chat\/completions/);
+    assert.equal(calls[2].options.headers.Authorization, 'Bearer test-only');
+    assert.equal(calls[2].options.headers['HTTP-Referer'], 'https://one-medical-site.vercel.app');
+    const providerBody = JSON.parse(calls[2].options.body);
+    assert.equal(providerBody.model, 'google/gemini-3.8-flash');
     assert.match(providerBody.messages[0].content, /خدمة غير متاحة/);
     assert.match(providerBody.messages[0].content, /لا تكشف أي بيانات داخلية/);
+    assert.equal(providerBody.stream, true);
+    assert.equal(providerBody.stream_options.include_usage, true);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -84,8 +106,9 @@ test('customer chat continues when the public catalog lookup is temporarily unav
   const calls = [];
   globalThis.fetch = async (url) => {
     calls.push(String(url));
+    if (String(url) === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
     if (String(url).includes('/rpc/search_products')) return { ok: false, status: 503, json: async () => ({ message: 'offline' }) };
-    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'أهلًا بيك، أقدر أساعدك.' } }] }) };
+    return streamResponse('أهلًا بيك، أقدر أساعدك.');
   };
   try {
     const response = responseMock();
@@ -205,6 +228,7 @@ test('authenticated verified customers can ask about only their own RLS-filtered
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     calls.push({ target, options });
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
     if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
     if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'customer-1' }) };
     if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'customer', business_verified: true }] };
@@ -215,7 +239,7 @@ test('authenticated verified customers can ask about only their own RLS-filtered
     }] };
     if (target.includes('/api/v1/chat/completions')) {
       providerBody = JSON.parse(options.body);
-      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'طلبك قيد التجهيز.' } }] }) };
+      return streamResponse('طلبك قيد التجهيز.');
     }
     throw new Error('Unexpected request');
   };
@@ -253,7 +277,7 @@ test('unverified customer profiles never load private order context', async () =
     if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
     if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'customer-2' }) };
     if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'customer', business_verified: false }] };
-    if (target.includes('/api/v1/chat/completions')) return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'سجل الدخول وتابع طلباتك من حسابك.' } }] }) };
+    if (target.includes('/api/v1/chat/completions')) return streamResponse('سجل الدخول وتابع طلباتك من حسابك.');
     throw new Error('Unverified customers must not load order rows');
   };
   try {
