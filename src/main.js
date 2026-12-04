@@ -2,7 +2,7 @@ import { captureSafeLog } from './lib/posthog.js';
 import './style.css';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
-  loadSettings, loadCategories, searchProducts, createOrder, signIn, signUp, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest,
+  loadSettings, loadCategories, searchProducts, createOrder, signIn, signUp, signInWithOAuth, completeCustomerProfile, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest,
   sendPasswordReset, signOut, getProfile, imageUrl, companyLogoUrl, uploadProductImage, uploadCompanyLogo,
   listAdminProducts, saveProduct, listOrders, changeOrderStatus, listInventoryMovements, adjustProductStock,
   saveSettings, listProfiles, setStaffPermissions, setBusinessVerification,
@@ -94,6 +94,8 @@ let cart = readCart();
 let cartPreviewProducts = [];
 let searchTimer = 0;
 let authMode = 'login';
+let assistantSubmitInstalled = false;
+const assistantMessages = { admin: [] };
 let adminTab = 'orders';
 let profile = null;
 let activeAdminProducts = [];
@@ -156,7 +158,11 @@ function companyMapUrl() {
     ? `https://www.google.com/maps?q=${lat},${lon}` : '';
 }
 function siteSectionStyle(key) {
-  const design = settings.site_design?.[key];
+  const allDesign = settings.site_design || {};
+  const brandColor = /^#[0-9a-f]{6}$/i.test(String(allDesign.brand_title_color || '')) ? allDesign.brand_title_color : '';
+  if (brandColor) document.documentElement.style.setProperty('--brand-title-color', brandColor);
+  else document.documentElement.style.removeProperty('--brand-title-color');
+  const design = allDesign[key];
   const hidden = design?.visible === false ? 'display:none!important;' : '';
   const hasStyle = design && ['background', 'text', 'font_scale', 'align'].some((field) => design[field] !== undefined);
   if (!hasStyle) return hidden;
@@ -247,7 +253,7 @@ function siteShell() {
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p><button class="text-link" data-action="admin-open">دخول الإدارة <span>←</span></button></footer>
     ${whatsappUrl() ? `<a class="floating-whatsapp" href="${esc(whatsappUrl('مرحبًا، أود الاستفسار عن منتجاتكم.'))}" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">${icons.whatsapp}<span>تواصل معنا</span></a>` : ''}
     <div class="drawer-backdrop" data-action="cart-close"></div><aside class="cart-drawer" aria-label="طلب المنتجات" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">طلب المنتجات</span><h2>قائمة طلبك</h2></div><button class="close-button" data-action="cart-close" aria-label="إغلاق">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="checkout-area" class="checkout-area"></div></aside>
-        <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة *</label><select id="auth-organization-type" name="organization_type"><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني (اختياري)</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
+        <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة *</label><select id="auth-organization-type" name="organization_type"><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني *</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" required placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><div class="social-auth-actions"><button class="button button-soft social-auth-button" type="button" data-action="oauth-signin" data-provider="google">المتابعة باستخدام Google</button><button class="button button-soft social-auth-button" type="button" data-action="oauth-signin" data-provider="facebook">المتابعة باستخدام Facebook</button></div><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
     <dialog id="quick-dialog" class="quick-dialog"><button class="close-button dialog-close" data-action="quick-close" aria-label="إغلاق">×</button><div id="quick-content"></div></dialog>`;
   const sectionKeys=['hero','trust','catalog','about','contact'];
   const requestedOrder=Array.isArray(settings.section_order)?settings.section_order:sectionKeys;
@@ -379,6 +385,27 @@ async function onSiteClick(e) {
   if (action === 'auth-open') openAuth();
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
+  if (action === 'oauth-signin') {
+    button.disabled = true;
+    try { await signInWithOAuth(button.dataset.provider); }
+    catch (error) { showToast(error.message || 'تعذر بدء تسجيل الدخول', 'error'); button.disabled = false; }
+  }
+  if (action === 'customer-onboarding-submit') {
+    button.disabled = true;
+    try {
+      const fullName = document.querySelector('#onboard-full-name')?.value.trim() || '';
+      const phone = document.querySelector('#onboard-phone')?.value.replace(/\\D/g, '') || '';
+      const organizationName = document.querySelector('#onboard-organization')?.value.trim() || '';
+      const organizationType = document.querySelector('#onboard-organization-type')?.value || '';
+      if (!fullName) throw new Error('اكتب الاسم بالكامل.');
+      if (!/^\\d{11}$/.test(phone)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
+      if (!['pharmacy','distributor'].includes(organizationType)) throw new Error('حدد نوع المنشأة.');
+      await completeCustomerProfile({ full_name: fullName, phone, organization_name: organizationName, organization_type: organizationType });
+      profile = await getProfile(session.user.id);
+      await renderCustomerAccount();
+      showToast('تم حفظ بياناتك وإرسال الحساب للمراجعة الإدارية.');
+    } catch (error) { showToast(error.message || 'تعذر حفظ البيانات', 'error'); button.disabled = false; }
+  }
   if (action === 'staff-request-open') {
     const form = document.querySelector('#auth-form');
     form.innerHTML = '<div class="field"><label for="staff-request-message">رسالة للمالك (اختياري)</label><textarea id="staff-request-message" maxlength="1000" rows="4" placeholder="اكتب خبرتك أو القسم الذي ترغب في العمل به"></textarea></div><button class="button button-primary full-button" data-action="staff-request-submit" type="button">إرسال طلب الانضمام</button><button class="text-link" data-action="account-home">رجوع</button>';
@@ -463,6 +490,7 @@ async function openAuth() {
   const d = document.querySelector('#auth-dialog');
   if (!d.open) d.showModal();
   if (session) {
+    document.querySelector('.social-auth-actions').hidden = true;
     if (!profile) { try { profile = await getProfile(session.user.id); } catch { profile = null; } }
     if (['owner','staff'].includes(profile?.role)) {
       document.querySelector('#auth-form').innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-ghost full-button" data-action="admin-open">فتح لوحة الإدارة</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
@@ -473,12 +501,26 @@ async function openAuth() {
     await renderCustomerAccount();
     return;
   }
+  document.querySelector('.social-auth-actions').hidden = false;
   document.querySelector('.auth-tabs').hidden = false;
   setAuthMode('login');
   setTimeout(() => document.querySelector('#auth-identifier')?.focus(), 50);
 }
 async function renderCustomerAccount() {
   const form = document.querySelector('#auth-form');
+  if (profile && profile.role === 'customer' && !profile.business_verified) {
+    document.querySelector('.social-auth-actions').hidden = true;
+    document.querySelector('.auth-tabs').hidden = true;
+    document.querySelector('.reset-link').hidden = true;
+    const meta = session?.user?.user_metadata || {};
+    const needsDetails = !profile.phone || !['pharmacy','distributor'].includes(profile.organization_type);
+    if (needsDetails) {
+      form.innerHTML = `<div class="signed-in"><span class="profile-avatar">${meta.avatar_url || meta.picture ? `<img src="${esc(meta.avatar_url || meta.picture)}" alt="" referrerpolicy="no-referrer">` : 'م'}</span><h3>استكمال بيانات الحساب</h3><p>${esc(session?.user?.email || '')}</p></div><div class="field"><label for="onboard-full-name">الاسم بالكامل</label><input id="onboard-full-name" maxlength="120" value="${esc(profile.full_name || meta.full_name || meta.name || '')}" required></div><div class="field"><label for="onboard-phone">رقم الهاتف (11 رقمًا)</label><input id="onboard-phone" type="tel" inputmode="numeric" maxlength="11" value="${esc(profile.phone || '')}" required></div><div class="field"><label for="onboard-organization">اسم المنشأة</label><input id="onboard-organization" maxlength="120" value="${esc(profile.organization_name || '')}"></div><div class="field"><label for="onboard-organization-type">نوع المنشأة</label><select id="onboard-organization-type" required><option value="">اختر النوع</option><option value="pharmacy" ${profile.organization_type === 'pharmacy' ? 'selected' : ''}>صيدلية</option><option value="distributor" ${profile.organization_type === 'distributor' ? 'selected' : ''}>موزع</option></select></div><button type="button" class="button button-primary full-button" data-action="customer-onboarding-submit">حفظ البيانات وإرسالها للمراجعة</button><p class="fine-print">لن يتم تفعيل الحساب أو اعتماد المنشأة إلا بعد مراجعة إدارة One Medical.</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button>`;
+    } else {
+      form.innerHTML = `<div class="signed-in"><span class="profile-avatar">${meta.avatar_url || meta.picture ? `<img src="${esc(meta.avatar_url || meta.picture)}" alt="" referrerpolicy="no-referrer">` : 'م'}</span><h3>حسابك قيد المراجعة</h3><p>${esc(session?.user?.email || profile.phone || '')}</p><p class="fine-print">استلمنا بيانات حسابك. ستتمكن من استخدام الحساب بعد موافقة إدارة One Medical.</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+    }
+    return;
+  }
   document.querySelector('.auth-tabs').hidden = true;
   document.querySelector('.reset-link').hidden = true;
   form.innerHTML = '<div class="loading-state compact"><span class="loader"></span><p>نحمّل حسابك...</p></div>';
@@ -520,7 +562,7 @@ function setAuthMode(mode) {
   document.querySelectorAll('.signup-field').forEach((field) => {
     field.hidden = mode !== 'signup';
     const input = field.querySelector('input,select');
-    if (input) input.required = mode === 'signup' && ['auth-full-name','auth-phone','auth-organization-type'].includes(input.id);
+    if (input) input.required = mode === 'signup' && ['auth-full-name','auth-phone','auth-organization-type','auth-email'].includes(input.id);
   });
   document.querySelectorAll('.login-field').forEach((field) => {
     field.hidden = mode !== 'login';
@@ -545,47 +587,39 @@ async function submitAuth(e) {
     const identifier = String(fd.get('identifier') || '').trim();
     const password = String(fd.get('password') || '');
     if (authMode === 'signup') {
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا.');
       const phone = String(fd.get('phone') || '').replace(/\D/g, '');
       if (!/^\d{11}$/.test(phone)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط.');
       const organizationType = String(fd.get('organization_type') || '').trim();
       if (!['pharmacy','distributor'].includes(organizationType)) throw new Error('حدد نوع المنشأة: صيدلية أو موزع.');
-      const data = await signUp(phone, password, {
+      await signUp(email, password, {
         full_name: String(fd.get('full_name') || '').trim(),
         organization_name: String(fd.get('organization_name') || '').trim(),
-        organization_type: String(fd.get('organization_type') || ''),
+        organization_type: organizationType,
         phone,
-        email: String(fd.get('email') || '').trim(),
       });
-      if (!data.session) {
-        throw new Error('الحساب لم يكتمل لأن تأكيد الهاتف ما زال مفعّلًا. يجب إيقاف تأكيد الهاتف من إعدادات Supabase ثم المحاولة مرة أخرى.');
-      }
-      preserveAuthDialogOnSignOut = true;
-      try { await signOut(); } finally { preserveAuthDialogOnSignOut = false; }
-      session = null; profile = null;
       form.reset();
       setAuthMode('login');
       const loginIdentifier = document.querySelector('#auth-identifier');
-      if (loginIdentifier) loginIdentifier.value = phone;
-      showToast('تم إنشاء الحساب. حسابك الآن بانتظار اعتماد الإدارة، وبعد الاعتماد يمكنك تسجيل الدخول.');
+      if (loginIdentifier) loginIdentifier.value = email;
+      showToast('تم إنشاء الحساب. افتح بريدك الإلكتروني واضغط رابط التأكيد، ثم سجّل الدخول. سيظل الحساب بانتظار موافقة الإدارة.');
       loginIdentifier?.focus();
       return;
     }
     const isEmailLogin = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
     const loginPhone = identifier.replace(/\D/g, '');
     if (!isEmailLogin && !/^\d{11}$/.test(loginPhone)) {
-      throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا بالضبط، أو أدخل البريد الإلكتروني.');
+      throw new Error('أدخل بريدًا إلكترونيًا صحيحًا أو رقم هاتف من 11 رقمًا.');
     }
     const data = await signIn(isEmailLogin ? identifier : loginPhone, password);
     const nextProfile = await getProfile(data.session.user.id);
+    session = data.session; profile = nextProfile;
     if (!['owner','staff'].includes(nextProfile.role) && !nextProfile.business_verified) {
-      await signOut();
-      session = null; profile = null;
-      e.currentTarget.reset();
-      setAuthMode('login');
-      showToast('حسابك لم يُعتمد من الإدارة بعد. يمكنك تسجيل الدخول بعد الموافقة.', 'error');
+      await openAuth();
+      showToast('حسابك لم يُعتمد من الإدارة بعد. يمكنك استكمال بيانات المنشأة أو انتظار الموافقة.', 'error');
       return;
     }
-    session = data.session; profile = nextProfile;
     if (['owner','staff'].includes(nextProfile.role)) {
       document.querySelector('#auth-dialog').close();
       location.hash = 'admin';
@@ -707,13 +741,13 @@ async function renderAdmin() {
 }
 function can(permission) { if (permission === 'users.manage') return profile?.role === 'owner'; return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission); }
 function adminNav() {
-  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
+  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage'],['ai','مساعد الإدارة','ai.access']];
   return items.filter(([, , perm]) => can(perm)).map(([id,label]) => `<button class="admin-tab ${adminTab === id ? 'active' : ''}" data-action="admin-tab" data-tab="${id}">${label}${id === 'orders' && activeOrders.length ? `<i>${activeOrders.length}</i>` : ''}</button>`).join('');
 }
 async function renderAdminTab() {
   const content = document.querySelector('#admin-content');
   if (!content) return;
-  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
+  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage',ai:'ai.access'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
   content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
   try {
     if (adminTab === 'dashboard') await renderDashboardPanel();
@@ -726,8 +760,82 @@ async function renderAdminTab() {
     if (adminTab === 'categories') await renderCategoriesPanel();
     if (adminTab === 'settings') await renderSettingsPanel();
     if (adminTab === 'team') await renderTeamPanel();
+    if (adminTab === 'ai') await renderAdminAssistantPanel();
   } catch (error) { document.querySelector('#admin-panel').innerHTML = `<div class="empty-state error-state"><h3>تعذر تحميل القسم</h3><p>${esc(error.message)}</p></div>`; }
 }
+function installAssistantSubmitHandler() {
+  if (assistantSubmitInstalled) return;
+  app.addEventListener('submit', onAssistantSubmit);
+  assistantSubmitInstalled = true;
+}
+
+function assistantPanelMarkup() {
+  return `<section class="ai-chat" aria-label="مساعد الإدارة">
+    <div class="ai-chat-messages" id="admin-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بك في مساعد الإدارة. اطلب التعديل الذي تحتاجه، وسأعرضه عليك للمراجعة والموافقة قبل التنفيذ.</div></div>
+    <form class="ai-chat-form" data-ai-form data-ai-mode="admin">
+      <input name="message" type="text" maxlength="1200" required autocomplete="off" placeholder="اكتب طلبك الإداري هنا..." aria-label="رسالتك">
+      <button class="button button-primary" type="submit">إرسال</button>
+    </form>
+    <p class="ai-chat-note">كل إجراء يحتاج موافقتك أولًا، ويتم التحقق من صلاحيات حسابك عند التنفيذ.</p>
+  </section>`;
+}
+
+function renderAssistantThread() {
+  const container = document.getElementById('admin-ai-messages');
+  if (!container) return;
+  container.innerHTML = assistantMessages.admin.map((item, index) => `<div class="ai-message ${item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant'}">${esc(item.content)}${item.action ? `<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>${esc(item.action.summary || 'تعديل في لوحة الإدارة')}</p><details><summary>تفاصيل التعديل</summary><pre>${esc(JSON.stringify(item.action.payload, null, 2))}</pre></details>${item.actionStatus === 'done' ? '<span class="ai-action-status">تم التنفيذ والتحقق من الحفظ</span>' : `<div class="ai-action-buttons"><button class="button button-primary" type="button" data-action="ai-confirm" data-message-index="${index}">موافقة وتنفيذ</button><button class="button button-soft" type="button" data-action="ai-cancel" data-message-index="${index}">إلغاء</button></div>`}</div>` : ''}</div>`).join('');
+  container.scrollTop = container.scrollHeight;
+}
+
+async function onAssistantSubmit(event) {
+  const form = event.target.closest('[data-ai-form]');
+  if (!form) return;
+  event.preventDefault();
+  const input = form.elements.message;
+  const message = String(input.value || '').trim();
+  if (!message) return;
+  const button = form.querySelector('button[type="submit"]');
+  assistantMessages.admin.push({ role: 'user', content: message });
+  assistantMessages.admin = assistantMessages.admin.slice(-8);
+  input.value = '';
+  button.disabled = true;
+  button.textContent = 'جاري التفكير...';
+  assistantMessages.admin.push({ role: 'assistant', content: 'جاري التفكير...', pending: true });
+  renderAssistantThread();
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error('انتهت الجلسة. سجّل الدخول مرة تانية.');
+    const response = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      credentials: 'same-origin',
+      body: JSON.stringify({ mode: 'admin', messages: assistantMessages.admin.filter((item) => !item.pending).map(({ role, content }) => ({ role, content })) }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'مش قادر أوصل للمساعد دلوقتي.');
+    if (assistantMessages.admin.at(-1)?.pending) assistantMessages.admin.pop();
+    assistantMessages.admin.push({ role: 'assistant', content: result.answer, action: result.action || null });
+  } catch (error) {
+    if (assistantMessages.admin.at(-1)?.pending) assistantMessages.admin.pop();
+    assistantMessages.admin.push({ role: 'assistant', content: error.message || 'حصلت مشكلة بسيطة. جرّب تاني.' });
+  } finally {
+    if (assistantMessages.admin.at(-1)?.pending) assistantMessages.admin.pop();
+    renderAssistantThread();
+    button.disabled = false;
+    button.textContent = 'إرسال';
+    input.focus();
+  }
+}
+
+async function renderAdminAssistantPanel() {
+  const panel = document.querySelector('#admin-panel');
+  if (!panel) return;
+  panel.innerHTML = `<div class="panel-heading"><div><h2>مساعد One Medical</h2><p>إدارة المنتجات والطلبات والإعدادات؛ وإدارة الفريق للمالك فقط. لا يتم حفظ أي تعديل دون موافقتك.</p></div></div>${assistantPanelMarkup()}`;
+  installAssistantSubmitHandler();
+  renderAssistantThread();
+}
+
 async function renderDashboardPanel() {
   const orders = await listOrders(activeOrdersMonth);
   const productsForStats = can('products.manage') ? await listAdminProducts() : [];
@@ -1118,6 +1226,38 @@ async function importSelectedProducts(button) {
 
 async function onAdminClick(e) {
   const b = e.target.closest('[data-action]'); if (!b) return;
+  if (b.dataset.action === 'ai-cancel') {
+    const item = assistantMessages.admin[Number(b.dataset.messageIndex)];
+    if (item?.action) { item.action = null; item.content += '\\n\\nتم إلغاء الإجراء بناءً على طلبك.'; renderAssistantThread(); }
+    return;
+  }
+  if (b.dataset.action === 'ai-confirm') {
+    const item = assistantMessages.admin[Number(b.dataset.messageIndex)];
+    if (!item?.action || item.actionStatus === 'done') return;
+    if (!window.confirm('هل توافق على تنفيذ التعديل الموضح بالتفاصيل؟ سيتم التحقق من صلاحياتك قبل الحفظ.')) return;
+    b.disabled = true;
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('انتهت الجلسة. سجّل الدخول مرة تانية.');
+      const response = await fetch('/api/ai/admin-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        credentials: 'same-origin',
+        body: JSON.stringify({ action: item.action }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'تعذر تنفيذ الإجراء.');
+      item.actionStatus = 'done';
+      item.content += '\\n\\n' + (result.summary || 'تم التنفيذ والتحقق من الحفظ.');
+      showToast(result.summary || 'تم تنفيذ التعديل بنجاح.');
+      await renderAdminTab();
+    } catch (error) {
+      showToast(error.message || 'تعذر تنفيذ الإجراء.', 'error');
+      b.disabled = false;
+    }
+    return;
+  }
   if (b.dataset.action === 'admin-back') { location.hash=''; siteShell(); await runSearch(''); await renderOffers(); }
   if (b.dataset.action === 'admin-login') {
     if (!isConfigured) return;
