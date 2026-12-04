@@ -835,6 +835,11 @@ async function onAssistantSubmit(event) {
       const token = data.session?.access_token;
       if (!token) throw new Error('انتهت الجلسة. سجّل الدخول مرة تانية.');
       headers.Authorization = 'Bearer ' + token;
+    } else if (isConfigured) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.access_token) headers.Authorization = 'Bearer ' + data.session.access_token;
+      } catch { /* Public customer chat remains available without a session. */ }
     }
     const response = await fetch('/api/ai/chat', {
       method: 'POST',
