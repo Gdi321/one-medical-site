@@ -63,10 +63,19 @@ test('login dialog exposes only the expected login credentials by default', asyn
   await expect(dialog.locator('.signup-field').first()).toBeHidden();
 });
 
-test('mobile layout does not create horizontal page overflow', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  await expect(page.locator('#app')).toBeVisible();
-  const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
-  expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width + 1);
+test('mobile, tablet, and desktop layouts do not create horizontal page overflow', async ({ page }) => {
+  for (const viewport of [
+    { width: 390, height: 844, label: 'mobile' },
+    { width: 768, height: 1024, label: 'tablet' },
+    { width: 1440, height: 900, label: 'desktop' },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(page.locator('#app')).toBeVisible();
+    const dimensions = await page.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.scrollWidth, `${viewport.label} layout overflow`).toBeLessThanOrEqual(dimensions.width + 1);
+  }
 });
