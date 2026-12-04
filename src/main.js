@@ -911,28 +911,31 @@ async function onAssistantSubmit(event) {
       let buffer = '';
       let streamedAnswer = '';
       let streamError = '';
+      const consumeStreamEvent = (event) => {
+        const line = event.split('\n').find((item) => item.startsWith('data:'));
+        if (!line) return;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') return;
+        let chunk;
+        try { chunk = JSON.parse(payload); } catch { return; }
+        if (chunk.error) { streamError = chunk.error; return; }
+        if (typeof chunk.delta === 'string') {
+          streamedAnswer += chunk.delta;
+          const pending = assistantMessages[mode].at(-1);
+          if (pending?.pending) pending.content = streamedAnswer;
+          renderAssistantThread(mode);
+        }
+      };
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const events = buffer.split('\n\n');
         buffer = events.pop() || '';
-        for (const event of events) {
-          const line = event.split('\n').find((item) => item.startsWith('data:'));
-          if (!line) continue;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
-          let chunk;
-          try { chunk = JSON.parse(payload); } catch { continue; }
-          if (chunk.error) { streamError = chunk.error; continue; }
-          if (typeof chunk.delta === 'string') {
-            streamedAnswer += chunk.delta;
-            const pending = assistantMessages[mode].at(-1);
-            if (pending?.pending) pending.content = streamedAnswer;
-            renderAssistantThread(mode);
-          }
-        }
+        for (const event of events) consumeStreamEvent(event);
       }
+      buffer += decoder.decode();
+      if (buffer.trim()) consumeStreamEvent(buffer);
       if (streamError) throw new Error(streamError);
       if (!streamedAnswer.trim()) throw new Error('الرد اتقطع قبل ما يكتمل. جرّب تاني.');
       if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
