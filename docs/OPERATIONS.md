@@ -63,12 +63,12 @@ The customer AI endpoint uses Upstash Redis REST for shared, atomic request limi
 
 - `UPSTASH_REDIS_REST_URL`: HTTPS REST endpoint from the Upstash database.
 - `UPSTASH_REDIS_REST_TOKEN`: Standard REST token (server-side only; never expose it with a `VITE_` prefix).
-- `AI_CUSTOMER_MODEL` (optional): fixed OpenRouter model ID for customer chat; default is `google/gemini-3.8-flash`.
+- `AI_CUSTOMER_MODEL` (optional): fixed OpenRouter model ID for customer chat; default is `google/gemma-4-26b-a4b-it:free` (zero model-token price on OpenRouter; free-tier capacity and availability are not guaranteed).
 - `OPENROUTER_MODEL` (optional): admin assistant model; default remains `openrouter/free` so Phase 1 does not silently change admin AI behavior.
 - `PUBLIC_APP_URL` (optional): production site URL used as the OpenRouter HTTP-Referer; default is `https://one-medical-site.vercel.app`.
 
 The limiter allows 20 requests per 10 minutes per IP and per identity, plus 100 requests/day per IP and 60/day per authenticated user (guest identities are tied to the hashed IP). IP addresses are hashed before being stored in Redis. If Redis is unavailable or unconfigured, customer AI fails closed with HTTP 503 rather than bypassing protection. A request is limited before catalog lookup and model invocation.
 
-Customer AI responses stream as server-sent events. Admin AI retains its existing JSON response and authorization flow. Customer model output is capped at 900 generated tokens per request. Combined with the daily request caps, this sets a strict maximum of 54,000 generated tokens per authenticated user per UTC day and 90,000 per IP per UTC day; actual usage is normally lower. This is a request-derived upper bound, not a billing-meter reconciliation.
+Customer AI responses stream as server-sent events. Admin AI retains its existing JSON response and authorization flow. The selected OpenRouter free model has provider-side free-tier request limits (currently 20 requests/minute and 50 requests/day for `:free` variants); these are separate from the application's Redis limits and may cause HTTP 429 responses. Customer model output is capped at 900 generated tokens per request. Combined with the daily request caps, this sets a strict maximum of 54,000 generated tokens per authenticated user per UTC day and 90,000 per IP per UTC day; actual usage is normally lower. This is a request-derived upper bound, not a billing-meter reconciliation.
 
 After setting the variables, redeploy the preview/production target and verify a successful customer chat, a 429 response after the limit, and a 503 response when Redis is unavailable. Do not deploy to production until the preview and security tests pass.
