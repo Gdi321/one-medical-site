@@ -109,7 +109,7 @@ async function loadPublicCatalogContext(query) {
 }
 
 async function loadCustomerOrderContext(request) {
-  const token = String(request.headers?.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = String(request.headers?.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   if (!token || !key || !process.env.VITE_SUPABASE_URL) return [];
   try {
