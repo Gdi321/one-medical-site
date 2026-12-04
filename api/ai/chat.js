@@ -179,6 +179,36 @@ function extractText(result) {
   return String(result?.choices?.[0]?.message?.content || '').trim();
 }
 
+async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
+  const repairResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
+      'HTTP-Referer': process.env.PUBLIC_APP_URL || 'https://one-medical-site.vercel.app',
+      'X-Title': 'One Medical',
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      response_format: { type: 'json_object' },
+      temperature: 0,
+      max_tokens: 900,
+      messages: [
+        { role: 'system', content: systemPrompt('admin', context, needsPriceSearch) },
+        ...messages.map(({ role, content }) => ({ role, content })),
+        { role: 'assistant', content: String(rawAnswer).slice(0, 6000) },
+        { role: 'user', content: 'أصلح تنسيق ردك السابق مرة واحدة فقط. أعد كائن JSON صالحًا فقط بالمفاتيح answer و action، دون إضافة أي إجراء جديد أو تغيير معنى الإجراء المقترح. إذا تعذر التأكد من صحة الإجراء، اجعل action=null.' },
+      ],
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!repairResponse.ok) throw new Error('ADMIN_JSON_REPAIR_FAILED');
+  const repaired = await repairResponse.json().catch(() => null);
+  const text = extractText(repaired);
+  if (!text) throw new Error('ADMIN_JSON_REPAIR_EMPTY');
+  return JSON.parse(text);
+}
+
 function extractSources(result) {
   return (result?.steps || [])
     .filter((step) => step.type === 'model_output')
@@ -328,7 +358,22 @@ export default async function handler(request, response) {
     if (!answer) return send(response, 502, { error: 'الرد اتأخر ومكتملش. جرّب تبعت السؤال تاني.' });
     if (mode === 'admin') {
       let parsed;
-      try { parsed = JSON.parse(answer); } catch { return send(response, 200, { answer, action: null, sources: [] }); }
+      try {
+        parsed = JSON.parse(answer);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.answer !== 'string') {
+          throw new Error('ADMIN_JSON_SCHEMA_INVALID');
+        }
+      } catch {
+        try {
+          parsed = await repairAdminJson(answer, messages, context, needsPriceSearch);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.answer !== 'string') {
+            throw new Error('ADMIN_JSON_REPAIR_SCHEMA_INVALID');
+          }
+        } catch (repairError) {
+          console.error('One Medical admin JSON repair failed', repairError?.name || 'Error');
+          return send(response, 502, { error: 'تعذر تجهيز رد إداري منسق بشكل آمن. أعد صياغة الطلب وحاول مرة أخرى.' });
+        }
+      }
       const safeAnswer = typeof parsed.answer === 'string' && parsed.answer.trim() ? parsed.answer.trim().slice(0, 1800) : 'محتاج توضيح إضافي قبل اقتراح الإجراء.';
       let action = null;
       if (parsed.action) {
