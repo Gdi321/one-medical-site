@@ -504,7 +504,7 @@ test('admin AI distinguishes unavailable report records from real order counts',
 });
 
 
-test('customer offer questions search discounted products instead of matching the word offers', async () => {
+test('customer offer questions return verified live offers without relying on model output', async () => {
   const originalFetch = globalThis.fetch;
   process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
@@ -512,7 +512,6 @@ test('customer offer questions search discounted products instead of matching th
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
   const calls = [];
-  let providerBody;
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     calls.push({ target, options });
@@ -532,8 +531,7 @@ test('customer offer questions search discounted products instead of matching th
       }] };
     }
     if (target.includes('/api/v1/chat/completions')) {
-      providerBody = JSON.parse(options.body);
-      return streamResponse('عندنا عرض على كريم شعر فاتيكا بسعر 80 جنيه بدل 100 جنيه.');
+      throw new Error('Offer answers must not depend on provider availability or model hallucinations.');
     }
     throw new Error('Unexpected request: ' + target);
   };
@@ -545,9 +543,39 @@ test('customer offer questions search discounted products instead of matching th
       body: { mode: 'customer', messages: [{ role: 'user', content: 'اي العروض؟' }] },
     }, response);
     assert.equal(response.statusCode, 200);
-    assert.match(providerBody.messages[0].content, /كريم شعر فاتيكا/);
-    assert.match(providerBody.messages[0].content, /discount_starts_at/);
-    assert.match(providerBody.messages[0].content, /2026-01-01/);
+    assert.match(response.json().answer, /كريم شعر فاتيكا/);
+    assert.match(response.json().answer, /٨٠ جنيه/);
+    assert.match(response.json().answer, /١٠٠ جنيه/);
+    assert.match(response.json().answer, /٢٠٢٧/);
+    assert.equal(calls.some((call) => call.target.includes('/api/v1/chat/completions')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('customer offer questions distinguish an empty live catalog from a failed catalog lookup', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
+    if (target.includes('/rest/v1/products?')) return { ok: true, status: 200, json: async () => [] };
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'اي العروض؟' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().answer, /مفيش عروض سارية/);
   } finally {
     globalThis.fetch = originalFetch;
   }

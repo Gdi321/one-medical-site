@@ -214,7 +214,7 @@ function publicProductContext(product) {
 
 async function loadPublicCatalogContext(query) {
   const key = process.env.VITE_SUPABASE_ANON_KEY;
-  if (!key || !process.env.VITE_SUPABASE_URL) return [];
+  if (!key || !process.env.VITE_SUPABASE_URL) return null;
   const offersOnly = isOfferQuestion(query);
   const result = await supabaseRequest('rest/v1/rpc/search_products', {
     key,
@@ -231,7 +231,7 @@ async function loadPublicCatalogContext(query) {
   });
   if (!result.response.ok || !Array.isArray(result.data)) {
     console.warn('One Medical catalog lookup unavailable', result.response.status);
-    return [];
+    return null;
   }
   let products = result.data;
   if (offersOnly) {
@@ -245,6 +245,41 @@ async function loadPublicCatalogContext(query) {
     }
   }
   return products.map(publicProductContext);
+}
+
+function formatCustomerOffers(products) {
+  if (!products.length) {
+    return 'راجعت العروض في الكتالوج الحالي، ومفيش عروض سارية دلوقتي. ممكن تراجعنا لاحقًا لأن العروض بتتغير.';
+  }
+  const money = (value) => Number.isFinite(Number(value))
+    ? new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(Number(value)) + ' جنيه'
+    : 'السعر غير متاح';
+  const date = (value) => {
+    if (!value) return null;
+    const parsed = new Date(value);
+    if (!Number.isFinite(parsed.getTime())) return null;
+    return new Intl.DateTimeFormat('ar-EG', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Africa/Cairo',
+    }).format(parsed);
+  };
+  const lines = products.slice(0, 10).map((product, index) => {
+    const regular = product.regular_price_egp;
+    const discounted = product.discount_price_egp ?? product.price_egp;
+    const percent = Number.isFinite(Number(product.discount_percent)) && Number(product.discount_percent) > 0
+      ? ' — خصم ' + Number(product.discount_percent) + '%'
+      : '';
+    const starts = date(product.discount_starts_at);
+    const ends = date(product.discount_ends_at);
+    const dates = starts || ends
+      ? '\n  مدة العرض: ' + (starts ? 'من ' + starts : 'من غير تاريخ بداية') + (ends ? ' إلى ' + ends : '')
+      : '';
+    return (index + 1) + '. **' + String(product.name || 'منتج') + '**: ' + money(discounted) +
+      (regular != null ? ' بدل ' + money(regular) : '') + percent + dates;
+  });
+  return 'العروض السارية حاليًا حسب الكتالوج:\n' + lines.join('\n') +
+    (products.length > 10 ? '\nفيه عروض تانية؛ دي أول 10 عروض.' : '');
 }
 
 async function loadCustomerOrderContext(request) {
@@ -465,14 +500,20 @@ export default async function handler(request, response) {
       const liveData = shouldReadAdminData ? await loadAdminReadContext(request, access, readDomains, adminQuery) : {};
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access), live_data: liveData };
     } else {
-      let catalog = [];
+      let catalog = null;
       try {
         catalog = await loadPublicCatalogContext(messages.at(-1).content);
       } catch (catalogError) {
         console.warn('One Medical catalog lookup failed', catalogError?.message || 'unknown');
       }
+      if (isOfferQuestion(messages.at(-1).content)) {
+        if (!Array.isArray(catalog)) {
+          return send(response, 503, { error: 'مش قادر أوصل لبيانات العروض دلوقتي. جرّب تاني بعد شوية.' });
+        }
+        return send(response, 200, { answer: formatCustomerOffers(catalog), sources: [] });
+      }
       const customerOrders = await loadCustomerOrderContext(request);
-      context = { catalog, customer_orders: customerOrders };
+      context = { catalog: catalog || [], customer_orders: customerOrders };
     }
 
     const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);
