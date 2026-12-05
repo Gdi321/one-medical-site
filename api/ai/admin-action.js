@@ -254,6 +254,7 @@ async function supabaseRequest(base, key, token, path, method = 'GET', body = nu
     } catch (error) {
       lastError = error;
       const retryableNetworkError = ['TimeoutError', 'AbortError', 'TypeError'].includes(error?.name);
+      if (retrySafe && retryableNetworkError) error.retryable = true;
       if (!retrySafe || !retryableNetworkError || attempt === attempts - 1) throw error;
       await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
     }
@@ -478,7 +479,7 @@ export default async function handler(request, response) {
     }
   } catch (error) {
     console.error('One Medical admin action failed', action.type, error?.name || 'Error');
-    if (RETRYABLE_SUPABASE_STATUSES.has(Number(error?.status))) {
+    if (error?.retryable || RETRYABLE_SUPABASE_STATUSES.has(Number(error?.status))) {
       response.setHeader('Retry-After', '2');
       return send(503, { error: 'خدمة حفظ البيانات مشغولة مؤقتًا. لم يتم تأكيد التعديل؛ انتظر لحظات ثم تحقق من الحالة قبل إعادة المحاولة.' });
     }
