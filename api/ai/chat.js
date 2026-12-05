@@ -999,7 +999,7 @@ export default async function handler(request, response) {
           return send(response, 502, { error: 'تعذر تجهيز رد إداري منسق بشكل آمن. أعد صياغة الطلب وحاول مرة أخرى.' });
         }
       }
-      const safeAnswer = typeof parsed.answer === 'string' && parsed.answer.trim() ? parsed.answer.trim().slice(0, 1800) : 'محتاج توضيح إضافي قبل اقتراح الإجراء.';
+      let safeAnswer = typeof parsed.answer === 'string' && parsed.answer.trim() ? parsed.answer.trim().slice(0, 1800) : 'محتاج توضيح إضافي قبل اقتراح الإجراء.';
       let action = null;
       if (!providerTruncated && parsed.action) {
         try {
@@ -1009,6 +1009,7 @@ export default async function handler(request, response) {
             action = { ...validated, summary: String(parsed.action.summary || safeAnswer).slice(0, 400) };
           } else {
             console.warn('One Medical admin assistant discarded an out-of-scope action', validated.type);
+            safeAnswer = 'حسابك الحالي لا يملك صلاحية هذا القسم. مساعدك مخصص للنطاقات المصرح بها فقط، ولن أقترح أو أنفذ إجراءً خارجها.';
           }
         } catch {
           action = null;
