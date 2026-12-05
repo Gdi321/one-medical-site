@@ -5,6 +5,7 @@ import {
   isRegistrationQuestion,
   isCategoryBrowseQuestion,
   resolveRequestedCategory,
+  extractAdminProductLookupTerm,
 } from '../api/ai/chat.js';
 
 const politePrefixes = ['', 'لو سمحت ', 'من فضلك ', 'ممكن ', 'بعد اذنك '];
@@ -72,4 +73,18 @@ test('category resolution maps Egyptian skincare wording to the live category', 
   assert.equal(resolveRequestedCategory('هات منتجات العناية بالبشرة', categories)?.id, 'c2');
   assert.equal(resolveRequestedCategory('وريني منتجات التجميل والعطور', categories)?.id, 'c1');
   assert.equal(resolveRequestedCategory('اعرض المستلزمات الطبية', categories)?.id, 'c3');
+});
+
+
+test('admin product lookup extracts a specific product term from natural Arabic questions', () => {
+  assert.equal(extractAdminProductLookupTerm('سعر منتج كريم بانثينول كام'), 'كريم بانثينول');
+  assert.equal(extractAdminProductLookupTerm('اعرض بيانات المنتج كود ABC-123'), 'abc 123');
+  assert.equal(extractAdminProductLookupTerm('ممكن اعرف مخزون شامبو اطفال'), 'شامبو اطفال');
+  assert.equal(extractAdminProductLookupTerm('اعرض تقرير المخزون والطلبات'), 'المخزون والطلبات');
+});
+
+test('admin product lookup returns empty for generic product questions', () => {
+  assert.equal(extractAdminProductLookupTerm('اي المنتجات المتاحة'), '');
+  assert.equal(extractAdminProductLookupTerm('عدد المنتجات كام'), '');
+  assert.equal(extractAdminProductLookupTerm(''), '');
 });
