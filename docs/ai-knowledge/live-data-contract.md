@@ -73,3 +73,18 @@ These values will become stale. They are included to document the baseline and e
 ## 7. No conversation archive confirmed
 
 The current public database schema inspected contains no dedicated customer-chat transcript table. The frontend maintains assistant message arrays in application memory, but this is not a durable archive. The current examples are therefore not verified real customer transcripts. Before collecting real conversations, define notice/consent, retention, redaction, access controls, and a privacy-safe storage process. Never store passwords, tokens, full payment data, or unnecessary personal data for model improvement.
+
+
+## 8. Additional source material reviewed
+
+The project Library contains:
+- `CL-036_One_Medical_Updated.docx` and its PDF version.
+- `One_Medical_Professional_Presentation.pptx` and PDF.
+- `One_Medical_CodeLaunch_Brochure_Filled.docx` and PDF.
+- Earlier project presentation variants.
+
+These sources support the documented feature list and customer journey. They are project/academic materials, not a source for current prices, stock, official contact details, or detailed delivery/returns/payment policies.
+
+## 9. Customer conversation collection status
+
+No real customer-support transcript, chat export, or FAQ log was found in the searched Library materials. User-provided example questions are treated as synthetic training/evaluation prompts, not real customer conversations. Real questions should be added only after an approved collection process with clear notice, personal-data redaction, limited access, and a retention policy.

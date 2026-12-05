@@ -8,6 +8,15 @@ const MAX_MESSAGE_CHARS = 1200;
 const MODEL = process.env.OPENROUTER_MODEL || 'openrouter/free';
 const CUSTOMER_MODEL = process.env.AI_CUSTOMER_MODEL || 'google/gemma-4-26b-a4b-it:free';
 const PRICE_INTENT = /price|prices|compare|comparison|سعر|اسعار|أسعار|قارن|مطابق|مطابقة|متاجر|المتاجر|السوق|ارخص|أرخص|تكلف|بكام/i;
+const COMPANY_KNOWLEDGE = [
+  'المعرفة الثابتة المعتمدة عن One Medical: منصة عربية تساعد الصيدليات والموزعين على تصفح المنتجات الطبية ومنتجات العناية والتجميل، البحث والتصفية، مشاهدة العروض، إضافة المنتجات للمفضلة والسلة، إرسال الطلبات ومتابعتها.',
+  'تدعم المنصة إنشاء الحساب وتسجيل الدخول بالبريد الإلكتروني وكلمة المرور ورقم الهاتف، كما تعرض مستندات المشروع دعم تسجيل الدخول عبر Google وFacebook واستعادة كلمة المرور.',
+  'رحلة العميل الموثقة في مواد المشروع: إنشاء حساب، تصفح المنتجات والعروض، إضافة المنتجات للسلة، إرسال الطلب، ثم متابعة الحالة. الصيدليات تستخدم التوصيل، والموزعون يستلمون الطلبات من الشركة وفق وصف رحلة العميل المنشور.',
+  'فريق الإدارة يستطيع إدارة المنتجات والتصنيفات والطلبات والمخزون والعروض، مراجعة حسابات العملاء، إدارة صلاحيات الموظفين، واستيراد قوائم المنتجات من PDF. لا تكشف تفاصيل الإدارة للمستخدم العادي.',
+  'لا توجد في المصادر المتاحة سياسة معتمدة ومفصلة لمواعيد العمل أو التغطية الجغرافية أو مدة التوصيل أو الدفع أو الإلغاء أو الاسترجاع والاستبدال أو الضمان. لا تخمن هذه السياسات، ووجّه العميل لقناة التواصل الرسمية المعروضة على الموقع إذا احتاج تأكيدًا.',
+  'لا تذكر اسم شخص باعتباره مالكًا أو طبيبًا رسميًا للعلامة؛ توجد أسماء مختلفة في ملفات المشروع وإعدادات الموقع ولم تُحسم صفتها.'
+].join('\\n');
+
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -53,6 +62,7 @@ async function supabaseRequest(path, options = {}) {
       apikey: key,
       Authorization: 'Bearer ' + (options.token || key),
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {}),
     },
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
     signal: AbortSignal.timeout(8000),
@@ -188,6 +198,75 @@ function isBroadAvailableProductsQuestion(query) {
   return asksWhichProducts || asksAvailability;
 }
 
+export function normalizeArabicIntent(value) {
+  return String(value || '').normalize('NFKC').toLowerCase()
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[ًٌٍَُِّْـ]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+
+export function isCatalogCountQuestion(query) {
+  const text = normalizeArabicIntent(query);
+  return /(?:كام|كم|عدد|اجمالي)\\s+(?:عدد\\s+)?(?:ال)?(?:اصناف?|صنف|منتجات?)/.test(text) ||
+    /(?:عدد|كام|كم)\\s+(?:ال)?(?:منتجات?|اصناف?|صنف)/.test(text) ||
+    /(?:عندكم|عندنا|لدينا)\\s+(?:كام|كم)\\s+(?:صنف|منتج|اصناف|منتجات)/.test(text);
+}
+
+export function isRegistrationQuestion(query) {
+  const text = normalizeArabicIntent(query);
+  return /(?:ازاي|كيف|طريقة|عايز|اريد|محتاج).{0,45}(?:اسجل|التسجيل|انشاء حساب|اعمل حساب|حساب جديد)/.test(text) ||
+    /(?:اسجل|التسجيل|انشاء حساب|اعمل حساب).{0,45}(?:صيدليه|موزع|حساب)/.test(text) ||
+    /(?:حساب جديد|تسجيل صيدليه|تسجيل موزع|فتح حساب|اعمل حساب)/.test(text);
+}
+
+export function isCategoryBrowseQuestion(query) {
+  const text = normalizeArabicIntent(query);
+  return /(?:هات|اعرض|وريني|عايز|اريد|منتجات|اصناف|فيه|عندكم|ابحث عن).{0,45}(?:عنايه|العنايه|بشره|البشره|تجميل|التجميل|عطور|العطور|مستلزمات طبيه|مستلزمات|طبيه)/.test(text);
+}
+
+async function loadPublicCategories() {
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!key || !process.env.VITE_SUPABASE_URL) return null;
+  const result = await supabaseRequest(
+    'rest/v1/categories?select=id,name_ar,is_active&is_active=eq.true&order=name_ar.asc&limit=100',
+    { key },
+  );
+  if (!result.response.ok || !Array.isArray(result.data)) return null;
+  return result.data.filter((item) => item?.id && item?.name_ar);
+}
+
+export function resolveRequestedCategory(query, categories) {
+  const text = normalizeArabicIntent(query);
+  const aliases = [
+    { match: /(?:عنايه بالبشره|بشره|جلد|skincare)/, name: /عنايه/ },
+    { match: /(?:تجميل|مكياج|ميكب|عطور|perfume|cosmetic)/, name: /تجميل|عطور/ },
+    { match: /(?:مستلزمات طبيه|مستلزمات|ادوات طبيه)/, name: /مستلزمات/ },
+  ];
+  for (const alias of aliases) {
+    if (alias.match.test(text)) {
+      const found = categories.find((item) => alias.name.test(normalizeArabicIntent(item.name_ar)));
+      if (found) return found;
+    }
+  }
+  return categories
+    .filter((item) => text.includes(normalizeArabicIntent(item.name_ar)))
+    .sort((a, b) => normalizeArabicIntent(b.name_ar).length - normalizeArabicIntent(a.name_ar).length)[0] || null;
+}
+
+async function loadPublicCatalogCount(availableOnly = false) {
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!key || !process.env.VITE_SUPABASE_URL) return null;
+  const filters = availableOnly ? '&stock=gt.0' : '';
+  const result = await supabaseRequest(
+    'rest/v1/products?select=id&is_active=eq.true' + filters + '&limit=1',
+    { key, headers: { Prefer: 'count=exact', Range: '0-0' } },
+  );
+  if (!result.response.ok) return null;
+  const range = result.response.headers?.get?.('content-range') || '';
+  const total = Number(range.split('/').at(-1));
+  return Number.isFinite(total) ? total : null;
+}
+
 function isCurrentlyDiscounted(product, now = Date.now()) {
   const price = Number(product.price);
   const discountPrice = Number(product.discount_price);
@@ -220,7 +299,7 @@ function publicProductContext(product) {
   };
 }
 
-async function loadPublicCatalogContext(query) {
+async function loadPublicCatalogContext(query, categoryId = null) {
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   if (!key || !process.env.VITE_SUPABASE_URL) return null;
   const offersOnly = isOfferQuestion(query);
@@ -229,12 +308,12 @@ async function loadPublicCatalogContext(query) {
     key,
     method: 'POST',
     body: {
-      p_query_text: offersOnly || availableProductsOnly ? '' : query.slice(0, 100),
-      p_category_id: null,
+      p_query_text: offersOnly || availableProductsOnly || categoryId ? '' : query.slice(0, 100),
+      p_category_id: categoryId,
       p_max_price: null,
       p_only_available: availableProductsOnly,
       p_only_discounted: offersOnly,
-      p_limit: offersOnly || availableProductsOnly ? 40 : 12,
+      p_limit: offersOnly || availableProductsOnly || categoryId ? 40 : 12,
       p_offset: 0,
     },
   });
@@ -340,12 +419,14 @@ function systemPrompt(mode, context, needsPriceSearch) {
   if (mode === 'customer') {
     return [
       'أنت مساعد One Medical لخدمة الصيدليات والموزعين. اتكلم بالمصري الطبيعي في كل الردود.',
+      'معلومات الشركة والخدمات الثابتة المعتمدة: ' + COMPANY_KNOWLEDGE,
       'جاوب باختصار ووضوح ومن غير مقدمات طويلة. افهم المقصود من صياغة العميل حتى لو كتب بالعامية أو أخطأ في الكتابة.',
       'لو السؤال عام، جاوب عليه بشكل طبيعي. أي معلومة عن منتج أو سعر أو مخزون أو خصم لازم تعتمد على بيانات الكتالوج العامة المرفقة فقط.',
       'لو طلب العميل خدمة غير متاحة أو وصفها مش واضح، وضح المتاح فعلًا واقترح بدائل مرتبطة بخدمات الموقع مثل تصفح الكتالوج أو البحث والتصفية أو مراجعة العروض أو التواصل من صفحة تواصل معنا. لا تخترع خدمات أو خيارات غير موجودة.',
       'لو السؤال عن العروض أو الخصومات، فبيانات catalog تكون قد جرى طلبها كعروض فقط؛ اعرض أسماء المنتجات والسعر الأساسي وسعر الخصم ونسبة الخصم وتاريخ البداية والنهاية إذا كانت موجودة. إذا كانت القائمة فارغة قل إنه لا توجد عروض سارية في البيانات الحالية، ولا تبحث بعبارة «العروض» كأنها اسم منتج.',
       'لو فيه أكثر من اختيار حقيقي في بيانات الكتالوج، اعرض أفضل الاختيارات باختصار واذكر سبب الاختيار. لو مش فاهم الطلب، اسأل سؤالًا واحدًا محددًا بدل ما تعرض اقتراحات عشوائية.',
       'لو العميل مسجل الدخول وحسابه معتمد، استخدم customer_orders في السياق للإجابة عن حالة طلباته هو فقط. بيانات الطلبات تم جلبها بجلسة العميل مع فلترة customer_id وتطبيق RLS؛ لا تطلب أو تستخدم معرّف عميل آخر، ولا تعرض رقم الطلب الداخلي كاملًا أو أي هاتف أو عنوان أو بيانات دفع.',
+      'معاني حالات الطلب للتواصل: new = طلب جديد قيد المراجعة الأولية؛ reviewing = جاري مراجعة الطلب؛ waiting_contact = في انتظار التواصل مع العميل؛ confirmed = تم تأكيد الطلب؛ preparing = الطلب قيد التجهيز؛ completed = الطلب مكتمل؛ cancelled = الطلب ملغي. لا تغيّر الحالة ولا تدّعي خطوة غير موجودة في السجل الحي.',
       'لو customer_orders فارغة أو العميل غير مسجل الدخول، وضّح له بلطف أنه يقدر يسجل الدخول لمتابعة طلباته من حسابه. لا تحاول تخمين حالة طلب أو الوصول لبيانات غير موجودة في السياق.',
       'لو السؤال عن بيانات حساب خاصة غير متاحة في السياق، وجّه العميل لتسجيل الدخول أو صفحة حسابه؛ لا تحاول استرجاع أو كشف بيانات خاصة.',
       'ممنوع اختراع أسعار أو مخزون أو خصومات أو وعود توصيل. ممنوع التشخيص أو وصف العلاج.',
@@ -356,6 +437,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
   }
   return [
     'أنت مساعد One Medical الداخلي للإدارة. اتكلم بالمصري الطبيعي والواضح في كل الردود، مهما كان موضوع السؤال.',
+    'مرجع الشركة الثابت: ' + COMPANY_KNOWLEDGE,
     'جاوب عن الأسئلة العامة والإدارية بشكل مباشر ومختصر، ووضح حدود معلوماتك بدل ما ترفض لمجرد إن السؤال خارج الكتالوج.',
     'ساعد المالك في الأسئلة العامة والموضوعات الخارجية والشرح والتخطيط وصياغة المحتوى، ولا تحصره في وظائف الموقع. عند توفر أداة بحث الويب في الطلب، استخدمها للأسئلة التي تحتاج معلومات حديثة أو مقارنة خارجية، واستشهد بروابط المصادر وتواريخها. لا تدّعِ أنك بحثت إذا لم تُرجع الأداة نتائج.',
     'أنت مساعد إداري قادر على اقتراح إجراءات محددة من القائمة المسموح بها فقط. لا تدّعي تنفيذ الإجراء؛ التنفيذ يحدث فقط بعد موافقة المستخدم الصريحة في واجهة الموقع.',
@@ -569,19 +651,56 @@ export default async function handler(request, response) {
       const liveData = shouldReadAdminData || /(مخزون|المخزون|stock|inventory)/i.test(intentContext) ? await loadAdminReadContext(request, access, readDomains, intentContext) : {};
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access), live_data: liveData };
     } else {
+      const customerQuery = messages.at(-1).content;
+      if (isCatalogCountQuestion(customerQuery)) {
+        const availableOnly = /متاح|متوفر|موجود/.test(normalizeArabicIntent(customerQuery));
+        const count = await loadPublicCatalogCount(availableOnly);
+        if (count == null) return send(response, 503, { error: 'مش قادر أتحقق من عدد المنتجات دلوقتي. جرّب تاني بعد شوية.' });
+        return send(response, 200, {
+          answer: availableOnly
+            ? 'فيه حاليًا ' + count + ' منتج نشط متاح بالمخزون حسب البيانات الحية.'
+            : 'الكتالوج فيه حاليًا ' + count + ' منتج نشط ظاهر للتصفح. المنتجات المخفية مش داخلة في العدد.',
+          sources: [],
+        });
+      }
+      if (isRegistrationQuestion(customerQuery)) {
+        return send(response, 200, {
+          answer: 'تقدر تسجل صيدلية أو موزع من صفحة إنشاء حساب. هتحتاج البريد الإلكتروني، كلمة مرور تختارها بنفسك، رقم موبايل مصري 11 رقم، واسم ونوع النشاط. بعد التسجيل كمّل بيانات المنشأة وانتظر مراجعة واعتماد الشركة. ما تبعتليش كلمة المرور أو أي رمز تحقق هنا.',
+          sources: [],
+        });
+      }
+      if (isCategoryBrowseQuestion(customerQuery)) {
+        const categories = await loadPublicCategories();
+        if (!Array.isArray(categories)) return send(response, 503, { error: 'مش قادر أوصل لتصنيفات المنتجات دلوقتي. جرّب تاني بعد شوية.' });
+        const category = resolveRequestedCategory(customerQuery, categories);
+        if (!category) {
+          return send(response, 200, {
+            answer: 'التصنيفات المتاحة حاليًا: ' + categories.map((item) => item.name_ar).join('، ') + '. تحب أعرض منتجات أنهي تصنيف؟',
+            sources: [],
+          });
+        }
+        const categoryProducts = await loadPublicCatalogContext(customerQuery, category.id);
+        if (!Array.isArray(categoryProducts)) return send(response, 503, { error: 'مش قادر أحمّل منتجات التصنيف دلوقتي. جرّب تاني بعد شوية.' });
+        return send(response, 200, {
+          answer: categoryProducts.length
+            ? 'دي المنتجات النشطة في تصنيف ' + category.name_ar + ':\\n' + formatCustomerCatalog(categoryProducts)
+            : 'راجعت تصنيف ' + category.name_ar + '، ومفيش منتجات نشطة متاحة للعرض حاليًا.',
+          sources: [],
+        });
+      }
       let catalog = null;
       try {
-        catalog = await loadPublicCatalogContext(messages.at(-1).content);
+        catalog = await loadPublicCatalogContext(customerQuery);
       } catch (catalogError) {
         console.warn('One Medical catalog lookup failed', catalogError?.message || 'unknown');
       }
-      if (isBroadAvailableProductsQuestion(messages.at(-1).content)) {
+      if (isBroadAvailableProductsQuestion(customerQuery)) {
         if (!Array.isArray(catalog)) {
           return send(response, 503, { error: 'مش قادر أوصل لكتالوج المنتجات دلوقتي. جرّب تاني بعد شوية.' });
         }
         return send(response, 200, { answer: formatCustomerCatalog(catalog), sources: [] });
       }
-      if (isOfferQuestion(messages.at(-1).content)) {
+      if (isOfferQuestion(customerQuery)) {
         if (!Array.isArray(catalog)) {
           return send(response, 503, { error: 'مش قادر أوصل لبيانات العروض دلوقتي. جرّب تاني بعد شوية.' });
         }

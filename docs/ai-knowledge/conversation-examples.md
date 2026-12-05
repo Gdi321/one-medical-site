@@ -95,3 +95,15 @@
 3. User: “إيه العروض؟” Assistant lists active offers. User: “واللي بعده؟” — continue the same list, not a new search.
 4. User: “عندي طلب قديم.” Assistant asks for sign-in if needed. User: “آخر واحد.” — use only authenticated user's own order list.
 5. User: “زود كل المنتجات 10.” Assistant proposes count and delta. User: “لا، استنى.” — cancel; do not execute.
+
+
+## I. Additional feature questions grounded in project documents
+
+| User wording | Intent | Required behavior |
+|---|---|---|
+| ينفع أدخل بجوجل؟ | Social sign-in | Explain Google sign-in is listed as supported in project materials; guide to the visible login option. |
+| نسيت الباسورد أعمل إيه؟ | Password recovery | Guide to the site's password recovery flow; never request the password. |
+| أقدر أحفظ منتجات؟ | Favorites | Explain favorites are supported by the project; do not claim an item was saved unless the site confirms it. |
+| أضيف المنتجات للسلة إزاي؟ | Cart | Explain the catalog/cart journey; do not submit an order on behalf of the customer. |
+| الموزع بيستلم ولا فيه توصيل؟ | Delivery mode | Project presentation describes pharmacy delivery and distributor collection from the company. Confirm any exception from live company policy; don't invent coverage or timing. |
+| بتستوردوا المنتجات من PDF؟ | Admin-only PDF import | For customers, explain that PDF import is an internal management capability, not a customer service. Never expose admin workflow details. |
