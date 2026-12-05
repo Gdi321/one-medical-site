@@ -88,8 +88,8 @@ test('owner action rechecks session and verifies product update through caller J
     if (String(url).endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
     if (String(url).endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
     if (String(url).includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
-    if (String(url).includes('/rest/v1/products?select=')) return { ok: true, status: 200, json: async () => [{ id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج الاختبار', price: 90 }] };
-    if (String(url).includes('/rest/v1/products?id=eq.')) return { ok: true, status: 200, json: async () => [{ id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج الاختبار', price: 120 }] };
+    if (String(url).includes('/rest/v1/products?select=')) return { ok: true, status: 200, json: async () => [{ id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج الاختبار', price: 90, discount_price: null }] };
+    if (String(url).includes('/rest/v1/products?id=eq.')) return { ok: true, status: 200, json: async () => [{ id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج الاختبار', price: 120, discount_price: 100 }] };
     throw new Error('Unexpected request: ' + String(url));
   };
   try {
@@ -97,7 +97,7 @@ test('owner action rechecks session and verifies product update through caller J
     await handler({
       method: 'POST',
       headers: { authorization: 'Bearer owner-session' },
-      body: { action: { type: 'product.update', payload: { product_name: 'منتج الاختبار', changes: { price: 120 } } } },
+      body: { action: { type: 'product.update', payload: { product_name: 'منتج الاختبار', changes: { price: 120, discount_price: 100, discount_starts_at: '2026-12-01T00:00:00.000Z', discount_ends_at: '2026-12-31T23:59:59.000Z' } } } },
     }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(response.json().ok, true);
@@ -106,6 +106,51 @@ test('owner action rechecks session and verifies product update through caller J
     assert.ok(supabaseCalls.every((call) => call.options.headers.Authorization === 'Bearer owner-session'));
     assert.ok(supabaseCalls.every((call) => call.options.headers.apikey === 'public-test-key'));
     assert.equal(calls.filter((call) => call.url.endsWith('/pipeline')).length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('owner settings update persists through Supabase and merges existing site design safely', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.com';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  const calls = [];
+  let savedChanges;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ url: target, options });
+    if (target.endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/company_settings?select=')) return { ok: true, status: 200, json: async () => [{ site_design: { hero: { background: '#111111', text: '#ffffff' }, contact: { visible: true } } }] };
+    if (target.includes('/rest/v1/company_settings?id=eq.1')) {
+      savedChanges = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => [{ id: 1, ...savedChanges }] };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-session' },
+      body: { action: { type: 'settings.update', payload: { changes: { hero_text_side: 'left', site_design: { hero: { background: '#123456' } } } } } },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().ok, true);
+    assert.equal(savedChanges.hero_text_side, 'left');
+    assert.deepEqual(savedChanges.site_design, {
+      hero: { background: '#123456', text: '#ffffff' },
+      contact: { visible: true },
+    });
+    const update = calls.find((call) => call.url.includes('/rest/v1/company_settings?id=eq.1'));
+    assert.ok(update);
+    assert.equal(update.options.method, 'PATCH');
+    assert.equal(update.options.headers.Authorization, 'Bearer owner-session');
+    assert.equal(update.options.headers.Prefer, 'return=representation');
   } finally {
     globalThis.fetch = originalFetch;
   }
