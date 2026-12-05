@@ -1084,7 +1084,12 @@ test('owner asking to approve all pending requests gets a review proposal, never
     await handler({
       method: 'POST',
       headers: { authorization: 'Bearer owner-session' },
-      body: { mode: 'admin', messages: [{ role: 'user', content: 'اقبل كل من هم في رسائل الانظار للدخول' }] },
+      body: { mode: 'admin', messages: [
+        { role: 'user', content: 'عايز اترقى' },
+        { role: 'user', content: 'اقبل كل من هم في رسائل الانظار للدخول واجعلهم في الإدارة' },
+        { role: 'user', content: 'كله' },
+        { role: 'user', content: 'كلهم' },
+      ] },
     }, response);
     assert.equal(response.statusCode, 200);
     const result = response.json();
