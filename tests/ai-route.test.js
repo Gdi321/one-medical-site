@@ -226,8 +226,8 @@ test('admin assistant returns a validated action proposal but does not execute i
     assert.equal(response.json().action.payload.changes.price, 120);
     assert.equal(providerBody.response_format.type, 'json_object');
     assert.match(providerBody.messages[0].content, /لا تطلب من المستخدم أبدًا كتابة كود HEX/);
-    assert.match(providerBody.messages[0].content, /Cyan & Ice/);
-    assert.match(providerBody.messages[0].content, /سماوي #06B6D4/);
+    assert.match(providerBody.messages[0].content, /أزرق غامق/);
+    assert.match(providerBody.messages[0].content, /أزرق ملكي #1D4E89/);
     assert.match(providerBody.messages[0].content, /المالك يستطيع طرح الأسئلة العامة والخارجية بحرية/);
   } finally {
     globalThis.fetch = originalFetch;
