@@ -11,6 +11,7 @@ import {
 } from './lib/api.js';
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
+import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from './lib/realtime-recovery.js';
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 let turnstileWidgetId = null;
@@ -123,8 +124,10 @@ let siteClickInstalled = false;
 let adminClickInstalled = false;
 let publicDataRefreshTimer = null;
 let publicDataChannel = null;
+const publicRealtimeRecovery = createRealtimeRecoveryState();
 let pendingPublicDataTables = new Set();
 let adminDataChannel = null;
+const adminRealtimeRecovery = createRealtimeRecoveryState();
 let adminDataRefreshTimer = null;
 let pendingAdminDataTables = new Set();
 let adminRefreshWaitingForFocus = false;
@@ -1626,7 +1629,18 @@ function subscribeToPublicDataChanges() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refresh('products'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => refresh('categories'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings' }, () => refresh('company_settings'))
-    .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { captureSafeLog('public_realtime_unavailable'); console.warn('Live updates are temporarily unavailable:', status); } });
+    .subscribe((status) => {
+      const shouldResync = shouldResyncAfterRealtimeStatus(publicRealtimeRecovery, status);
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        captureSafeLog('public_realtime_unavailable');
+        console.warn('Live updates are temporarily unavailable:', status);
+      }
+      if (shouldResync) {
+        refresh('products');
+        refresh('categories');
+        refresh('company_settings');
+      }
+    });
 }
 
 function subscribeToAdminDataChanges() {
@@ -1644,7 +1658,19 @@ function subscribeToAdminDataChanges() {
     channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_movements' }, () => scheduleAdminDataRefresh('inventory_movements'));
   }
   adminDataChannel = channel.subscribe((status) => {
-    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { captureSafeLog('admin_realtime_unavailable'); console.warn('Live admin updates are temporarily unavailable:', status); }
+    const shouldResync = shouldResyncAfterRealtimeStatus(adminRealtimeRecovery, status);
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+      captureSafeLog('admin_realtime_unavailable');
+      console.warn('Live admin updates are temporarily unavailable:', status);
+    }
+    if (shouldResync) {
+      if (can('orders.manage')) scheduleAdminDataRefresh('orders');
+      if (can('users.manage')) {
+        scheduleAdminDataRefresh('profiles');
+        scheduleAdminDataRefresh('staff_access_requests');
+      }
+      if (can('products.manage')) scheduleAdminDataRefresh('inventory_movements');
+    }
   });
 }
 
