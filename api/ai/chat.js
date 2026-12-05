@@ -107,6 +107,24 @@ export function extractAdminProductLookupTerm(query) {
   return term.length >= 2 && term.length <= 80 ? term : '';
 }
 
+async function loadAdminKnowledgeContext(access) {
+  const token = access?.token;
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  const base = process.env.VITE_SUPABASE_URL;
+  if (!token || !key || !base) return { knowledge: [], knowledge_unavailable: true };
+  try {
+    const response = await fetch(base.replace(/\\/$/, '') + '/rest/v1/assistant_knowledge?select=domain,title,content,updated_at&is_active=eq.true&order=updated_at.desc&limit=30', {
+      headers: { apikey: key, Authorization: 'Bearer ' + token, Range: '0-29' },
+      signal: AbortSignal.timeout(5000),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !Array.isArray(data)) return { knowledge: [], knowledge_unavailable: true };
+    return { knowledge: data };
+  } catch {
+    return { knowledge: [], knowledge_unavailable: true };
+  }
+}
+
 async function loadAdminReadContext(request, access, domains, query) {
   const token = access.token;
   const key = process.env.VITE_SUPABASE_ANON_KEY;
@@ -227,11 +245,6 @@ async function loadAdminReadContext(request, access, domains, query) {
       if (!requests.ok) result.pending_staff_requests_unavailable = true;
     })());
   }
-  jobs.push((async () => {
-    const knowledge = await read('assistant_knowledge?select=domain,title,content,updated_at&is_active=eq.true&order=updated_at.desc&limit=30');
-    if (knowledge.ok && Array.isArray(knowledge.data)) result.knowledge = knowledge.data;
-    else result.knowledge_unavailable = true;
-  })());
   await Promise.all(jobs);
   if (/تقرير|تقارير|report|تحليل|حلل|احصائيات|إحصائيات|مؤشرات|اداء|أداء/i.test(query)) {
     result.analytics = {
@@ -791,6 +804,7 @@ export default async function handler(request, response) {
       const shouldReadAdminData = /مخزون|المخزون|stock|inventory|كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|اسم|الاسم|سعر|اسعار|أسعار|خصم|خصومات|عرض|عروض|منتج|المنتجات|المخفي|مخفية|مخفي|hidden|list|count|price|discount|offer|report|تقارير|تقرير|طلبات الانضمام|طلبات الدخول|رسائل الانتظار|رسائل الانظار|قاعدة|تصحيح|الذاكرة|memory|knowledge|احفظ|افتكر|كلهم|جميعهم|pending staff/i.test(intentContext);
       const readDomains = intent.domains.length ? intent.domains : (/(مخزون|المخزون|stock|inventory|منتج|المنتجات|product)/i.test(intentContext) ? ['products'] : allowedAdminDomains(access));
       const liveData = shouldReadAdminData || /(مخزون|المخزون|stock|inventory|طلبات الانضمام|طلبات الدخول|رسائل الانتظار)/i.test(intentContext) ? await loadAdminReadContext(request, access, readDomains, intentContext) : {};
+      Object.assign(liveData, await loadAdminKnowledgeContext(access));
       if (access.role === 'owner' && intent.domains.includes('team') && isPendingStaffRequestIntent(intentContext)) {
         const count = liveData.pending_staff_requests;
         const requests = liveData.pending_staff_request_details || [];
