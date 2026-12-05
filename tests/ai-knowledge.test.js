@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  isCatalogCountQuestion,
+  isRegistrationQuestion,
+  isCategoryBrowseQuestion,
+  resolveRequestedCategory,
+  extractAdminProductLookupTerm,
+  summarizeAdminOfferHealth,
+} from '../api/ai/chat.js';
+
+const politePrefixes = ['', 'لو سمحت ', 'من فضلك ', 'ممكن ', 'بعد اذنك '];
+const politeSuffixes = ['', ' لو سمحت', ' من فضلك', ' بعد اذنك', ' يا ريت'];
+
+const countPhrases = [
+  'عندكم كام صنف',
+  'عندكم كام منتج',
+  'كام صنف عندكم',
+  'كم عدد المنتجات',
+  'عدد الاصناف كام',
+  'ايه عدد المنتجات',
+  'عايز اعرف عدد المنتجات',
+  'ممكن اعرف كام منتج',
+  'اجمالي الاصناف كام',
+  'كم منتج موجود',
+];
+const registrationPhrases = [
+  'ازاي اسجل صيدلية جديدة',
+  'كيف اسجل صيدلية',
+  'طريقة التسجيل كموزع',
+  'عايز اعمل حساب صيدلية',
+  'محتاج افتح حساب جديد',
+  'تسجيل صيدلية جديدة',
+  'تسجيل موزع جديد',
+  'ازاي افتح حساب',
+  'عايز اسجل موزع',
+  'طريقة انشاء حساب جديد',
+];
+const categoryPhrases = [
+  'هات منتجات العناية بالبشرة',
+  'وريني اصناف العناية',
+  'عايز منتجات التجميل والعطور',
+  'اعرض منتجات المستلزمات الطبية',
+  'منتجات العناية بالبشرة',
+  'ابحث عن مستلزمات طبية',
+  'فيه منتجات عطور',
+  'هات اصناف التجميل',
+  'عايز اشوف منتجات العناية',
+  'اعرضلي المستلزمات',
+];
+
+for (const [group, phrases, predicate] of [
+  ['catalog count', countPhrases, isCatalogCountQuestion],
+  ['registration', registrationPhrases, isRegistrationQuestion],
+  ['category browse', categoryPhrases, isCategoryBrowseQuestion],
+]) {
+  for (const phrase of phrases) {
+    for (const prefix of politePrefixes) {
+      for (const suffix of politeSuffixes) {
+        test(group + ': ' + (prefix + phrase + suffix).slice(0, 100), () => {
+          assert.equal(predicate(prefix + phrase + suffix), true, 'intent should be recognized: ' + prefix + phrase + suffix);
+        });
+      }
+    }
+  }
+}
+
+test('category resolution maps Egyptian skincare wording to the live category', () => {
+  const categories = [
+    { id: 'c1', name_ar: 'التجميل والعطور' },
+    { id: 'c2', name_ar: 'العناية' },
+    { id: 'c3', name_ar: 'المستلزمات الطبية' },
+  ];
+  assert.equal(resolveRequestedCategory('هات منتجات العناية بالبشرة', categories)?.id, 'c2');
+  assert.equal(resolveRequestedCategory('وريني منتجات التجميل والعطور', categories)?.id, 'c1');
+  assert.equal(resolveRequestedCategory('اعرض المستلزمات الطبية', categories)?.id, 'c3');
+});
+
+
+test('admin product lookup extracts a specific product term from natural Arabic questions', () => {
+  assert.equal(extractAdminProductLookupTerm('سعر منتج كريم بانثينول كام'), 'كريم بانثينول');
+  assert.equal(extractAdminProductLookupTerm('اعرض بيانات المنتج كود ABC123'), 'abc123');
+  assert.equal(extractAdminProductLookupTerm('ممكن اعرف مخزون شامبو اطفال'), 'شامبو اطفال');
+  assert.equal(extractAdminProductLookupTerm('اعرض تقرير المخزون والطلبات'), '');
+});
+
+test('admin offer analytics separates active, scheduled, expired, and invalid offers', () => {
+  const now = Date.parse('2026-12-05T12:00:00Z');
+  const summary = summarizeAdminOfferHealth([
+    { price: 100, discount_price: 80 },
+    { price: 200, discount_price: 150, discount_starts_at: '2026-12-06T00:00:00Z' },
+    { price: 100, discount_price: 90, discount_ends_at: '2026-12-04T00:00:00Z' },
+    { price: 100, discount_price: 100 },
+    { price: 100, discount_price: 70, discount_starts_at: 'not-a-date' },
+  ], now);
+  assert.equal(summary.sample_size, 5);
+  assert.equal(summary.currently_active, 1);
+  assert.equal(summary.scheduled, 1);
+  assert.equal(summary.expired, 1);
+  assert.equal(summary.invalid_price, 1);
+  assert.equal(summary.invalid_dates, 1);
+  assert.equal(summary.average_discount_percent, 18.3);
+  assert.match(summary.scope_note, /العينة/);
+});
+
+test('admin product lookup returns empty for generic product questions', () => {
+  assert.equal(extractAdminProductLookupTerm('اي المنتجات المتاحة'), '');
+  assert.equal(extractAdminProductLookupTerm('عدد المنتجات كام'), '');
+  assert.equal(extractAdminProductLookupTerm(''), '');
+});

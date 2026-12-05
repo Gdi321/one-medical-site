@@ -53,10 +53,20 @@ function chrome(settings, content) {
   const logo = publicImage(settings.logo_path, 'company-assets');
   const company = settings.company_name || 'One Medical';
   return `<div class="announcement"><span class="announcement-dot"></span> ${escapeHtml(settings.announcement || 'عناية بالبشرة والتجميل والمستلزمات الطبية من One Medical')}</div>
-  <header class="site-header"><a class="brand" href="/" aria-label="الصفحة الرئيسية"><img class="brand-logo" src="${escapeHtml(logo)}" alt="شعار ${escapeHtml(company)}"><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><div class="header-actions"><details class="site-more"><summary aria-label="المزيد">⋮</summary><div class="site-more-menu"><a href="/#admin">دخول الإدارة</a></div></details><button class="menu-toggle" type="button" data-route-menu aria-label="القائمة">☰</button></div>
+  <header class="site-header"><a class="brand" href="/" aria-label="الصفحة الرئيسية"><img class="brand-logo" src="${escapeHtml(logo)}" alt="شعار ${escapeHtml(company)}"><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><div class="header-actions">${settings.whatsapp_number ? `<a class="button button-ghost header-whatsapp" href="https://wa.me/${String(settings.whatsapp_number).replace(/\D/g, '')}" target="_blank" rel="noopener noreferrer">دردشة واتساب</a>` : ''}<a class="button button-ghost admin-login-shortcut" href="/#admin">دخول الإدارة</a><button class="menu-toggle" type="button" data-route-menu aria-label="القائمة">☰</button></div>
     <nav class="main-nav" aria-label="التنقل الرئيسي"><a href="/">الرئيسية</a><a href="/#catalog">المنتجات</a><a href="/#offers">العروض</a><a href="/#about">عن الشركة</a><a href="/#contact">تواصل معنا</a></nav>
   </header>${content}
-  <footer class="site-footer"><a class="brand" href="/"><img class="brand-logo" src="${escapeHtml(logo)}" alt=""><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || '')}</small></span></a><p>© ${new Date().getFullYear()} ${escapeHtml(company)}. جميع الحقوق محفوظة.</p></footer>`;
+  <button class="customer-ai-launcher" type="button" data-action="customer-chat-open" aria-controls="customer-ai-widget" aria-expanded="false"><span class="ai-sparkle-icon">✦</span><span>اسأل One Medical AI</span></button>
+  <section class="customer-ai-widget" id="customer-ai-widget" role="dialog" aria-label="مساعد العملاء" aria-modal="false" aria-hidden="true" hidden>
+    <div class="customer-ai-head"><div><b>مساعد One Medical</b><small>مساعدك للمنتجات والخدمات والطلبات</small></div><button class="close-button" type="button" data-action="customer-chat-close" aria-label="إغلاق المحادثة">×</button></div>
+    <div class="ai-chat-messages customer-ai-messages" id="customer-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بيك في One Medical. اسألني عن المنتجات أو العروض أو طريقة الطلب، وهساعدك بالمعلومات المتاحة.</div></div>
+    <form class="ai-chat-form customer-ai-form" data-ai-form data-ai-mode="customer">
+      <input id="customer-ai-input" name="message" type="text" maxlength="1200" required autocomplete="off" placeholder="اسأل عن منتج أو خدمة..." aria-label="رسالتك لمساعد العملاء">
+      <button class="button button-primary" type="submit">إرسال</button>
+    </form>
+    <p class="ai-chat-note">لحماية بياناتك، لا تكتب كلمات مرور أو بيانات حساب أو أرقام تواصل هنا. تابع طلبك من حسابك.</p>
+  </section>
+  <footer class="site-footer"><a class="brand" href="/"><img class="brand-logo" src="${escapeHtml(logo)}" alt=""><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || '')}</small></span></a><p>© ${new Date().getFullYear()} ${escapeHtml(company)}. جميع الحقوق محفوظة.</p><a class="text-link" href="/#admin">دخول الإدارة <span>←</span></a></footer>`;
 }
 function metaTag(name, content, property = false) {
   return `<meta ${property ? 'property' : 'name'}="${name}" content="${escapeHtml(content)}" />`;

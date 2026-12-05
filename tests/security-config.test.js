@@ -21,6 +21,9 @@ test('Vercel responses include defensive browser security headers', async () => 
   assert.match(csp, /default-src 'self'/);
   assert.match(csp, /script-src 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
+  assert.ok(csp.includes('script-src') && csp.includes('https://challenges.cloudflare.com'));
+  assert.ok(csp.includes('frame-src') && csp.includes('https://challenges.cloudflare.com'));
+  assert.ok(csp.includes('connect-src') && csp.includes('https://challenges.cloudflare.com'));
   const scriptSource = csp.match(/(?:^|;)\s*script-src\s+([^;]+)/)?.[1]?.split(/\s+/) || [];
   assert.ok(!scriptSource.includes("'unsafe-eval'"), 'general JavaScript eval stays disabled');
   assert.equal(values['x-content-type-options'], 'nosniff');
@@ -69,11 +72,24 @@ test('database migration restricts order counters and inventory audit actions', 
   assert.match(api, /rpc\('admin_adjust_inventory'/i);
 });
 
+test('guest order protection uses paired Turnstile keys and a server-side challenge', async () => {
+  const route = await text('../api/orders/submit.js');
+  const main = await text('../src/main.js');
+  assert.ok(route.includes('TURNSTILE_SECRET_KEY'));
+  assert.ok(route.includes('https://challenges.cloudflare.com/turnstile/v0/siteverify'));
+  assert.ok(route.includes('Boolean(siteKey) !== Boolean(secret)'));
+  assert.ok(main.includes('VITE_TURNSTILE_SITE_KEY'));
+  assert.ok(main.includes('order-turnstile'));
+});
+
 test('orders are submitted through the server-side pricing function', async () => {
   const migration = await text('../supabase/migrations/202611050001_delivery_and_company_assets.sql');
   const api = await text('../src/lib/api.js');
+  const route = await text('../api/orders/submit.js');
   assert.match(migration, /create or replace function public\.submit_customer_order\(p_order jsonb\)[\s\S]*?v_unit_price := v_product\.discount_price/i);
   assert.match(migration, /v_order_attempts > 6/i);
-  assert.match(api, /rpc\('submit_customer_order'/i);
-  assert.match(api, /if \(data\?\.error\) throw new Error\(data\.error\)/);
+  assert.match(api, /fetch\('\/api\/orders\/submit'/i);
+  assert.match(route, /rest\/v1\/rpc\/submit_customer_order/i);
+  assert.match(route, /Authorization: 'Bearer ' \+ \(bearerToken \|\| anonKey\)/);
+  assert.doesNotMatch(route, /SERVICE_ROLE|service_role/i);
 });
