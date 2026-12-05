@@ -30,7 +30,7 @@ test('admin login is not inside the three-dot menu', () => {
 test('assistant submit selects mode from its own form and only admin mode requests a session token', () => {
   assert.match(main, /const mode = form\.dataset\.aiMode === 'customer' \? 'customer' : 'admin'/);
   assert.match(main, /if \(mode === 'admin'\) \{\s*const \{ data \} = await supabase\.auth\.getSession\(\)/);
-  assert.match(main, /JSON\.stringify\(\{ mode, messages:/);
+  assert.match(main, /JSON\.stringify\(\{\s*mode,\s*messages:/);
 });
 
 test('customer and admin chat layouts have narrow-screen responsive rules', () => {
@@ -61,4 +61,12 @@ test('AI assistant branding, opposite-side controls, draggable WhatsApp and admi
   assert.match(styles, /\.customer-ai-launcher[\s\S]*inset-inline-end/);
   assert.match(styles, /\.floating-whatsapp \{ left: 18px/);
   assert.match(seo, /اسأل One Medical AI/);
+});
+
+
+test('customer assistant retries an interrupted stream using a complete non-streaming response', () => {
+  assert.match(main, /sendAssistantRequest/);
+  assert.match(main, /sendAssistantRequest\(false\)/);
+  assert.match(main, /النموذج البديل لم يُرجع ردًا مكتملًا/);
+  assert.match(main, /الاتصال اتقطع، والرد المعروض هو الجزء الذي وصل فقط/);
 });
