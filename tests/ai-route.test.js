@@ -78,7 +78,7 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
         code: 'T-1', current_price: 120, stock: 4, is_discounted: false,
       }] };
     }
-    return streamResponse('المنتج متاح.', true);
+    return streamResponse('المنتج متاح.');
   };
   try {
     const response = responseMock();
@@ -853,8 +853,8 @@ test('admin AI repairs token-limited JSON but never proposes an action from a tr
     }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(providerBodies.length, 2);
-    assert.equal(providerBodies[0].max_tokens, 1800);
-    assert.equal(providerBodies[1].max_tokens, 1500);
+    assert.equal(providerBodies[0].max_tokens, 3000);
+    assert.equal(providerBodies[1].max_tokens, 2000);
     assert.equal(response.json().answer, 'الشرح اكتمل بشكل آمن.');
     assert.equal(response.json().action, null);
   } finally {
@@ -916,6 +916,69 @@ test('admin analytics context includes live stock health and order status breakd
     assert.match(systemMessage, /by_status/);
     assert.match(systemMessage, /live_snapshot/);
     assert.equal(response.json().action, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('customer assistant can recover through a complete non-streaming fallback response', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerBody;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
+    if (target.endsWith('/api/v1/chat/completions')) {
+      providerBody = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: 'أنا معاك، الرد اكتمل.' } }] }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', stream: false, messages: [{ role: 'user', content: 'أهلًا' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().answer, 'أنا معاك، الرد اكتمل.');
+    assert.equal(providerBody.stream, false);
+    assert.equal(providerBody.stream_options, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('customer assistant marks an upstream stream as incomplete when the provider omits DONE', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
+    if (target.endsWith('/api/v1/chat/completions')) return streamResponse('جزء غير مكتمل', true);
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'أهلًا' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.chunks.join(''), /انقطع الاتصال أثناء الرد/);
   } finally {
     globalThis.fetch = originalFetch;
   }
