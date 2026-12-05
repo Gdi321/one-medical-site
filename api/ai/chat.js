@@ -207,8 +207,8 @@ export function normalizeArabicIntent(value) {
 
 export function isCatalogCountQuestion(query) {
   const text = normalizeArabicIntent(query);
-  return /(?:كام|كم|عدد|اجمالي)\\s+(?:عدد\\s+)?(?:ال)?(?:اصناف?|منتجات?)/.test(text) ||
-    /(?:عدد|كام|كم)\\s+(?:ال)?(?:منتجات?|اصناف?)/.test(text) ||
+  return /(?:كام|كم|عدد|اجمالي)\\s+(?:عدد\\s+)?(?:ال)?(?:اصناف?|صنف|منتجات?)/.test(text) ||
+    /(?:عدد|كام|كم)\\s+(?:ال)?(?:منتجات?|اصناف?|صنف)/.test(text) ||
     /(?:عندكم|عندنا|لدينا)\\s+(?:كام|كم)\\s+(?:صنف|منتج|اصناف|منتجات)/.test(text);
 }
 
