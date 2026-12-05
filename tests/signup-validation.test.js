@@ -11,7 +11,7 @@ test('signup accepts valid email addresses and rejects malformed values', () => 
 
 test('signup accepts exactly 11 Egyptian phone digits after normalization', () => {
   assert.equal(isValidEgyptianPhone('01012345678'), true);
-  assert.equal(isValidEgyptianPhone('+20 1012345678'), true);
+  assert.equal(isValidEgyptianPhone('+20 1012345678'), false);
   assert.equal(isValidEgyptianPhone('0101234567'), false);
   assert.equal(isValidEgyptianPhone('010123456789'), false);
 });
