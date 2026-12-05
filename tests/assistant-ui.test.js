@@ -30,7 +30,7 @@ test('admin login is not inside the three-dot menu', () => {
 test('assistant submit selects mode from its own form and only admin mode requests a session token', () => {
   assert.match(main, /const mode = form\.dataset\.aiMode === 'customer' \? 'customer' : 'admin'/);
   assert.match(main, /if \(mode === 'admin'\) \{\s*const \{ data \} = await supabase\.auth\.getSession\(\)/);
-  assert.match(main, /JSON\.stringify\(\{ mode, messages:/);
+  assert.match(main, /JSON\.stringify\(\{\s*mode,\s*messages:/);
 });
 
 test('customer and admin chat layouts have narrow-screen responsive rules', () => {
