@@ -1044,6 +1044,8 @@ test('orders-only staff cannot receive a product action even when the model prop
     }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(response.json().action, null);
+    assert.doesNotMatch(response.json().answer, /سأحدّث المنتج/);
+    assert.match(response.json().answer, /لا يملك صلاحية/);
   } finally {
     globalThis.fetch = originalFetch;
   }
