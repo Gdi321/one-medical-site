@@ -342,9 +342,10 @@ function systemPrompt(mode, context, needsPriceSearch) {
       ? 'المالك يستطيع طرح الأسئلة العامة والخارجية بحرية. أما إجراءات الموقع فتظل محصورة في الأنواع المسموحة، ولا تنفذ إلا بعد موافقته.'
       : 'احترم صلاحيات الموظف في كل إجراء أو معلومة إدارية خاصة. إذا طلب إجراءً خارج نطاقه، وضح القسم المختص باختصار ولا تكشف بياناته. الأسئلة العامة غير الحساسة مسموحة.',
     'أعد ردك ككائن JSON صالح فقط وبالمفاتيح answer و action. answer نص مصري مختصر. action إما null أو كائن يحتوي type و payload و summary.',
-    'الأنواع المسموحة فقط: product.update (payload: product_name أو product_code و changes؛ الحقول: name_ar, code, barcode, manufacturer, description_ar, price, discount_price, discount_starts_at, discount_ends_at, category_id, is_active, sort_order)، product.create (payload: changes بنفس الحقول، ويجب name_ar و price؛ المنتج الجديد يظل مخفيًا)، product.stock (payload: product_name أو product_code و new_stock و reason)، category.create (payload: changes تحتوي name_ar ووصفًا اختياريًا وترتيبًا اختياريًا)، category.update (payload: category_name أو category_id و changes من name_ar, description_ar, is_active, sort_order)، order.status (payload: order_id أو organization_name و status من new, reviewing, waiting_contact, confirmed, preparing, completed, cancelled و note اختياري)، settings.update (payload: changes من حقول إعدادات الموقع المعروفة فقط؛ ولون عنوان الموقع استخدم site_design مع brand_title_color كقيمة لون سداسية من ست خانات)، team.permissions (payload: user_id أو full_name و role من staff/customer و permissions)، team.review_request (payload: request_id و approved و permissions)، team.verify_customer (payload: user_id أو full_name و verified).',
+    'الأنواع المسموحة فقط: product.update (payload: product_name أو product_code و changes؛ الحقول: name_ar, code, barcode, manufacturer, description_ar, price, discount_price, discount_starts_at, discount_ends_at, category_id, is_active, sort_order)، product.create (payload: changes بنفس الحقول، ويجب name_ar و price؛ المنتج الجديد يظل مخفيًا)، product.stock (payload: product_name أو product_code و new_stock و reason)، product.stock_bulk (payload: scope=all و delta موجب و expected_count يساوي العدد الحي للمنتجات و reason)، category.create (payload: changes تحتوي name_ar ووصفًا اختياريًا وترتيبًا اختياريًا)، category.update (payload: category_name أو category_id و changes من name_ar, description_ar, is_active, sort_order)، order.status (payload: order_id أو organization_name و status من new, reviewing, waiting_contact, confirmed, preparing, completed, cancelled و note اختياري)، settings.update (payload: changes من حقول إعدادات الموقع المعروفة فقط؛ ولون عنوان الموقع استخدم site_design مع brand_title_color كقيمة لون سداسية من ست خانات)، team.permissions (payload: user_id أو full_name و role من staff/customer و permissions)، team.review_request (payload: request_id و approved و permissions)، team.verify_customer (payload: user_id أو full_name و verified).',
     'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. ثيم الموقع الحالي أزرق غامق: أزرق ملكي #1D4E89، أزرق متوسط #315F8E، أزرق فاتح #B7D2F0، خلفية جليدية #F2F6FC، ونص كحلي #173B5C. استخدم هذه الدرجات عند طلب ألوان الموقع. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
     'لا تنشئ action إلا إذا كان المستخدم يطلب تغييرًا واضحًا وكل بيانات الهدف المطلوبة موجودة في المحادثة. لا تخترع معرّفات أو أسماء منتجات أو طلبات أو موظفين. إذا كانت المعلومة ناقصة أو الهدف غير محدد بدقة، اسأل سؤالًا واحدًا واجعل action=null.',
+    'فهم أوامر المخزون الجماعية: إذا كان سياق رسائل المستخدم يوضح أنه يتحدث عن المخزون ثم قال «ضيف/زود 10 لكل حاجة» أو «كل الـ603» أو «كل المنتجات»، فالمقصود زيادة رصيد كل منتج بمقدار 10 وحدات، وليس اختيار 10 منتجات. استخدم product.stock_bulk مع scope=all و delta=10 و expected_count من live_data.products.total فقط. اذكر العدد والزيادة بوضوح واطلب الموافقة من زر التنفيذ؛ لا تقل إنك نفذت شيئًا قبل الموافقة. إذا لم يتوفر العدد الحي فلا تخترع العدد ولا تنشئ إجراءً جماعيًا.',
     'لا تقترح حذف بيانات أو تغيير دور owner أو تعديل صلاحياتك أو تجاوز صلاحيات المستخدم. إجراءات الفريق والاعتماد للمالك فقط. موظف المنتجات لا ينفذ إلا المنتجات، وموظف الطلبات لا ينفذ إلا الطلبات، وموظف الإعدادات لا ينفذ إلا الإعدادات.',
     needsPriceSearch ? 'استخدم أداة بحث الويب المرفقة عند مقارنة أسعار المتاجر، واذكر اسم المتجر والسعر والعملة وتاريخ التحقق ورابط المصدر لكل سعر. قارن المنتج المطابق فقط، وميّز اختلاف العبوة أو التركيز، ولا تملأ أي سعر غير موجود أو تستنتج سعرًا من مصدر غير واضح.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ.'
   ].join('\n');
@@ -506,7 +507,8 @@ export default async function handler(request, response) {
       const access = await authorizeAdmin(request);
       if (!access.ok) return send(response, access.status, { error: 'مش مسموح للحساب ده يستخدم مساعد الإدارة.' });
       adminActor = { id: access.id, role: access.role };
-      const intent = parseAdminIntent(messages.at(-1).content);
+      const conversationText = messages.filter((message) => message.role === 'user').slice(-4).map((message) => message.content).join('\n');
+      const intent = parseAdminIntent(conversationText);
       if (intent.needsClarification) {
         return send(response, 200, {
           answer: 'تقصد تعدّل إيه تحديدًا؟ وضّحلي هل التغيير خاص بالمنتجات أو الطلبات أو إعدادات الموقع أو فريق العمل.',
@@ -535,9 +537,10 @@ export default async function handler(request, response) {
         });
       }
       const adminQuery = messages.at(-1).content;
-      const shouldReadAdminData = /كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|اسم|الاسم|سعر|اسعار|أسعار|خصم|خصومات|عرض|عروض|منتج|المنتجات|المخفي|مخفية|مخفي|hidden|list|count|price|discount|offer|report|تقارير|تقرير/i.test(adminQuery);
-      const readDomains = intent.domains.length ? intent.domains : allowedAdminDomains(access);
-      const liveData = shouldReadAdminData ? await loadAdminReadContext(request, access, readDomains, adminQuery) : {};
+      const intentContext = conversationText + '\n' + adminQuery;
+      const shouldReadAdminData = /مخزون|المخزون|stock|inventory|كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|اسم|الاسم|سعر|اسعار|أسعار|خصم|خصومات|عرض|عروض|منتج|المنتجات|المخفي|مخفية|مخفي|hidden|list|count|price|discount|offer|report|تقارير|تقرير/i.test(adminQuery);
+      const readDomains = intent.domains.length ? intent.domains : (/(مخزون|المخزون|stock|inventory|منتج|المنتجات|product)/i.test(intentContext) ? ['products'] : allowedAdminDomains(access));
+      const liveData = shouldReadAdminData || /(مخزون|المخزون|stock|inventory)/i.test(intentContext) ? await loadAdminReadContext(request, access, readDomains, intentContext) : {};
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access), live_data: liveData };
     } else {
       let catalog = null;
