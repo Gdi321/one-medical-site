@@ -226,10 +226,11 @@ export function validateAdminAction(action) {
       const title = cleanText(payload.title, 120, 'عنوان القاعدة');
       const content = cleanText(payload.content, 3000, 'محتوى القاعدة');
       const sensitive = [
-        /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i,
-        /(?:\\+?20[\\s-]?)?0?1[0125](?:[\\s-]?\\d){8}\\b/,
-        /\\b\\d{14}\\b/,
-        /\\b(?:bearer\\s+|api[_ -]?key\\s*[:=]|token\\s*[:=]|password\\s*[:=]|كلمة المرور\\s*[:=])\\S+/i,
+        /[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}/i,
+        /(?:[+] ?20[ -]?)?0?1[0125]([ -]?[0-9]){8}/,
+        /[0-9]{14}/,
+        /(?:bearer +|api[_ -]?key *[:=]|token *[:=]|password *[:=]|كلمة المرور *[:=])[^ ]+/i,
+        /(?:بيانات مريض|ملف طبي لشخص|نتيجة تحليل لشخص|تشخيص مريض محدد|عنوان منزل شخص)/i,
       ];
       if (sensitive.some((pattern) => pattern.test(title + '\\n' + content))) {
         throw new Error('لا يمكن حفظ بيانات شخصية أو أسرار أو كلمات مرور في الذاكرة الإدارية.');
