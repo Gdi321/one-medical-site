@@ -699,7 +699,7 @@ function isSelfPromotionRequest(value) {
 
 function isPendingStaffRequestIntent(value) {
   const text = normalizeArabicIntent(value);
-  return /(?:طلبات|رسائل)\s+(?:الانضمام|الدخول|الانتظار)|طلبات\s+(?:الفريق|الاداره)|pending\s+(?:staff|team)\s+requests?|staff\s+access\s+requests?/.test(text);
+  return /(?:طلبات|رسائل)\s+(?:الانضمام|الدخول|الانتظار|الانظار)|طلبات\s+(?:الفريق|الاداره)|pending\s+(?:staff|team)\s+requests?|staff\s+access\s+requests?/.test(text);
 }
 
 function isAllPendingStaffRequestsIntent(value) {
