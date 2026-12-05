@@ -986,3 +986,114 @@ test('customer assistant marks an upstream stream as incomplete when the provide
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('self-promotion requests never create a role-change action', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    calls.push(target);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'staff-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'staff', staff_permissions: ['orders.manage'] }] };
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer staff-session' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'عايز اترقى' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().action, null);
+    assert.match(response.json().answer, /لا تتم ذاتيًا/);
+    assert.equal(calls.some((url) => url.includes('/chat/completions')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('orders-only staff cannot receive a product action even when the model proposes one', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'orders-staff' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'staff', staff_permissions: ['orders.manage'] }] };
+    if (target.includes('/api/v1/chat/completions')) return {
+      ok: true, status: 200,
+      json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+        answer: 'سأحدّث المنتج.',
+        action: { type: 'product.update', payload: { product_name: 'منتج تجريبي', changes: { price: 120 } } },
+      }) } }] }),
+    };
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer orders-staff-session' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'ساعدني في ترتيب العمل' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().action, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('owner asking to approve all pending requests gets a review proposal, never an automatic approval', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/staff_access_requests')) return {
+      ok: true, status: 200, headers: { get: () => '0-1/2' },
+      json: async () => [
+        { id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', full_name: 'موظف أول', created_at: '2026-12-01T00:00:00Z' },
+        { id: '2e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', full_name: 'موظف ثان', created_at: '2026-12-02T00:00:00Z' },
+      ],
+    };
+    if (target.includes('/rest/v1/assistant_knowledge')) return {
+      ok: true, status: 200, headers: { get: () => '*/0' }, json: async () => [],
+    };
+    if (target === 'https://redis.example/pipeline') return {
+      ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }],
+    };
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-session' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اقبل كل من هم في رسائل الانظار للدخول' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    const result = response.json();
+    assert.equal(result.action.type, 'team.review_all_requests');
+    assert.equal(result.action.payload.expected_count, 2);
+    assert.deepEqual(result.action.payload.permissions, ['orders.manage']);
+    assert.match(result.answer, /موظف أول/);
+    assert.match(result.answer, /موافقة وتنفيذ/);
+    assert.equal(calls.some((call) => call.target.includes('/rpc/review_staff_access_request')), false);
+    assert.equal(calls.some((call) => call.target.includes('/rpc/review_all_staff_access_requests')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
