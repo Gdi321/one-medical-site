@@ -113,7 +113,7 @@ async function loadAdminKnowledgeContext(access) {
   const base = process.env.VITE_SUPABASE_URL;
   if (!token || !key || !base) return { knowledge: [], knowledge_unavailable: true };
   try {
-    const response = await fetch(base.replace(/\\/$/, '') + '/rest/v1/assistant_knowledge?select=domain,title,content,updated_at&is_active=eq.true&order=updated_at.desc&limit=30', {
+    const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/assistant_knowledge?select=domain,title,content,updated_at&is_active=eq.true&order=updated_at.desc&limit=30', {
       headers: { apikey: key, Authorization: 'Bearer ' + token, Range: '0-29' },
       signal: AbortSignal.timeout(5000),
     });
