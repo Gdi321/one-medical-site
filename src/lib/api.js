@@ -33,6 +33,17 @@ export async function searchProducts(query, options = {}) {
   return data || [];
 }
 
+export async function searchAllProducts(query = '', options = {}) {
+  const pageSize = 100;
+  const allRows = [];
+  for (let offset = 0; offset < 5000; offset += pageSize) {
+    const rows = await searchProducts(query, { ...options, limit: pageSize, offset });
+    allRows.push(...rows);
+    if (rows.length < pageSize) return allRows;
+  }
+  throw new Error('عدد نتائج البحث أكبر من الحد الآمن للعرض دفعة واحدة. استخدم البحث أو التصنيف لتضييق النتائج.');
+}
+
 export async function createOrder(order) {
   const client = requireSupabase();
   const { data: sessionData } = await client.auth.getSession();
@@ -187,8 +198,10 @@ export async function listAdminProducts() {
 export async function saveProduct(product, id = null) {
   const client = requireSupabase();
   const query = id ? client.from('products').update(product).eq('id', id) : client.from('products').insert(product);
-  const { error } = await query;
+  const { data, error } = await query.select('id,is_active,category_id').single();
   if (error) throw error;
+  if (!data?.id) throw new Error('لم يتم حفظ المنتج أو لم تسمح صلاحيات الحساب بتحديثه.');
+  return data;
 }
 
 export async function importProductsBatch(products) {
