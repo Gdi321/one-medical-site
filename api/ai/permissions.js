@@ -24,7 +24,7 @@ const DOMAIN_RULES = [
     key: 'knowledge',
     permission: null,
     ownerOnly: true,
-    terms: /احفظ (?:القاعدة|المعلومة|التصحيح)|سجل (?:القاعدة|المعلومة|التصحيح)|خزن (?:القاعدة|المعلومة|التصحيح)|افتكر (?:ان|إن|أن)|تذكر (?:ان|إن|أن)|احفظها كقاعدة|احفظ ده في الذاكرة|احفظ ذلك في الذاكرة|save (?:this )?(?:rule|correction|knowledge)|remember this rule|store this knowledge/i,
+    terms: /احفظ (?:القاعده|المعلومه|التصحيح)|سجل (?:القاعده|المعلومه|التصحيح)|خزن (?:القاعده|المعلومه|التصحيح)|افتكر ان|تذكر ان|احفظها كقاعده|احفظ ده في الذاكره|احفظ ذلك في الذاكرة|save (?:this )?(?:rule|correction|knowledge)|remember this rule|store this knowledge/i,
   },
 ];
 
