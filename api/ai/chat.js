@@ -198,9 +198,10 @@ async function loadAdminReadContext(request, access, domains, query) {
       note: 'ملخص لحظي من الجداول المسموح بها، وليس تقريرًا تاريخيًا أو جدول تقارير محفوظًا.',
     };
     result.reports = {
-      available: result.analytics.available,
+      available: false,
+      live_snapshot_available: result.analytics.available,
       type: 'live_snapshot',
-      note: 'يمكن تحليل المؤشرات الحية المتاحة فقط؛ لا توجد بيانات تاريخية مجمعة ما لم تُرفق صراحة.',
+      note: 'لا يوجد جدول تقارير مستقل في قاعدة البيانات الحالية؛ يمكن تحليل المؤشرات الحية المرفقة، لكنها ليست تقارير محفوظة أو بيانات تاريخية.',
     };
   }
   return result;
