@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidSignupEmail, isValidEgyptianPhone } from '../src/lib/api.js';
+import { isValidSignupEmail, isValidEgyptianPhone } from '../src/lib/signup-validation.js';
 
 test('signup accepts valid email addresses and rejects malformed values', () => {
   assert.equal(isValidSignupEmail('customer@example.com'), true);
