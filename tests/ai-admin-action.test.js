@@ -119,15 +119,23 @@ test('owner settings update persists through Supabase and merges existing site d
   process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
   const calls = [];
   let savedChanges;
+  let settingsReads = 0;
+  let settingsWrites = 0;
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     calls.push({ url: target, options });
     if (target.endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
     if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
     if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
-    if (target.includes('/rest/v1/company_settings?select=')) return { ok: true, status: 200, json: async () => [{ site_design: { hero: { background: '#111111', text: '#ffffff' }, contact: { visible: true } } }] };
+    if (target.includes('/rest/v1/company_settings?select=')) {
+      settingsReads += 1;
+      if (settingsReads === 1) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({ message: 'temporary read outage' }) };
+      return { ok: true, status: 200, json: async () => [{ site_design: { hero: { background: '#111111', text: '#ffffff' }, contact: { visible: true } } }] };
+    }
     if (target.includes('/rest/v1/company_settings?id=eq.1')) {
+      settingsWrites += 1;
       savedChanges = JSON.parse(options.body);
+      if (settingsWrites === 1) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({ message: 'temporary write outage' }) };
       return { ok: true, status: 200, json: async () => [{ id: 1, ...savedChanges }] };
     }
     throw new Error('Unexpected request: ' + target);
@@ -141,6 +149,8 @@ test('owner settings update persists through Supabase and merges existing site d
     }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(response.json().ok, true);
+    assert.equal(settingsReads, 2, 'temporary GET failures should be retried');
+    assert.equal(settingsWrites, 2, 'idempotent PATCH failures should be retried');
     assert.equal(savedChanges.hero_text_side, 'left');
     assert.deepEqual(savedChanges.site_design, {
       hero: { background: '#123456', text: '#ffffff' },
