@@ -375,20 +375,60 @@ function detectSiteTitleColorAction(query) {
   };
 }
 
+const TRANSIENT_PROVIDER_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+function providerCandidates(payload) {
+  const primary = Array.isArray(payload.models) ? payload.models : [payload.model || MODEL];
+  const fallback = (process.env.AI_FALLBACK_MODELS || (payload.stream
+    ? 'openrouter/free'
+    : (payload.model === MODEL ? CUSTOMER_MODEL + ',openrouter/free' : 'openrouter/free')))
+    .split(',').map((value) => value.trim()).filter(Boolean);
+  return [...new Set([...primary, ...fallback])].slice(0, 4);
+}
+
+async function requestOpenRouter(payload, { timeoutMs = 24000 } = {}) {
+  const candidates = providerCandidates(payload);
+  let lastResponse = null;
+  for (let attempt = 0; attempt < Math.min(candidates.length, 3); attempt += 1) {
+    const requestBody = { ...payload, models: candidates.slice(attempt) };
+    delete requestBody.model;
+    let providerResponse;
+    try {
+      providerResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
+          'HTTP-Referer': process.env.PUBLIC_APP_URL || 'https://one-medical-site.vercel.app',
+          'X-Title': 'One Medical',
+        },
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      if (attempt < Math.min(candidates.length, 3) - 1 && (error?.name === 'TimeoutError' || error?.name === 'AbortError')) {
+        console.warn('One Medical AI provider timed out; trying fallback', attempt + 1);
+        continue;
+      }
+      throw error;
+    }
+    if (providerResponse.ok || !TRANSIENT_PROVIDER_STATUSES.has(providerResponse.status) ||
+        attempt >= Math.min(candidates.length, 3) - 1) return providerResponse;
+    lastResponse = providerResponse;
+    try { await providerResponse.body?.cancel(); } catch { /* Release the failed response before retrying. */ }
+    const retryDelay = Math.min(Number(providerResponse.headers?.get?.('retry-after') || 0) * 1000, 1200);
+    await new Promise((resolve) => setTimeout(resolve, retryDelay || 250 * (attempt + 1)));
+    console.warn('One Medical AI provider fallback', providerResponse.status, attempt + 1);
+  }
+  return lastResponse;
+}
+
 function extractText(result) {
   return String(result?.choices?.[0]?.message?.content || '').trim();
 }
 
 async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
-  const repairResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
-      'HTTP-Referer': process.env.PUBLIC_APP_URL || 'https://one-medical-site.vercel.app',
-      'X-Title': 'One Medical',
-    },
-    body: JSON.stringify({
+  const repairResponse = await requestOpenRouter({
       model: MODEL,
       response_format: { type: 'json_object' },
       temperature: 0,
@@ -399,9 +439,7 @@ async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
         { role: 'assistant', content: String(rawAnswer).slice(0, 6000) },
         { role: 'user', content: 'أصلح تنسيق ردك السابق مرة واحدة فقط. أعد كائن JSON صالحًا فقط بالمفاتيح answer و action، دون إضافة أي إجراء جديد أو تغيير معنى الإجراء المقترح. إذا تعذر التأكد من صحة الإجراء، اجعل action=null.' },
       ],
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
+    }, { timeoutMs: 18000 });
   if (!repairResponse.ok) throw new Error('ADMIN_JSON_REPAIR_FAILED');
   const repaired = await repairResponse.json().catch(() => null);
   const text = extractText(repaired);
@@ -424,6 +462,8 @@ function extractSources(result, answer = '') {
     .filter((source, index, all) => all.findIndex((item) => item.url === source.url) === index)
     .slice(0, 10);
 }
+
+export const config = { maxDuration: 60 };
 
 export default async function handler(request, response) {
   if (request.method !== 'POST') {
@@ -518,15 +558,7 @@ export default async function handler(request, response) {
 
     const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);
     const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).content));
-    const providerResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
-        'HTTP-Referer': process.env.PUBLIC_APP_URL || 'https://one-medical-site.vercel.app',
-        'X-Title': 'One Medical',
-      },
-      body: JSON.stringify({
+    const providerResponse = await requestOpenRouter({
         ...(mode === 'customer'
           ? { models: [CUSTOMER_MODEL, 'openrouter/free'], stream: true, stream_options: { include_usage: true } }
           : { model: MODEL }),
@@ -538,15 +570,15 @@ export default async function handler(request, response) {
         max_tokens: 900,
         ...(mode === 'admin' ? { response_format: { type: 'json_object' } } : {}),
         ...(needsWebSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
-      }),
-      signal: AbortSignal.timeout(25000),
-    });
+      }, { timeoutMs: mode === 'customer' ? 52000 : 26000 });
+    if (!providerResponse) return send(response, 503, { error: 'خدمة المساعد مشغولة حاليًا. جرّب بعد دقيقة.' });
     if (mode === 'customer' && providerResponse.ok) {
       response.statusCode = 200;
       response.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
       response.setHeader('Cache-Control', 'no-cache, no-transform');
       response.setHeader('Connection', 'keep-alive');
       response.setHeader('X-Accel-Buffering', 'no');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
       const reader = providerResponse.body?.getReader();
       if (!reader) return send(response, 502, { error: 'خدمة المساعد لم تُرجع بثًا صالحًا.' });
       const decoder = new TextDecoder();
@@ -593,7 +625,7 @@ export default async function handler(request, response) {
     if (!providerResponse.ok) {
       const providerMessage = String(result?.error?.message || '').toLowerCase();
       console.error('One Medical assistant provider error', providerResponse.status, providerMessage.slice(0, 400));
-      if (providerResponse.status === 429) return send(response, 429, { error: 'وصلنا للحد المجاني اليومي أو فيه ضغط على النموذج. جرّب بعد شوية.' });
+      if (providerResponse.status === 429) { response.setHeader('Retry-After', '60'); return send(response, 429, { error: 'النماذج المتاحة مشغولة حاليًا بعد تجربة البدائل. جرّب بعد دقيقة.' }); }
       if (providerResponse.status === 401 || providerResponse.status === 403) return send(response, 503, { error: 'مفتاح المساعد مش صحيح أو مش متفعل. راجع إعداد OPENROUTER_API_KEY.' });
       return send(response, 502, { error: 'حصل عطل مؤقت في خدمة المساعد. جرّب تاني بعد لحظة.' });
     }
