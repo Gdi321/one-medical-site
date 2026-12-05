@@ -62,3 +62,11 @@ test('AI assistant branding, opposite-side controls, draggable WhatsApp and admi
   assert.match(styles, /\.floating-whatsapp \{ left: 18px/);
   assert.match(seo, /اسأل One Medical AI/);
 });
+
+
+test('customer assistant retries an interrupted stream using a complete non-streaming response', () => {
+  assert.match(main, /sendAssistantRequest/);
+  assert.match(main, /sendAssistantRequest\(false\)/);
+  assert.match(main, /النموذج البديل لم يُرجع ردًا مكتملًا/);
+  assert.match(main, /الاتصال اتقطع، والرد المعروض هو الجزء الذي وصل فقط/);
+});
