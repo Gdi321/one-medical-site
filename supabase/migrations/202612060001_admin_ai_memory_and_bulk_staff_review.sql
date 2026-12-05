@@ -17,6 +17,7 @@ create table if not exists public.assistant_knowledge (
 
 alter table public.assistant_knowledge enable row level security;
 
+revoke all on table public.assistant_knowledge from anon, public;
 grant select, insert, update, delete on public.assistant_knowledge to authenticated;
 
 create policy assistant_knowledge_read_scoped
