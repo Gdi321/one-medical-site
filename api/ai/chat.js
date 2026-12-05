@@ -704,7 +704,7 @@ function isPendingStaffRequestIntent(value) {
 
 function isAllPendingStaffRequestsIntent(value) {
   const text = normalizeArabicIntent(value);
-  return /(?:كلهم|كلها|كله|جميعهم|جميعها|كل الطلبات|كل طلبات|جميع الطلبات|all of them|all requests|everyone)/.test(text);
+  return /(?:كلهم|كلها|كله|كل من|جميعهم|جميعها|كل الطلبات|كل طلبات|جميع الطلبات|all of them|all requests|everyone)/.test(text);
 }
 
 export const config = { maxDuration: 60 };
