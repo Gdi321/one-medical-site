@@ -646,3 +646,98 @@ test('staff without settings permission cannot use the deterministic color propo
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('admin AI falls back to the secondary model when the primary provider is rate limited', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const attemptedModels = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/api/v1/chat/completions')) {
+      const body = JSON.parse(options.body);
+      attemptedModels.push(body.model);
+      if (attemptedModels.length === 1) return { ok: false, status: 429, json: async () => ({ error: { message: 'rate limited' } }) };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'تم تجهيز الرد من النموذج البديل.', action: null }) } }] }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اشرح لي حالة الطلبات' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().answer, 'تم تجهيز الرد من النموذج البديل.');
+    assert.deepEqual(attemptedModels, ['openrouter/free', 'google/gemma-4-26b-a4b-it:free']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('admin AI falls back when the primary model returns an empty answer', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerCalls = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerCalls += 1;
+      if (providerCalls === 1) return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '' } }] }) };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'ده رد مكتمل من النموذج البديل.', action: null }) } }] }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اشرح لي حالة الطلبات' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().answer, 'ده رد مكتمل من النموذج البديل.');
+    assert.equal(providerCalls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('admin AI safely explains that bulk stock changes are unsupported and never proposes a partial update', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerCalls = 0;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/api/v1/chat/completions')) { providerCalls += 1; throw new Error('Bulk stock request must be handled deterministically.'); }
+    if (target.endsWith('/pipeline')) throw new Error('No proposal should be audited for unsupported bulk operation.');
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'حطلي كل المنتجات مخزون 10 السبب شحنة' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().answer, /لا يدعم التعديل الجماعي/);
+    assert.equal(response.json().action, null);
+    assert.equal(providerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
