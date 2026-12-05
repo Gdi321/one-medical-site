@@ -261,9 +261,9 @@ export function normalizeArabicIntent(value) {
 
 export function isCatalogCountQuestion(query) {
   const text = normalizeArabicIntent(query);
-  return /(?:كام|كم|عدد|اجمالي)\s+(?:عدد\s+)?(?:ال)?(?:اصناف?|صنف|منتجات?)/.test(text) ||
-    /(?:عدد|كام|كم)\s+(?:ال)?(?:منتجات?|اصناف?|صنف)/.test(text) ||
-    /(?:عندكم|عندنا|لدينا)\s+(?:كام|كم)\s+(?:صنف|منتج|اصناف|منتجات)/.test(text);
+  const hasProductWord = /(?:منتج|منتجات|صنف|اصناف)/.test(text);
+  const hasCountWord = /(?:كام|كم|عدد|اجمالي|اجمالي)/.test(text);
+  return hasProductWord && hasCountWord;
 }
 
 export function isRegistrationQuestion(query) {
