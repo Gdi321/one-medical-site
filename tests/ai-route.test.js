@@ -157,7 +157,7 @@ test('admin price comparison uses live web search and never invents external pri
       body: { mode: 'admin', messages: [{ role: 'user', content: 'قارن سعر المنتج في المتاجر' }] },
     }, response);
     assert.equal(response.statusCode, 200);
-    assert.equal(openRouterBody.model, 'openrouter/free');
+    assert.equal(openRouterBody.models[0], 'openrouter/free');
     assert.equal(openRouterBody.tools[0].type, 'openrouter:web_search');
     assert.equal(openRouterBody.tools[0].parameters.max_results, 5);
     assert.match(openRouterBody.messages[0].content, /أداة بحث الويب المرفقة/);
@@ -642,6 +642,74 @@ test('staff without settings permission cannot use the deterministic color propo
     }, response);
     assert.equal(response.statusCode, 403);
     assert.equal(auditCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('customer AI retries a busy primary provider with the configured free fallback', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const providerBodies = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBodies.push(JSON.parse(options.body));
+      if (providerBodies.length === 1) return { ok: false, status: 429, headers: { get: () => '0' }, body: { cancel: async () => {} }, json: async () => ({ error: { message: 'rate limited' } }) };
+      return streamResponse('أهلًا، أنا معاك.');
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: {}, body: { mode: 'customer', messages: [{ role: 'user', content: 'أهلًا' }] } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().answer, 'أهلًا، أنا معاك.');
+    assert.equal(providerBodies.length, 2);
+    assert.equal(providerBodies[0].models[0], 'google/gemma-4-26b-a4b-it:free');
+    assert.equal(providerBodies[1].models[0], 'openrouter/free');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('admin AI falls back on provider rate limits without bypassing authorization or approval', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  const providerBodies = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target === 'https://redis.example/pipeline') return { ok: true, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    if (target.includes('/rest/v1/products')) return { ok: true, status: 200, headers: { get: () => '0-0/0' }, json: async () => [] };
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBodies.push(JSON.parse(options.body));
+      if (providerBodies.length === 1) return { ok: false, status: 503, headers: { get: () => '0' }, body: { cancel: async () => {} }, json: async () => ({ error: { message: 'busy' } }) };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answer: 'هجهز التعديل للمراجعة.', action: { type: 'product.update', payload: { product_name: 'منتج تجريبي', changes: { price: 125 } }, summary: 'تغيير السعر' } }) } }] }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: { authorization: 'Bearer owner-token' }, body: { mode: 'admin', messages: [{ role: 'user', content: 'غير سعر منتج تجريبي إلى 125' }] } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(providerBodies.length, 2);
+    assert.equal(providerBodies[0].models[0], 'openrouter/free');
+    assert.equal(providerBodies[1].models[0], 'google/gemma-4-26b-a4b-it:free');
+    assert.equal(response.json().action.type, 'product.update');
+    assert.match(response.json().answer, /للمراجعة/);
   } finally {
     globalThis.fetch = originalFetch;
   }
