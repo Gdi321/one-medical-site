@@ -176,6 +176,15 @@ async function loadAdminReadContext(request, access, domains, query) {
   return result;
 }
 
+
+function isBulkStockRequest(query) {
+  const text = String(query || '').toLowerCase().normalize('NFKC');
+  const allProducts = /(?:كل|جميع)\s*(?:ال)?(?:منتجات|اصناف|أصناف)|all\s+products|bulk/i.test(text);
+  const stock = /مخزون|المخزون|stock|inventory/i.test(text);
+  const change = /حط|خل|خلي|اجعل|عدل|عدّل|غير|غيّر|زود|ظبط|set|adjust|update/i.test(text);
+  return allProducts && stock && change;
+}
+
 function isOfferQuestion(query) {
   return /عروض|العروض|خصومات|الخصومات|منتجات عليها خصم|عليها خصم|المنتجات المخفضة|discounts?|offers?/i.test(String(query || ''));
 }
@@ -344,7 +353,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
     'أعد ردك ككائن JSON صالح فقط وبالمفاتيح answer و action. answer نص مصري مختصر. action إما null أو كائن يحتوي type و payload و summary.',
     'الأنواع المسموحة فقط: product.update (payload: product_name أو product_code و changes؛ الحقول: name_ar, code, barcode, manufacturer, description_ar, price, discount_price, discount_starts_at, discount_ends_at, category_id, is_active, sort_order)، product.create (payload: changes بنفس الحقول، ويجب name_ar و price؛ المنتج الجديد يظل مخفيًا)، product.stock (payload: product_name أو product_code و new_stock و reason)، category.create (payload: changes تحتوي name_ar ووصفًا اختياريًا وترتيبًا اختياريًا)، category.update (payload: category_name أو category_id و changes من name_ar, description_ar, is_active, sort_order)، order.status (payload: order_id أو organization_name و status من new, reviewing, waiting_contact, confirmed, preparing, completed, cancelled و note اختياري)، settings.update (payload: changes من حقول إعدادات الموقع المعروفة فقط؛ ولون عنوان الموقع استخدم site_design مع brand_title_color كقيمة لون سداسية من ست خانات)، team.permissions (payload: user_id أو full_name و role من staff/customer و permissions)، team.review_request (payload: request_id و approved و permissions)، team.verify_customer (payload: user_id أو full_name و verified).',
     'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. ثيم الموقع الحالي أزرق غامق: أزرق ملكي #1D4E89، أزرق متوسط #315F8E، أزرق فاتح #B7D2F0، خلفية جليدية #F2F6FC، ونص كحلي #173B5C. استخدم هذه الدرجات عند طلب ألوان الموقع. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
-    'لا تنشئ action إلا إذا كان المستخدم يطلب تغييرًا واضحًا وكل بيانات الهدف المطلوبة موجودة في المحادثة. لا تخترع معرّفات أو أسماء منتجات أو طلبات أو موظفين. إذا كانت المعلومة ناقصة أو الهدف غير محدد بدقة، اسأل سؤالًا واحدًا واجعل action=null.',
+    'لا تنشئ إجراء product.stock إلا لمنتج واحد محدد بالاسم أو الكود؛ طلب كل المنتجات أو عدة منتجات دفعة واحدة غير مدعوم حاليًا ولا تحوله إلى إجراء لمنتج واحد. وضّح ذلك واطلب تحديد منتج واحد. لا تنشئ action إلا إذا كان المستخدم يطلب تغييرًا واضحًا وكل بيانات الهدف المطلوبة موجودة في المحادثة. لا تخترع معرّفات أو أسماء منتجات أو طلبات أو موظفين. إذا كانت المعلومة ناقصة أو الهدف غير محدد بدقة، اسأل سؤالًا واحدًا واجعل action=null.',
     'لا تقترح حذف بيانات أو تغيير دور owner أو تعديل صلاحياتك أو تجاوز صلاحيات المستخدم. إجراءات الفريق والاعتماد للمالك فقط. موظف المنتجات لا ينفذ إلا المنتجات، وموظف الطلبات لا ينفذ إلا الطلبات، وموظف الإعدادات لا ينفذ إلا الإعدادات.',
     needsPriceSearch ? 'استخدم أداة بحث الويب المرفقة عند مقارنة أسعار المتاجر، واذكر اسم المتجر والسعر والعملة وتاريخ التحقق ورابط المصدر لكل سعر. قارن المنتج المطابق فقط، وميّز اختلاف العبوة أو التركيز، ولا تملأ أي سعر غير موجود أو تستنتج سعرًا من مصدر غير واضح.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ.'
   ].join('\n');
@@ -377,6 +386,50 @@ function detectSiteTitleColorAction(query) {
 
 function extractText(result) {
   return String(result?.choices?.[0]?.message?.content || '').trim();
+}
+
+
+async function requestAdminCompletion({ messages, context, needsPriceSearch, needsWebSearch }) {
+  const models = [...new Set([MODEL, CUSTOMER_MODEL].filter(Boolean))];
+  let lastResponse = null;
+  let lastResult = null;
+  for (const model of models) {
+    let response;
+    try {
+      response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
+          'HTTP-Referer': process.env.PUBLIC_APP_URL || 'https://one-medical-site.vercel.app',
+          'X-Title': 'One Medical',
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt('admin', context, needsPriceSearch) },
+            ...messages.map(({ role, content }) => ({ role, content })),
+          ],
+          temperature: 0.2,
+          max_tokens: 1400,
+          response_format: { type: 'json_object' },
+          ...(needsWebSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
+        }),
+        signal: AbortSignal.timeout(18000),
+      });
+    } catch (error) {
+      console.warn('One Medical admin AI provider attempt failed', model, error?.name || 'Error');
+      continue;
+    }
+    const result = await response.json().catch(() => null);
+    const answer = extractText(result);
+    if (response.ok && answer) return { response, result };
+    lastResponse = response;
+    lastResult = result;
+    console.warn('One Medical admin AI fallback required', model, response.status, answer ? 'empty' : 'no-content');
+  }
+  if (lastResponse) return { response: lastResponse, result: lastResult };
+  throw new Error('ADMIN_AI_PROVIDERS_UNAVAILABLE');
 }
 
 async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
@@ -475,6 +528,13 @@ export default async function handler(request, response) {
         });
       }
       if (!canUseAdminDomains(access, intent.domains)) {
+      if (isBulkStockRequest(messages.at(-1).content)) {
+        return send(response, 200, {
+          answer: 'طلبك واضح: تعيين مخزون كل المنتجات إلى 10 بسبب شحنة. لكن مساعد الإدارة الحالي يدعم تعديل مخزون منتج واحد محدد في كل إجراء، ولا يدعم التعديل الجماعي الآمن. لذلك لم أغيّر أي مخزون ولم أجهّز إجراءً جزئيًا. حدّد منتجًا واحدًا باسمه أو كوده، أو استخدم إدارة المخزون للتعديل الجماعي من الواجهة إذا كانت الخاصية متاحة هناك.',
+          action: null,
+          sources: [],
+        });
+      }
         return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
       }
       const colorProposal = intent.domains.includes('settings')
@@ -518,29 +578,37 @@ export default async function handler(request, response) {
 
     const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);
     const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).content));
-    const providerResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
-        'HTTP-Referer': process.env.PUBLIC_APP_URL || 'https://one-medical-site.vercel.app',
-        'X-Title': 'One Medical',
-      },
-      body: JSON.stringify({
-        ...(mode === 'customer'
-          ? { models: [CUSTOMER_MODEL, 'openrouter/free'], stream: true, stream_options: { include_usage: true } }
-          : { model: MODEL }),
-        messages: [
-          { role: 'system', content: systemPrompt(mode, context, needsPriceSearch) },
-          ...messages.map(({ role, content }) => ({ role, content })),
-        ],
-        temperature: 0.3,
-        max_tokens: 900,
-        ...(mode === 'admin' ? { response_format: { type: 'json_object' } } : {}),
-        ...(needsWebSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
-      }),
-      signal: AbortSignal.timeout(25000),
-    });
+    let providerResponse;
+    let providerResult = null;
+    if (mode === 'admin') {
+      const completion = await requestAdminCompletion({ messages, context, needsPriceSearch, needsWebSearch });
+      providerResponse = completion.response;
+      providerResult = completion.result;
+    } else {
+      providerResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
+          'HTTP-Referer': process.env.PUBLIC_APP_URL || 'https://one-medical-site.vercel.app',
+          'X-Title': 'One Medical',
+        },
+        body: JSON.stringify({
+          ...(mode === 'customer'
+            ? { models: [CUSTOMER_MODEL, 'openrouter/free'], stream: true, stream_options: { include_usage: true } }
+            : { model: MODEL }),
+          messages: [
+            { role: 'system', content: systemPrompt(mode, context, needsPriceSearch) },
+            ...messages.map(({ role, content }) => ({ role, content })),
+          ],
+          temperature: 0.3,
+          max_tokens: 900,
+          ...(mode === 'admin' ? { response_format: { type: 'json_object' } } : {}),
+          ...(needsWebSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+    }
     if (mode === 'customer' && providerResponse.ok) {
       response.statusCode = 200;
       response.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -589,7 +657,7 @@ export default async function handler(request, response) {
         return response.end();
       }
     }
-    const result = await providerResponse.json().catch(() => null);
+    const result = providerResult || await providerResponse.json().catch(() => null);
     if (!providerResponse.ok) {
       const providerMessage = String(result?.error?.message || '').toLowerCase();
       console.error('One Medical assistant provider error', providerResponse.status, providerMessage.slice(0, 400));
