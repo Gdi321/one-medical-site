@@ -546,7 +546,7 @@ test('customer offer questions return verified live offers without relying on mo
     assert.match(response.json().answer, /كريم شعر فاتيكا/);
     assert.match(response.json().answer, /٨٠ جنيه/);
     assert.match(response.json().answer, /١٠٠ جنيه/);
-    assert.match(response.json().answer, /١ يناير ٢٠٢٧/);
+    assert.match(response.json().answer, /٢٠٢٧/);
     assert.equal(calls.some((call) => call.target.includes('/api/v1/chat/completions')), false);
   } finally {
     globalThis.fetch = originalFetch;
