@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler, { validateAdminAction } from '../api/ai/admin-action.js';
+import handler, { validateAdminAction, getAdminActionDomain } from '../api/ai/admin-action.js';
 
 test('accepts only allowlisted product updates', () => {
   const action = validateAdminAction({
@@ -413,4 +413,44 @@ test('bulk stock action refuses a stale product count before changing any invent
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test('bulk staff approval is capped and grants orders.manage only', () => {
+  const action = validateAdminAction({
+    type: 'team.review_all_requests',
+    payload: { expected_count: 3, permissions: ['orders.manage'] },
+  });
+  assert.equal(action.payload.expected_count, 3);
+  assert.deepEqual(action.payload.permissions, ['orders.manage']);
+  assert.equal(getAdminActionDomain(action.type), 'team');
+  assert.throws(() => validateAdminAction({
+    type: 'team.review_all_requests',
+    payload: { expected_count: 3, permissions: ['orders.manage', 'products.manage'] },
+  }));
+  assert.throws(() => validateAdminAction({
+    type: 'team.review_all_requests',
+    payload: { expected_count: 501, permissions: ['orders.manage'] },
+  }));
+});
+
+test('knowledge memory accepts explicit general business rules but rejects personal data and secrets', () => {
+  const action = validateAdminAction({
+    type: 'knowledge.save',
+    payload: { domain: 'orders', title: 'نطاق موظف الأوردرات', content: 'موظف الأوردرات يتعامل مع الطلبات فقط.' },
+  });
+  assert.equal(action.payload.domain, 'orders');
+  assert.equal(getAdminActionDomain(action.type), 'knowledge');
+  assert.throws(() => validateAdminAction({
+    type: 'knowledge.save',
+    payload: { domain: 'general', title: 'بيانات تواصل', content: 'البريد customer@example.com' },
+  }));
+  assert.throws(() => validateAdminAction({
+    type: 'knowledge.save',
+    payload: { domain: 'general', title: 'مفتاح', content: 'api_key=secret-value' },
+  }));
+  assert.throws(() => validateAdminAction({
+    type: 'knowledge.save',
+    payload: { domain: 'unknown', title: 'قاعدة', content: 'محتوى آمن' },
+  }));
 });
