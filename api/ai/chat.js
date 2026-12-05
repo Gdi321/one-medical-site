@@ -53,6 +53,7 @@ async function supabaseRequest(path, options = {}) {
       apikey: key,
       Authorization: 'Bearer ' + (options.token || key),
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {}),
     },
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
     signal: AbortSignal.timeout(8000),
@@ -188,6 +189,73 @@ function isBroadAvailableProductsQuestion(query) {
   return asksWhichProducts || asksAvailability;
 }
 
+function normalizeArabicIntent(value) {
+  return String(value || '').normalize('NFKC').toLowerCase()
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[ًٌٍَُِّْـ]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function isCatalogCountQuestion(query) {
+  const text = normalizeArabicIntent(query);
+  return /(?:كام|كم|عدد|اجمالي|إجمالي)\s+(?:عدد\s+)?(?:ال)?(?:اصناف|اصناف|منتجات|المنتجات)/.test(text) ||
+    /(?:عدد|كام|كم)\s+(?:ال)?(?:منتجات|اصناف)/.test(text);
+}
+
+function isRegistrationQuestion(query) {
+  const text = normalizeArabicIntent(query);
+  return /(?:ازاي|كيف|طريقة|عايز|اريد|محتاج).{0,35}(?:اسجل|التسجيل|انشاء حساب|حساب جديد)/.test(text) ||
+    /(?:اسجل|التسجيل|انشاء حساب).{0,35}(?:صيدليه|صيدلية|موزع|حساب)/.test(text) ||
+    /(?:حساب جديد|تسجيل صيدليه|تسجيل صيدلية|تسجيل موزع)/.test(text);
+}
+
+function isCategoryBrowseQuestion(query) {
+  const text = normalizeArabicIntent(query);
+  return /(?:هات|اعرض|وريني|عايز|اريد|منتجات|اصناف|فيه|عندكم|ابحث عن).{0,45}(?:عنايه|العنايه|بشره|البشره|تجميل|التجميل|عطور|العطور|مستلزمات طبيه|مستلزمات|طبيه)/.test(text);
+}
+
+async function loadPublicCategories() {
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!key || !process.env.VITE_SUPABASE_URL) return null;
+  const result = await supabaseRequest(
+    'rest/v1/categories?select=id,name_ar,is_active&is_active=eq.true&order=name_ar.asc&limit=100',
+    { key },
+  );
+  if (!result.response.ok || !Array.isArray(result.data)) return null;
+  return result.data.filter((item) => item?.id && item?.name_ar);
+}
+
+function resolveRequestedCategory(query, categories) {
+  const text = normalizeArabicIntent(query);
+  const aliases = [
+    { match: /(?:عنايه بالبشره|بشره|جلد|skincare)/, name: /عنايه/ },
+    { match: /(?:تجميل|مكياج|ميكب|عطور|perfume|cosmetic)/, name: /تجميل|عطور/ },
+    { match: /(?:مستلزمات طبيه|مستلزمات|ادوات طبيه)/, name: /مستلزمات/ },
+  ];
+  for (const alias of aliases) {
+    if (alias.match.test(text)) {
+      const found = categories.find((item) => alias.name.test(normalizeArabicIntent(item.name_ar)));
+      if (found) return found;
+    }
+  }
+  return categories
+    .filter((item) => text.includes(normalizeArabicIntent(item.name_ar)))
+    .sort((a, b) => normalizeArabicIntent(b.name_ar).length - normalizeArabicIntent(a.name_ar).length)[0] || null;
+}
+
+async function loadPublicCatalogCount() {
+  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!key || !process.env.VITE_SUPABASE_URL) return null;
+  const result = await supabaseRequest(
+    'rest/v1/products?select=id&is_active=eq.true&limit=1',
+    { key, headers: { Prefer: 'count=exact', Range: '0-0' } },
+  );
+  if (!result.response.ok) return null;
+  const range = result.response.headers?.get?.('content-range') || '';
+  const total = Number(range.split('/').at(-1));
+  return Number.isFinite(total) ? total : null;
+}
+
 function isCurrentlyDiscounted(product, now = Date.now()) {
   const price = Number(product.price);
   const discountPrice = Number(product.discount_price);
@@ -220,7 +288,7 @@ function publicProductContext(product) {
   };
 }
 
-async function loadPublicCatalogContext(query) {
+async function loadPublicCatalogContext(query, categoryId = null) {
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   if (!key || !process.env.VITE_SUPABASE_URL) return null;
   const offersOnly = isOfferQuestion(query);
@@ -229,12 +297,12 @@ async function loadPublicCatalogContext(query) {
     key,
     method: 'POST',
     body: {
-      p_query_text: offersOnly || availableProductsOnly ? '' : query.slice(0, 100),
-      p_category_id: null,
+      p_query_text: offersOnly || availableProductsOnly || categoryId ? '' : query.slice(0, 100),
+      p_category_id: categoryId,
       p_max_price: null,
       p_only_available: availableProductsOnly,
       p_only_discounted: offersOnly,
-      p_limit: offersOnly || availableProductsOnly ? 40 : 12,
+      p_limit: offersOnly || availableProductsOnly || categoryId ? 40 : 12,
       p_offset: 0,
     },
   });
@@ -580,6 +648,39 @@ export default async function handler(request, response) {
           return send(response, 503, { error: 'مش قادر أوصل لكتالوج المنتجات دلوقتي. جرّب تاني بعد شوية.' });
         }
         return send(response, 200, { answer: formatCustomerCatalog(catalog), sources: [] });
+      }
+      if (isCatalogCountQuestion(messages.at(-1).content)) {
+        const count = await loadPublicCatalogCount();
+        if (count == null) return send(response, 503, { error: 'مش قادر أتحقق من عدد المنتجات دلوقتي. جرّب تاني بعد شوية.' });
+        return send(response, 200, {
+          answer: 'الكتالوج فيه حاليًا ' + count + ' منتج نشط ظاهر للتصفح. العدد ده بيتغير مع تحديثات الكتالوج.',
+          sources: [],
+        });
+      }
+      if (isRegistrationQuestion(messages.at(-1).content)) {
+        return send(response, 200, {
+          answer: 'تقدر تسجل صيدلية أو موزع من صفحة إنشاء حساب. هتحتاج البريد الإلكتروني، كلمة مرور تختارها بنفسك، رقم موبايل مصري 11 رقم، واسم ونوع النشاط. بعد التسجيل كمّل بيانات المنشأة وانتظر مراجعة واعتماد الشركة. ما تبعتليش كلمة المرور أو أي رمز تحقق هنا.',
+          sources: [],
+        });
+      }
+      if (isCategoryBrowseQuestion(messages.at(-1).content)) {
+        const categories = await loadPublicCategories();
+        if (!Array.isArray(categories)) return send(response, 503, { error: 'مش قادر أوصل لتصنيفات المنتجات دلوقتي. جرّب تاني بعد شوية.' });
+        const category = resolveRequestedCategory(messages.at(-1).content, categories);
+        if (!category) {
+          return send(response, 200, {
+            answer: 'التصنيفات المتاحة حاليًا: ' + categories.map((item) => item.name_ar).join('، ') + '. تحب أعرض منتجات أنهي تصنيف؟',
+            sources: [],
+          });
+        }
+        const categoryProducts = await loadPublicCatalogContext(messages.at(-1).content, category.id);
+        if (!Array.isArray(categoryProducts)) return send(response, 503, { error: 'مش قادر أحمّل منتجات التصنيف دلوقتي. جرّب تاني بعد شوية.' });
+        return send(response, 200, {
+          answer: categoryProducts.length
+            ? 'دي المنتجات النشطة في تصنيف ' + category.name_ar + ':\\n' + formatCustomerCatalog(categoryProducts)
+            : 'راجعت تصنيف ' + category.name_ar + '، ومفيش منتجات نشطة متاحة للعرض حاليًا.',
+          sources: [],
+        });
       }
       if (isOfferQuestion(messages.at(-1).content)) {
         if (!Array.isArray(catalog)) {
