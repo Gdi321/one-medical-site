@@ -1,3 +1,4 @@
+import { isValidSignupEmail, isValidEgyptianPhone } from './signup-validation.js';
 import { requireSupabase } from './supabase.js';
 
 export async function loadSettings() {
@@ -66,13 +67,6 @@ export async function signIn(identifier, password) {
 
 const AUTH_REDIRECT_URL = () => `${window.location.origin}/`;
 
-export function isValidSignupEmail(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim().toLowerCase());
-}
-
-export function isValidEgyptianPhone(value) {
-  return /^\d{11}$/.test(String(value || '').replace(/\D/g, ''));
-}
 
 export async function signUp(email, password, profile) {
   const value = String(email || '').trim().toLowerCase();
