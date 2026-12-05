@@ -94,7 +94,7 @@ async function loadAdminReadContext(request, access, domains, query) {
   const token = access.token;
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   const base = process.env.VITE_SUPABASE_URL;
-  const result = { products: null, product_catalog: [], active_offers: [], hidden_products: [], orders: null, reports: { available: false } };
+  const result = { products: null, product_catalog: [], active_offers: [], hidden_products: [], orders: null, analytics: { available: false }, reports: { available: false } };
   if (!token || !key || !base) return { ...result, unavailable: 'SUPABASE_NOT_CONFIGURED' };
 
   const allowed = new Set(domains);
@@ -121,15 +121,21 @@ async function loadAdminReadContext(request, access, domains, query) {
   const jobs = [];
   if (allowed.has('products')) {
     jobs.push((async () => {
-      const [all, hidden, visible] = await Promise.all([
+      const [all, hidden, visible, inStock, outOfStock, lowStock] = await Promise.all([
         read('products?select=id'),
         read('products?select=id&is_active=eq.false'),
         read('products?select=id&is_active=eq.true'),
+        read('products?select=id&is_active=eq.true&stock=gt.0'),
+        read('products?select=id&is_active=eq.true&stock=eq.0'),
+        read('products?select=id&is_active=eq.true&stock=lte.5'),
       ]);
       result.products = {
         total: all.ok ? all.count : null,
         hidden: hidden.ok ? hidden.count : null,
         visible: visible.ok ? visible.count : null,
+        in_stock: inStock.ok ? inStock.count : null,
+        out_of_stock: outOfStock.ok ? outOfStock.count : null,
+        low_stock_at_most_5: lowStock.ok ? lowStock.count : null,
       };
       const [list, catalog, offers] = await Promise.all([
         read('products?select=id,name_ar,code,category_id,stock&is_active=eq.false&order=name_ar.asc&limit=40'),
@@ -166,8 +172,15 @@ async function loadAdminReadContext(request, access, domains, query) {
   }
   if (allowed.has('orders')) {
     jobs.push((async () => {
-      const orders = await read('orders?select=id');
-      result.orders = { total: orders.ok ? orders.count : null };
+      const statuses = ['new', 'reviewing', 'waiting_contact', 'confirmed', 'preparing', 'completed', 'cancelled'];
+      const [orders, ...statusResults] = await Promise.all([
+        read('orders?select=id'),
+        ...statuses.map((status) => read('orders?select=id&status=eq.' + status)),
+      ]);
+      result.orders = {
+        total: orders.ok ? orders.count : null,
+        by_status: Object.fromEntries(statuses.map((status, index) => [status, statusResults[index].ok ? statusResults[index].count : null])),
+      };
     })());
   }
   if (allowed.has('team') && access.role === 'owner') {
@@ -177,10 +190,17 @@ async function loadAdminReadContext(request, access, domains, query) {
     })());
   }
   await Promise.all(jobs);
-  if (/تقرير|تقارير|report/i.test(query)) {
+  if (/تقرير|تقارير|report|تحليل|حلل|احصائيات|إحصائيات|مؤشرات|اداء|أداء/i.test(query)) {
+    result.analytics = {
+      available: Boolean((allowed.has('products') && result.products) || (allowed.has('orders') && result.orders)),
+      source: 'live_supabase_snapshot',
+      scope: [...allowed],
+      note: 'ملخص لحظي من الجداول المسموح بها، وليس تقريرًا تاريخيًا أو جدول تقارير محفوظًا.',
+    };
     result.reports = {
-      available: false,
-      note: 'لا يوجد جدول تقارير مستقل في قاعدة البيانات الحالية؛ لا تعتبر عدد الطلبات عدد التقارير.',
+      available: result.analytics.available,
+      type: 'live_snapshot',
+      note: 'يمكن تحليل المؤشرات الحية المتاحة فقط؛ لا توجد بيانات تاريخية مجمعة ما لم تُرفق صراحة.',
     };
   }
   return result;
