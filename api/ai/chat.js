@@ -760,8 +760,10 @@ export default async function handler(request, response) {
     }
     let context = [];
     let adminActor = null;
+    let adminAccess = null;
     if (mode === 'admin') {
       const access = await authorizeAdmin(request);
+      adminAccess = access;
       if (!access.ok) return send(response, access.status, { error: 'مش مسموح للحساب ده يستخدم مساعد الإدارة.' });
       adminActor = { id: access.id, role: access.role };
       const conversationText = messages.filter((message) => message.role === 'user').slice(-4).map((message) => message.content).join('\n');
@@ -1005,7 +1007,7 @@ export default async function handler(request, response) {
         try {
           const validated = validateAdminAction(parsed.action);
           const actionDomain = getAdminActionDomain(validated.type);
-          if (actionDomain && canUseAdminDomains(access, [actionDomain])) {
+          if (actionDomain && canUseAdminDomains(adminAccess, [actionDomain])) {
             action = { ...validated, summary: String(parsed.action.summary || safeAnswer).slice(0, 400) };
           } else {
             console.warn('One Medical admin assistant discarded an out-of-scope action', validated.type);
