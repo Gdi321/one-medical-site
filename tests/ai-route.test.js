@@ -459,7 +459,7 @@ test('admin AI lists hidden products and exact counts using the owner session an
     assert.match(system, /"hidden":2/);
     assert.match(system, /منتج مخفي/);
     assert.match(system, /H-001/);
-    assert.equal(calls.filter((call) => call.target.includes('/rest/v1/products')).length, 6);
+    assert.equal(calls.filter((call) => call.target.includes('/rest/v1/products')).length, 9);
     assert.ok(calls.filter((call) => call.target.includes('/rest/v1/products')).every((call) => call.options.headers.Authorization === 'Bearer owner-token'));
   } finally {
     globalThis.fetch = originalFetch;
