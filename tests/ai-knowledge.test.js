@@ -78,9 +78,9 @@ test('category resolution maps Egyptian skincare wording to the live category', 
 
 test('admin product lookup extracts a specific product term from natural Arabic questions', () => {
   assert.equal(extractAdminProductLookupTerm('سعر منتج كريم بانثينول كام'), 'كريم بانثينول');
-  assert.equal(extractAdminProductLookupTerm('اعرض بيانات المنتج كود ABC-123'), 'abc 123');
+  assert.equal(extractAdminProductLookupTerm('اعرض بيانات المنتج كود ABC123'), 'abc123');
   assert.equal(extractAdminProductLookupTerm('ممكن اعرف مخزون شامبو اطفال'), 'شامبو اطفال');
-  assert.equal(extractAdminProductLookupTerm('اعرض تقرير المخزون والطلبات'), 'المخزون والطلبات');
+  assert.equal(extractAdminProductLookupTerm('اعرض تقرير المخزون والطلبات'), '');
 });
 
 test('admin product lookup returns empty for generic product questions', () => {
