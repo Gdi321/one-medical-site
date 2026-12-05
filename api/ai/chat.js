@@ -651,20 +651,9 @@ export default async function handler(request, response) {
       const liveData = shouldReadAdminData || /(مخزون|المخزون|stock|inventory)/i.test(intentContext) ? await loadAdminReadContext(request, access, readDomains, intentContext) : {};
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access), live_data: liveData };
     } else {
-      let catalog = null;
-      try {
-        catalog = await loadPublicCatalogContext(messages.at(-1).content);
-      } catch (catalogError) {
-        console.warn('One Medical catalog lookup failed', catalogError?.message || 'unknown');
-      }
-      if (isBroadAvailableProductsQuestion(messages.at(-1).content)) {
-        if (!Array.isArray(catalog)) {
-          return send(response, 503, { error: 'مش قادر أوصل لكتالوج المنتجات دلوقتي. جرّب تاني بعد شوية.' });
-        }
-        return send(response, 200, { answer: formatCustomerCatalog(catalog), sources: [] });
-      }
-      if (isCatalogCountQuestion(messages.at(-1).content)) {
-        const availableOnly = /متاح|متوفر|موجود/.test(normalizeArabicIntent(messages.at(-1).content));
+      const customerQuery = messages.at(-1).content;
+      if (isCatalogCountQuestion(customerQuery)) {
+        const availableOnly = /متاح|متوفر|موجود/.test(normalizeArabicIntent(customerQuery));
         const count = await loadPublicCatalogCount(availableOnly);
         if (count == null) return send(response, 503, { error: 'مش قادر أتحقق من عدد المنتجات دلوقتي. جرّب تاني بعد شوية.' });
         return send(response, 200, {
@@ -674,23 +663,23 @@ export default async function handler(request, response) {
           sources: [],
         });
       }
-      if (isRegistrationQuestion(messages.at(-1).content)) {
+      if (isRegistrationQuestion(customerQuery)) {
         return send(response, 200, {
           answer: 'تقدر تسجل صيدلية أو موزع من صفحة إنشاء حساب. هتحتاج البريد الإلكتروني، كلمة مرور تختارها بنفسك، رقم موبايل مصري 11 رقم، واسم ونوع النشاط. بعد التسجيل كمّل بيانات المنشأة وانتظر مراجعة واعتماد الشركة. ما تبعتليش كلمة المرور أو أي رمز تحقق هنا.',
           sources: [],
         });
       }
-      if (isCategoryBrowseQuestion(messages.at(-1).content)) {
+      if (isCategoryBrowseQuestion(customerQuery)) {
         const categories = await loadPublicCategories();
         if (!Array.isArray(categories)) return send(response, 503, { error: 'مش قادر أوصل لتصنيفات المنتجات دلوقتي. جرّب تاني بعد شوية.' });
-        const category = resolveRequestedCategory(messages.at(-1).content, categories);
+        const category = resolveRequestedCategory(customerQuery, categories);
         if (!category) {
           return send(response, 200, {
             answer: 'التصنيفات المتاحة حاليًا: ' + categories.map((item) => item.name_ar).join('، ') + '. تحب أعرض منتجات أنهي تصنيف؟',
             sources: [],
           });
         }
-        const categoryProducts = await loadPublicCatalogContext(messages.at(-1).content, category.id);
+        const categoryProducts = await loadPublicCatalogContext(customerQuery, category.id);
         if (!Array.isArray(categoryProducts)) return send(response, 503, { error: 'مش قادر أحمّل منتجات التصنيف دلوقتي. جرّب تاني بعد شوية.' });
         return send(response, 200, {
           answer: categoryProducts.length
@@ -699,7 +688,19 @@ export default async function handler(request, response) {
           sources: [],
         });
       }
-      if (isOfferQuestion(messages.at(-1).content)) {
+      let catalog = null;
+      try {
+        catalog = await loadPublicCatalogContext(customerQuery);
+      } catch (catalogError) {
+        console.warn('One Medical catalog lookup failed', catalogError?.message || 'unknown');
+      }
+      if (isBroadAvailableProductsQuestion(customerQuery)) {
+        if (!Array.isArray(catalog)) {
+          return send(response, 503, { error: 'مش قادر أوصل لكتالوج المنتجات دلوقتي. جرّب تاني بعد شوية.' });
+        }
+        return send(response, 200, { answer: formatCustomerCatalog(catalog), sources: [] });
+      }
+      if (isOfferQuestion(customerQuery)) {
         if (!Array.isArray(catalog)) {
           return send(response, 503, { error: 'مش قادر أوصل لبيانات العروض دلوقتي. جرّب تاني بعد شوية.' });
         }
