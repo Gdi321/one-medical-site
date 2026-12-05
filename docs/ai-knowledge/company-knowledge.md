@@ -11,7 +11,19 @@
 - The repository README identifies the business with **دكتور هشام الشطوري**. However, the live `company_settings.doctor_name` value observed on 2026-12-05 is **د هشام سلامه**. This is an unresolved source conflict. Do not present a doctor's name as authoritative until the company owner confirms which value is correct.
 - The live tagline is **كل احتياجات صيدليتك**.
 
-## 2. Verified platform capabilities
+## 2. Additional verified facts from project materials
+
+The user's Library contains the official project form **CL-036_One_Medical_Updated.docx/.pdf**, plus the **One Medical Professional Presentation** and project brochure. These materials consistently describe the following project capabilities:
+
+- Google and Facebook sign-in, password recovery, favorites, and shopping cart.
+- Order placement and tracking.
+- PDF product-list import and review.
+- Staff permissions, customer account approval, customizable website settings, and direct contact via phone/WhatsApp.
+- Pharmacy delivery and distributor collection from the company are described in the presentation/brochure as the intended customer journey.
+
+These are project-document statements. They do not establish current service coverage, delivery times, contact numbers, payment rules, or commercial policies.
+
+## 3. Verified platform capabilities
 
 ### Public/customer capabilities
 - Browse active catalog products and active categories.
@@ -37,7 +49,7 @@
 
 These are application capabilities, not promises that every feature is currently enabled or populated with data.
 
-## 3. Customer onboarding and orders
+## 4. Customer onboarding and orders
 
 - Customer account registration validates an email, an 11-digit phone number, and organization type `pharmacy` or `distributor`.
 - The profile includes organization name/type, phone, and a `business_verified` approval flag.
@@ -46,7 +58,7 @@ These are application capabilities, not promises that every feature is currently
 - For authenticated business orders, the database derives delivery mode and fee from the verified profile type and current company setting. The current pharmacy delivery fee observed in production was 0 EGP; this value is volatile and must be read live.
 - The current order status values are: `new`, `reviewing`, `waiting_contact`, `confirmed`, `preparing`, `completed`, and `cancelled`. Use the live order record for status. Do not invent a human interpretation beyond the status label shown by the site.
 
-## 4. Access and permissions
+## 5. Access and permissions
 
 - Profile roles are `owner`, `staff`, and `customer`.
 - Staff permissions are limited to `products.manage`, `orders.manage`, `settings.manage`, and `users.manage`.
@@ -55,13 +67,13 @@ These are application capabilities, not promises that every feature is currently
 - Never expose private admin data, staff data, customer records, internal notes, secrets, tokens, or another customer's order details to a public user.
 - Customer order lookup must use the verified signed-in user and server-side ownership checks.
 
-## 5. Public support boundaries
+## 6. Public support boundaries
 
 The assistant may explain the catalog, registration flow, order submission, general order statuses, offers, and public services. If a public setting is blank or a policy is undocumented, say that the information is not currently available and direct the customer to the official company contact channel when configured. Do not invent phone numbers, addresses, delivery promises, return policies, payment methods, warranties, or product claims.
 
-## 6. Unresolved facts requiring owner confirmation
+## 7. Unresolved facts requiring owner confirmation
 
-1. Confirm the correct public doctor/manager name: README says دكتور هشام الشطوري; live setting says د هشام سلامه.
+1. Confirm the correct public doctor/manager name. The README, live setting, and project presentation use different names/roles; presentation names such as Dr. Nagwa Al Mubarak and Eng. Nadia Ahmed appear in project-supervision/prepared-for contexts and must not be treated as company owners.
 2. Confirm official contact details, address, business hours, and support response times. Several public settings were blank at inspection.
 3. Confirm delivery coverage, delivery time estimates, minimum order value, and payment methods.
 4. Confirm cancellation, returns, replacement, damaged-goods, and refund policies.
@@ -69,7 +81,7 @@ The assistant may explain the catalog, registration flow, order submission, gene
 6. Confirm the exact customer-facing Arabic labels and meanings for each order status.
 7. Confirm the official policy for account approval and the expected approval timeframe.
 
-## 7. Source-of-truth rules
+## 8. Source-of-truth rules
 
 - Product names, codes, prices, categories, stock, and active discounts: live Supabase catalog only.
 - Order status and order contents: authenticated customer's own live order data only.
