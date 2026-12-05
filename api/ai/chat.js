@@ -381,8 +381,9 @@ export default async function handler(request, response) {
         'X-Title': 'One Medical',
       },
       body: JSON.stringify({
-        model: mode === 'customer' ? CUSTOMER_MODEL : MODEL,
-        ...(mode === 'customer' ? { stream: true, stream_options: { include_usage: true } } : {}),
+        ...(mode === 'customer'
+          ? { models: [CUSTOMER_MODEL, 'openrouter/free'], stream: true, stream_options: { include_usage: true } }
+          : { model: MODEL }),
         messages: [
           { role: 'system', content: systemPrompt(mode, context, needsPriceSearch) },
           ...messages.map(({ role, content }) => ({ role, content })),
