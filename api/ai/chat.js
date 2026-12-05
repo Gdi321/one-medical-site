@@ -46,7 +46,8 @@ async function supabaseRequest(path, options = {}) {
   const base = process.env.VITE_SUPABASE_URL;
   const key = options.key;
   if (!base || !key) throw new Error('SUPABASE_NOT_CONFIGURED');
-      const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+      const endpoint = /^(?:auth|rest)\/v1\//.test(path) ? path : 'rest/v1/' + path;
+  const response = await fetch(base.replace(/\/$/, '') + '/' + endpoint, {
     method: options.method || 'GET',
     headers: {
       apikey: key,
@@ -244,7 +245,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
       : 'احترم صلاحيات الموظف في كل إجراء أو معلومة إدارية خاصة. إذا طلب إجراءً خارج نطاقه، وضح القسم المختص باختصار ولا تكشف بياناته. الأسئلة العامة غير الحساسة مسموحة.',
     'أعد ردك ككائن JSON صالح فقط وبالمفاتيح answer و action. answer نص مصري مختصر. action إما null أو كائن يحتوي type و payload و summary.',
     'الأنواع المسموحة فقط: product.update (payload: product_name أو product_code و changes؛ الحقول: name_ar, code, barcode, manufacturer, description_ar, price, discount_price, discount_starts_at, discount_ends_at, category_id, is_active, sort_order)، product.create (payload: changes بنفس الحقول، ويجب name_ar و price؛ المنتج الجديد يظل مخفيًا)، product.stock (payload: product_name أو product_code و new_stock و reason)، category.create (payload: changes تحتوي name_ar ووصفًا اختياريًا وترتيبًا اختياريًا)، category.update (payload: category_name أو category_id و changes من name_ar, description_ar, is_active, sort_order)، order.status (payload: order_id أو organization_name و status من new, reviewing, waiting_contact, confirmed, preparing, completed, cancelled و note اختياري)، settings.update (payload: changes من حقول إعدادات الموقع المعروفة فقط؛ ولون عنوان الموقع استخدم site_design مع brand_title_color كقيمة لون سداسية من ست خانات)، team.permissions (payload: user_id أو full_name و role من staff/customer و permissions)، team.review_request (payload: request_id و approved و permissions)، team.verify_customer (payload: user_id أو full_name و verified).',
-    'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. ثيم الموقع الحالي Cyan & Ice: سماوي #06B6D4، سماوي فاتح #67E8F9، جليدي #CFFAFE، خلفية فاتحة #F0FDFF، ونص داكن #164E63. استخدم هذه الدرجات عند طلب ألوان الموقع. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
+    'لا تطلب من المستخدم أبدًا كتابة كود HEX أو أي قيمة تقنية لا يعرفها. عند طلب لون، افهم اسم اللون أو وصفه وحوّله داخليًا إلى HEX صالح. ثيم الموقع الحالي أزرق غامق: أزرق ملكي #1D4E89، أزرق متوسط #315F8E، أزرق فاتح #B7D2F0، خلفية جليدية #F2F6FC، ونص كحلي #173B5C. استخدم هذه الدرجات عند طلب ألوان الموقع. لو قال المستخدم "أزرق فاتح" فاقترح الدرجة الافتراضية المناسبة واذكر اسمها، ثم اعرض التغيير للموافقة؛ لو وصف اللون يحتمل أكثر من درجة اسأله سؤالًا واحدًا بأسماء واضحة بدل طلب HEX.',
     'لا تنشئ action إلا إذا كان المستخدم يطلب تغييرًا واضحًا وكل بيانات الهدف المطلوبة موجودة في المحادثة. لا تخترع معرّفات أو أسماء منتجات أو طلبات أو موظفين. إذا كانت المعلومة ناقصة أو الهدف غير محدد بدقة، اسأل سؤالًا واحدًا واجعل action=null.',
     'لا تقترح حذف بيانات أو تغيير دور owner أو تعديل صلاحياتك أو تجاوز صلاحيات المستخدم. إجراءات الفريق والاعتماد للمالك فقط. موظف المنتجات لا ينفذ إلا المنتجات، وموظف الطلبات لا ينفذ إلا الطلبات، وموظف الإعدادات لا ينفذ إلا الإعدادات.',
     needsPriceSearch ? 'استخدم أداة بحث الويب المرفقة عند مقارنة أسعار المتاجر، واذكر اسم المتجر والسعر والعملة وتاريخ التحقق ورابط المصدر لكل سعر. قارن المنتج المطابق فقط، وميّز اختلاف العبوة أو التركيز، ولا تملأ أي سعر غير موجود أو تستنتج سعرًا من مصدر غير واضح.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ.'
@@ -380,8 +381,9 @@ export default async function handler(request, response) {
         'X-Title': 'One Medical',
       },
       body: JSON.stringify({
-        model: mode === 'customer' ? CUSTOMER_MODEL : MODEL,
-        ...(mode === 'customer' ? { stream: true, stream_options: { include_usage: true } } : {}),
+        ...(mode === 'customer'
+          ? { models: [CUSTOMER_MODEL, 'openrouter/free'], stream: true, stream_options: { include_usage: true } }
+          : { model: MODEL }),
         messages: [
           { role: 'system', content: systemPrompt(mode, context, needsPriceSearch) },
           ...messages.map(({ role, content }) => ({ role, content })),

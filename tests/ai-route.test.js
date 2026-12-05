@@ -96,7 +96,8 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
     assert.equal(calls[2].options.headers.Authorization, 'Bearer test-only');
     assert.equal(calls[2].options.headers['HTTP-Referer'], 'https://one-medical-site.vercel.app');
     const providerBody = JSON.parse(calls[2].options.body);
-    assert.equal(providerBody.model, 'google/gemma-4-26b-a4b-it:free');
+    assert.deepEqual(providerBody.models, ['google/gemma-4-26b-a4b-it:free', 'openrouter/free']);
+    assert.ok(providerBody.models.every((model) => model === 'openrouter/free' || model.endsWith(':free')), 'customer fallbacks must remain free');
     assert.match(providerBody.messages[0].content, /خدمة غير متاحة/);
     assert.match(providerBody.messages[0].content, /لا تكشف أي بيانات داخلية/);
     assert.equal(providerBody.stream, true);
@@ -226,8 +227,8 @@ test('admin assistant returns a validated action proposal but does not execute i
     assert.equal(response.json().action.payload.changes.price, 120);
     assert.equal(providerBody.response_format.type, 'json_object');
     assert.match(providerBody.messages[0].content, /لا تطلب من المستخدم أبدًا كتابة كود HEX/);
-    assert.match(providerBody.messages[0].content, /Cyan & Ice/);
-    assert.match(providerBody.messages[0].content, /سماوي #06B6D4/);
+    assert.match(providerBody.messages[0].content, /أزرق غامق/);
+    assert.match(providerBody.messages[0].content, /أزرق ملكي #1D4E89/);
     assert.match(providerBody.messages[0].content, /المالك يستطيع طرح الأسئلة العامة والخارجية بحرية/);
   } finally {
     globalThis.fetch = originalFetch;
