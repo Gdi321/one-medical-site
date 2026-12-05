@@ -189,27 +189,27 @@ function isBroadAvailableProductsQuestion(query) {
   return asksWhichProducts || asksAvailability;
 }
 
-function normalizeArabicIntent(value) {
+export function normalizeArabicIntent(value) {
   return String(value || '').normalize('NFKC').toLowerCase()
     .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
     .replace(/[ًٌٍَُِّْـ]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ').trim();
 }
 
-function isCatalogCountQuestion(query) {
+export function isCatalogCountQuestion(query) {
   const text = normalizeArabicIntent(query);
   return /(?:كام|كم|عدد|اجمالي|إجمالي)\s+(?:عدد\s+)?(?:ال)?(?:اصناف|اصناف|منتجات|المنتجات)/.test(text) ||
     /(?:عدد|كام|كم)\s+(?:ال)?(?:منتجات|اصناف)/.test(text);
 }
 
-function isRegistrationQuestion(query) {
+export function isRegistrationQuestion(query) {
   const text = normalizeArabicIntent(query);
   return /(?:ازاي|كيف|طريقة|عايز|اريد|محتاج).{0,35}(?:اسجل|التسجيل|انشاء حساب|حساب جديد)/.test(text) ||
     /(?:اسجل|التسجيل|انشاء حساب).{0,35}(?:صيدليه|صيدلية|موزع|حساب)/.test(text) ||
     /(?:حساب جديد|تسجيل صيدليه|تسجيل صيدلية|تسجيل موزع)/.test(text);
 }
 
-function isCategoryBrowseQuestion(query) {
+export function isCategoryBrowseQuestion(query) {
   const text = normalizeArabicIntent(query);
   return /(?:هات|اعرض|وريني|عايز|اريد|منتجات|اصناف|فيه|عندكم|ابحث عن).{0,45}(?:عنايه|العنايه|بشره|البشره|تجميل|التجميل|عطور|العطور|مستلزمات طبيه|مستلزمات|طبيه)/.test(text);
 }
@@ -225,7 +225,7 @@ async function loadPublicCategories() {
   return result.data.filter((item) => item?.id && item?.name_ar);
 }
 
-function resolveRequestedCategory(query, categories) {
+export function resolveRequestedCategory(query, categories) {
   const text = normalizeArabicIntent(query);
   const aliases = [
     { match: /(?:عنايه بالبشره|بشره|جلد|skincare)/, name: /عنايه/ },
