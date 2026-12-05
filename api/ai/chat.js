@@ -768,7 +768,7 @@ export default async function handler(request, response) {
       adminActor = { id: access.id, role: access.role };
       const conversationText = messages.filter((message) => message.role === 'user').slice(-4).map((message) => message.content).join('\n');
       const intent = parseAdminIntent(conversationText);
-      if (isSelfPromotionRequest(conversationText)) {
+      if (isSelfPromotionRequest(messages.at(-1).content) && !isPendingStaffRequestIntent(conversationText)) {
         const answer = access.role === 'owner'
           ? 'حسابك بالفعل بدور المالك، وهو أعلى دور في لوحة الإدارة. لا توجد ترقية أعلى.'
           : 'ترقية حسابك لا تتم ذاتيًا من المساعد. المالك وحده يراجع طلبات الفريق ويحدد الصلاحيات المناسبة، ولن أغيّر صلاحيات حسابك من داخل المحادثة.';
