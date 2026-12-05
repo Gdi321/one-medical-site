@@ -5,7 +5,8 @@ import { writeAdminAuditEvent } from './audit-store.js';
 
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
-const MODEL = process.env.OPENROUTER_MODEL || 'openrouter/free';
+// Keep the default route free; fallback candidates below are also explicitly free.
+const MODEL = 'openrouter/free';
 const CUSTOMER_MODEL = process.env.AI_CUSTOMER_MODEL || 'google/gemma-4-26b-a4b-it:free';
 const PRICE_INTENT = /price|prices|compare|comparison|سعر|اسعار|أسعار|قارن|مطابق|مطابقة|متاجر|المتاجر|السوق|ارخص|أرخص|تكلف|بكام/i;
 const COMPANY_KNOWLEDGE = [
@@ -581,18 +582,25 @@ const TRANSIENT_PROVIDER_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 function providerCandidates(payload) {
   const primary = Array.isArray(payload.models) ? payload.models : [payload.model || MODEL];
-  const fallback = (process.env.AI_FALLBACK_MODELS || (payload.stream
-    ? 'openrouter/free'
-    : (payload.model === MODEL ? CUSTOMER_MODEL + ',openrouter/free' : 'openrouter/free')))
-    .split(',').map((value) => value.trim()).filter(Boolean);
-  return [...new Set([...primary, ...fallback])].slice(0, 4);
+  const configuredFallbacks = (process.env.AI_FALLBACK_MODELS || '')
+    .split(',').map((value) => value.trim())
+    .filter((value) => value === 'openrouter/free' || value.endsWith(':free'));
+  const defaultFallbacks = [
+    CUSTOMER_MODEL,
+    'google/gemma-4-31b-it:free',
+    'baidu/ernie-5.5-flash-preview:free',
+    'openrouter/free',
+  ];
+  return [...new Set([...primary, ...configuredFallbacks, ...defaultFallbacks])]
+    .filter((value) => value === 'openrouter/free' || value.endsWith(':free'))
+    .slice(0, 6);
 }
 
 async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs = 52000 } = {}) {
   const candidates = providerCandidates(payload);
   const deadline = Date.now() + Math.min(Math.max(1000, budgetMs), 54000);
   let lastResponse = null;
-  for (let attempt = 0; attempt < Math.min(candidates.length, 3); attempt += 1) {
+  for (let attempt = 0; attempt < Math.min(candidates.length, 4); attempt += 1) {
     const requestBody = { ...payload, models: candidates.slice(attempt) };
     delete requestBody.model;
     const remainingMs = deadline - Date.now();
@@ -612,7 +620,7 @@ async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs = 52000 
       });
     } catch (error) {
       const retryableNetworkError = ['TimeoutError', 'AbortError', 'TypeError'].includes(error?.name);
-      if (attempt < Math.min(candidates.length, 3) - 1 && retryableNetworkError) {
+      if (attempt < Math.min(candidates.length, 4) - 1 && retryableNetworkError) {
         console.warn('One Medical AI provider connection failed; trying fallback', attempt + 1);
         await new Promise((resolve) => setTimeout(resolve, Math.min(200 * (attempt + 1), Math.max(0, deadline - Date.now() - 1000))));
         continue;
@@ -620,7 +628,7 @@ async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs = 52000 
       throw error;
     }
     if (providerResponse.ok || !TRANSIENT_PROVIDER_STATUSES.has(providerResponse.status) ||
-        attempt >= Math.min(candidates.length, 3) - 1) return providerResponse;
+        attempt >= Math.min(candidates.length, 4) - 1) return providerResponse;
     lastResponse = providerResponse;
     try { await providerResponse.body?.cancel(); } catch { /* Release the failed response before retrying. */ }
     const retryDelay = Math.min(Number(providerResponse.headers?.get?.('retry-after') || 0) * 1000, 1200, Math.max(0, deadline - Date.now() - 1000));
@@ -639,14 +647,14 @@ async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
       model: MODEL,
       response_format: { type: 'json_object' },
       temperature: 0,
-      max_tokens: 1500,
+      max_tokens: 2000,
       messages: [
         { role: 'system', content: systemPrompt('admin', context, needsPriceSearch) },
         ...messages.map(({ role, content }) => ({ role, content })),
         { role: 'assistant', content: String(rawAnswer).slice(0, 6000) },
         { role: 'user', content: 'أصلح تنسيق ردك السابق مرة واحدة فقط. أعد كائن JSON صالحًا فقط بالمفاتيح answer و action، دون إضافة أي إجراء جديد أو تغيير معنى الإجراء المقترح. إذا تعذر التأكد من صحة الإجراء، اجعل action=null.' },
       ],
-    }, { timeoutMs: 16000, budgetMs: 18000 });
+    }, { timeoutMs: 8000, budgetMs: 10000 });
   if (!repairResponse.ok) throw new Error('ADMIN_JSON_REPAIR_FAILED');
   const repaired = await repairResponse.json().catch(() => null);
   const text = extractText(repaired);
@@ -686,6 +694,7 @@ export default async function handler(request, response) {
     return send(response, 400, { error: 'صيغة الرسالة مش صحيحة.' });
   }
   const mode = body?.mode;
+  const streamCustomerResponse = mode === 'customer' && body?.stream !== false;
   const messages = normalizeMessages(body?.messages);
   if (!['customer', 'admin'].includes(mode) || !messages) {
     return send(response, 400, { error: 'الرسالة ناقصة أو غير صالحة.' });
@@ -812,19 +821,26 @@ export default async function handler(request, response) {
     const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).content));
     const providerResponse = await requestOpenRouter({
         ...(mode === 'customer'
-          ? { models: [CUSTOMER_MODEL, 'openrouter/free'], stream: true, stream_options: { include_usage: true } }
+          ? {
+              models: [CUSTOMER_MODEL, 'openrouter/free'],
+              stream: streamCustomerResponse,
+              ...(streamCustomerResponse ? { stream_options: { include_usage: true } } : {}),
+            }
           : { model: MODEL }),
         messages: [
           { role: 'system', content: systemPrompt(mode, context, needsPriceSearch) },
           ...messages.map(({ role, content }) => ({ role, content })),
         ],
         temperature: 0.3,
-        max_tokens: mode === 'admin' ? 1800 : 900,
+        max_tokens: mode === 'admin' ? 3000 : 900,
         ...(mode === 'admin' ? { response_format: { type: 'json_object' } } : {}),
         ...(needsWebSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
-      }, { timeoutMs: mode === 'customer' ? 52000 : 18000, budgetMs: mode === 'customer' ? 54000 : 50000 });
+      }, {
+        timeoutMs: mode === 'customer' ? 38000 : 12000,
+        budgetMs: mode === 'customer' ? 40000 : 32000,
+      });
     if (!providerResponse) return send(response, 503, { error: 'خدمة المساعد مشغولة حاليًا. جرّب بعد دقيقة.' });
-    if (mode === 'customer' && providerResponse.ok) {
+    if (mode === 'customer' && providerResponse.ok && streamCustomerResponse) {
       response.statusCode = 200;
       response.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
       response.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -835,6 +851,7 @@ export default async function handler(request, response) {
       if (!reader) return send(response, 502, { error: 'خدمة المساعد لم تُرجع بثًا صالحًا.' });
       const decoder = new TextDecoder();
       let buffer = '';
+      let providerStreamCompleted = false;
       try {
         while (true) {
           const { value, done } = await reader.read();
@@ -846,7 +863,8 @@ export default async function handler(request, response) {
             const line = event.trim();
             if (!line.startsWith('data:')) continue;
             const payload = line.slice(5).trim();
-            if (!payload || payload === '[DONE]') continue;
+            if (!payload) continue;
+            if (payload === '[DONE]') { providerStreamCompleted = true; continue; }
             let chunk;
             try { chunk = JSON.parse(payload); } catch { continue; }
             const delta = chunk?.choices?.[0]?.delta?.content;
@@ -857,7 +875,8 @@ export default async function handler(request, response) {
         const finalLine = buffer.trim();
         if (finalLine.startsWith('data:')) {
           const finalPayload = finalLine.slice(5).trim();
-          if (finalPayload && finalPayload !== '[DONE]') {
+          if (finalPayload === '[DONE]') providerStreamCompleted = true;
+          else if (finalPayload) {
             try {
               const finalChunk = JSON.parse(finalPayload);
               const finalDelta = finalChunk?.choices?.[0]?.delta?.content;
@@ -865,6 +884,7 @@ export default async function handler(request, response) {
             } catch { /* Ignore an incomplete provider event at stream end. */ }
           }
         }
+        if (!providerStreamCompleted) throw new Error('UPSTREAM_STREAM_INCOMPLETE');
         response.write('data: [DONE]\n\n');
         return response.end();
       } catch (streamError) {

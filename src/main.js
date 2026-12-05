@@ -997,12 +997,20 @@ async function onAssistantSubmit(event) {
         if (data.session?.access_token) headers.Authorization = 'Bearer ' + data.session.access_token;
       } catch { /* Public customer chat remains available without a session. */ }
     }
-    const response = await fetch('/api/ai/chat', {
+    const requestMessages = assistantMessages[mode]
+      .filter((item) => !item.pending)
+      .map(({ role, content }) => ({ role, content }));
+    const sendAssistantRequest = (streaming = true) => fetch('/api/ai/chat', {
       method: 'POST',
       headers,
       credentials: 'same-origin',
-      body: JSON.stringify({ mode, messages: assistantMessages[mode].filter((item) => !item.pending).map(({ role, content }) => ({ role, content })) }),
+      body: JSON.stringify({
+        mode,
+        messages: requestMessages,
+        ...(mode === 'customer' ? { stream: streaming } : {}),
+      }),
     });
+    const response = await sendAssistantRequest(true);
     if (!response.ok) {
       const errorResult = await response.json().catch(() => ({}));
       throw new Error(errorResult.error || 'مش قادر أوصل للمساعد دلوقتي.');
@@ -1029,18 +1037,38 @@ async function onAssistantSubmit(event) {
           renderAssistantThread(mode);
         }
       };
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split('\n\n');
-        buffer = events.pop() || '';
-        for (const event of events) consumeStreamEvent(event);
+      let streamReadError = null;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split('\n\n');
+          buffer = events.pop() || '';
+          for (const event of events) consumeStreamEvent(event);
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) consumeStreamEvent(buffer);
+      } catch (readError) {
+        streamReadError = readError;
       }
-      buffer += decoder.decode();
-      if (buffer.trim()) consumeStreamEvent(buffer);
-      if (streamError) throw new Error(streamError);
-      if (!streamedAnswer.trim()) throw new Error('الرد اتقطع قبل ما يكتمل. جرّب تاني.');
+      if (streamError || streamReadError || !streamedAnswer.trim()) {
+        try {
+          const recoveryResponse = await sendAssistantRequest(false);
+          if (!recoveryResponse.ok) {
+            const recoveryError = await recoveryResponse.json().catch(() => ({}));
+            throw new Error(recoveryError.error || 'تعذر استكمال الرد من النموذج البديل.');
+          }
+          const recoveryResult = await recoveryResponse.json().catch(() => null);
+          if (typeof recoveryResult?.answer !== 'string' || !recoveryResult.answer.trim()) {
+            throw new Error('النموذج البديل لم يُرجع ردًا مكتملًا.');
+          }
+          streamedAnswer = recoveryResult.answer.trim();
+        } catch (recoveryError) {
+          if (!streamedAnswer.trim()) throw recoveryError;
+          streamedAnswer += '\n\nالاتصال اتقطع، والرد المعروض هو الجزء الذي وصل فقط. ابعت «كمّل» لاستكماله.';
+        }
+      }
       if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
       assistantMessages[mode].push({ role: 'assistant', content: streamedAnswer });
     } else {
