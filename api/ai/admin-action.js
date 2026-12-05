@@ -240,7 +240,7 @@ export function validateAdminAction(action) {
       return { type: action.type, payload: {
         request_id: safeId(payload.request_id, 'رقم طلب الانضمام'),
         approved: typeof payload.approved === 'boolean' ? payload.approved : (() => { throw new Error('حالة الموافقة غير صحيحة.'); })(),
-        permissions: Array.isArray(payload.permissions) && payload.permissions.every((p) => PERMISSIONS.has(p)) ? [...new Set(payload.permissions)] : [],
+        permissions: Array.isArray(payload.permissions) && payload.permissions.every((p) => PERMISSIONS.has(p)) ? ([...new Set(payload.permissions)].length ? [...new Set(payload.permissions)] : (payload.approved ? ['orders.manage'] : [])) : [],
       } };
     case 'team.verify_customer':
       return { type: action.type, payload: {
