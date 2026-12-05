@@ -611,8 +611,10 @@ async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs = 52000 
         signal: AbortSignal.timeout(Math.min(timeoutMs, remainingMs)),
       });
     } catch (error) {
-      if (attempt < Math.min(candidates.length, 3) - 1 && (error?.name === 'TimeoutError' || error?.name === 'AbortError')) {
-        console.warn('One Medical AI provider timed out; trying fallback', attempt + 1);
+      const retryableNetworkError = ['TimeoutError', 'AbortError', 'TypeError'].includes(error?.name);
+      if (attempt < Math.min(candidates.length, 3) - 1 && retryableNetworkError) {
+        console.warn('One Medical AI provider connection failed; trying fallback', attempt + 1);
+        await new Promise((resolve) => setTimeout(resolve, Math.min(200 * (attempt + 1), Math.max(0, deadline - Date.now() - 1000))));
         continue;
       }
       throw error;

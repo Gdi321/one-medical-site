@@ -223,24 +223,43 @@ export function validateAdminAction(action) {
   }
 }
 
+const RETRYABLE_SUPABASE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+
 async function supabaseRequest(base, key, token, path, method = 'GET', body = null) {
-  const response = await fetch(base.replace(/\/$/, '') + '/' + path, {
-    method,
-    headers: {
-      apikey: key,
-      Authorization: 'Bearer ' + token,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(method === 'PATCH' || method === 'POST' ? { Prefer: 'return=representation' } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(10000),
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message = String(data?.message || data?.error_description || data?.hint || 'تعذر تنفيذ الإجراء.');
-    throw new Error(message.slice(0, 300));
+  const retrySafe = method === 'GET' || method === 'PATCH';
+  const attempts = retrySafe ? 3 : 1;
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetch(base.replace(/\/$/, '') + '/' + path, {
+        method,
+        headers: {
+          apikey: key,
+          Authorization: 'Bearer ' + token,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...(method === 'PATCH' || method === 'POST' ? { Prefer: 'return=representation' } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await response.json().catch(() => null);
+      if (response.ok) return data;
+      const message = String(data?.message || data?.error_description || data?.hint || 'تعذر تنفيذ الإجراء.');
+      const error = new Error(message.slice(0, 300));
+      error.status = response.status;
+      lastError = error;
+      if (!retrySafe || !RETRYABLE_SUPABASE_STATUSES.has(response.status) || attempt === attempts - 1) throw error;
+      const retryAfter = Number(response.headers?.get?.('retry-after') || 0) * 1000;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(Math.max(retryAfter, 250 * (attempt + 1)), 1200)));
+    } catch (error) {
+      lastError = error;
+      const retryableNetworkError = ['TimeoutError', 'AbortError', 'TypeError'].includes(error?.name);
+      if (retrySafe && retryableNetworkError) error.retryable = true;
+      if (!retrySafe || !retryableNetworkError || attempt === attempts - 1) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+    }
   }
-  return data;
+  throw lastError || new Error('تعذر تنفيذ الإجراء.');
 }
 
 async function findSingle(base, key, token, table, field, value, select) {
@@ -460,6 +479,10 @@ export default async function handler(request, response) {
     }
   } catch (error) {
     console.error('One Medical admin action failed', action.type, error?.name || 'Error');
+    if (error?.retryable || RETRYABLE_SUPABASE_STATUSES.has(Number(error?.status))) {
+      response.setHeader('Retry-After', '2');
+      return send(503, { error: 'خدمة حفظ البيانات مشغولة مؤقتًا. لم يتم تأكيد التعديل؛ انتظر لحظات ثم تحقق من الحالة قبل إعادة المحاولة.' });
+    }
     return send(400, { error: error.message || 'تعذر تنفيذ الإجراء.' });
   }
 }

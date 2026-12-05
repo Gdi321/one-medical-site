@@ -4,13 +4,19 @@ import { readFile } from 'node:fs/promises';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('catalog supports paging and saved favorites without changing product ordering rules', async () => {
+test('catalog supports paging, loading every matching product, and saved favorites', async () => {
   const [main, api] = await Promise.all([read('../src/main.js'), read('../src/lib/api.js')]);
   assert.match(main, /data-action="load-more-products"/);
-  assert.match(main, /offset: products\.length/);
+  assert.match(main, /data-action="load-all-products"/);
+  assert.match(main, /data-action="show-first-products"/);
+  assert.match(main, /searchAllProducts\(activeSearchQuery, activeSearchOptions\)/);
+  assert.match(main, /data-action="product-toggle"/);
   assert.match(main, /one-medical-favorites/);
   assert.match(main, /data-action="toggle-favorites"/);
   assert.match(api, /export async function listFavoriteProducts/);
+  assert.match(api, /export async function searchAllProducts/);
+  assert.match(api, /limit: pageSize, offset/);
+  assert.match(api, /\.select\('id,is_active,category_id'\)\.single\(\)/);
 });
 
 test('customers can repeat previous orders and receive live status notifications', async () => {
@@ -38,12 +44,12 @@ test('existing monthly CSV reporting remains available', async () => {
 });
 
  
-test('large catalog import preview data is loaded only when the admin import panel opens', async () => {
+test('obsolete October preview is removed while PDF import remains available', async () => {
   const main = await read('../src/main.js');
-  assert.doesNotMatch(main, /import catalogImportRows from ['"]\.\/data\/catalog-import-preview\.json['"]/);
-  assert.match(main, /await import\(['"]\.\/data\/catalog-import-preview\.json['"]\)/);
-  assert.match(main, /async function renderProductImportPanel\(\) \{\s*await ensureImportCatalogRows\(\)/);
-  assert.match(main, /await ensureImportCatalogRows\(true\)/);
+  assert.doesNotMatch(main, /أكتوبر|October|catalog-import-preview\.json|import-reset-sample|ensureImportCatalogRows/);
+  assert.match(main, /async function renderProductImportPanel\(\)/);
+  assert.match(main, /extractProductRowsFromPdf/);
+  assert.match(main, /data-action="import-save"/);
 });
 
 test('optimized WebP social image and vector favicon are configured without changing site presentation', async () => {

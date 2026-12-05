@@ -680,6 +680,37 @@ test('customer AI retries a busy primary provider with the configured free fallb
   }
 });
 
+test('customer AI retries transient provider connection failures with a free fallback', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const providerBodies = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBodies.push(JSON.parse(options.body));
+      if (providerBodies.length === 1) throw new TypeError('fetch failed');
+      return streamResponse('تم الاتصال بالمساعد بنجاح.');
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: {}, body: { mode: 'customer', messages: [{ role: 'user', content: 'أهلًا' }] } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().answer, 'تم الاتصال بالمساعد بنجاح.');
+    assert.equal(providerBodies.length, 2);
+    assert.equal(providerBodies[1].models[0], 'openrouter/free');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('admin AI falls back on provider rate limits without bypassing authorization or approval', async () => {
   const originalFetch = globalThis.fetch;
   process.env.OPENROUTER_API_KEY = 'test-only';
