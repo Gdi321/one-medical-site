@@ -253,11 +253,12 @@ export function resolveRequestedCategory(query, categories) {
     .sort((a, b) => normalizeArabicIntent(b.name_ar).length - normalizeArabicIntent(a.name_ar).length)[0] || null;
 }
 
-async function loadPublicCatalogCount() {
+async function loadPublicCatalogCount(availableOnly = false) {
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   if (!key || !process.env.VITE_SUPABASE_URL) return null;
+  const filters = availableOnly ? '&stock=gt.0' : '';
   const result = await supabaseRequest(
-    'rest/v1/products?select=id&is_active=eq.true&limit=1',
+    'rest/v1/products?select=id&is_active=eq.true' + filters + '&limit=1',
     { key, headers: { Prefer: 'count=exact', Range: '0-0' } },
   );
   if (!result.response.ok) return null;
@@ -663,10 +664,13 @@ export default async function handler(request, response) {
         return send(response, 200, { answer: formatCustomerCatalog(catalog), sources: [] });
       }
       if (isCatalogCountQuestion(messages.at(-1).content)) {
-        const count = await loadPublicCatalogCount();
+        const availableOnly = /متاح|متوفر|موجود/.test(normalizeArabicIntent(messages.at(-1).content));
+        const count = await loadPublicCatalogCount(availableOnly);
         if (count == null) return send(response, 503, { error: 'مش قادر أتحقق من عدد المنتجات دلوقتي. جرّب تاني بعد شوية.' });
         return send(response, 200, {
-          answer: 'الكتالوج فيه حاليًا ' + count + ' منتج نشط ظاهر للتصفح. العدد ده بيتغير مع تحديثات الكتالوج.',
+          answer: availableOnly
+            ? 'فيه حاليًا ' + count + ' منتج نشط متاح بالمخزون حسب البيانات الحية.'
+            : 'الكتالوج فيه حاليًا ' + count + ' منتج نشط ظاهر للتصفح. المنتجات المخفية مش داخلة في العدد.',
           sources: [],
         });
       }
