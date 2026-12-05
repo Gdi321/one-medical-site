@@ -234,13 +234,14 @@ async function loadPublicCatalogContext(query) {
     return [];
   }
   let products = result.data;
-  if (offersOnly && products.length === 0) {
+  if (offersOnly) {
     const fallback = await supabaseRequest(
-      'rest/v1/products?select=name_ar,category_id,manufacturer,code,price,discount_price,discount_starts_at,discount_ends_at,stock,is_active&is_active=eq.true&discount_price=not.is.null&order=name_ar.asc&limit=40',
+      'rest/v1/products?select=name_ar,manufacturer,code,price,discount_price,discount_starts_at,discount_ends_at,stock,is_active&is_active=eq.true&discount_price=not.is.null&order=name_ar.asc&limit=40',
       { key },
     );
     if (fallback.response.ok && Array.isArray(fallback.data)) {
-      products = fallback.data.filter((product) => isCurrentlyDiscounted(product));
+      const liveOffers = fallback.data.filter((product) => isCurrentlyDiscounted(product));
+      if (liveOffers.length) products = liveOffers;
     }
   }
   return products.map(publicProductContext);
@@ -438,6 +439,9 @@ export default async function handler(request, response) {
           sources: [],
         });
       }
+      if (!canUseAdminDomains(access, intent.domains)) {
+        return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
+      }
       const colorProposal = intent.domains.includes('settings')
         ? detectSiteTitleColorAction(messages.at(-1).content)
         : null;
@@ -454,9 +458,6 @@ export default async function handler(request, response) {
           action: { ...action, summary: colorProposal.summary },
           sources: [],
         });
-      }
-      if (!canUseAdminDomains(access, intent.domains)) {
-        return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
       }
       const adminQuery = messages.at(-1).content;
       const shouldReadAdminData = /كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|اسم|الاسم|سعر|اسعار|أسعار|خصم|خصومات|عرض|عروض|منتج|المنتجات|المخفي|مخفية|مخفي|hidden|list|count|price|discount|offer|report|تقارير|تقرير/i.test(adminQuery);
