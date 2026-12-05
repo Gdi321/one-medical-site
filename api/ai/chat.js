@@ -191,6 +191,7 @@ async function loadAdminReadContext(request, access, domains, query) {
       }
       if (offers.ok && Array.isArray(offers.data)) {
         const now = Date.now();
+        result.offer_analytics = summarizeAdminOfferHealth(offers.data, now);
         result.active_offers = offers.data.filter((product) => isCurrentlyDiscounted(product, now)).map((product) => ({
           name: product.name_ar, code: product.code, price_egp: product.price,
           discount_price_egp: product.discount_price,
@@ -328,6 +329,45 @@ function isCurrentlyDiscounted(product, now = Date.now()) {
   const ends = product.discount_ends_at ? Date.parse(product.discount_ends_at) : Number.POSITIVE_INFINITY;
   return (Number.isFinite(starts) || starts === Number.NEGATIVE_INFINITY) &&
     (Number.isFinite(ends) || ends === Number.POSITIVE_INFINITY) && starts <= now && ends >= now;
+}
+
+export function summarizeAdminOfferHealth(products, now = Date.now()) {
+  const rows = Array.isArray(products) ? products : [];
+  const summary = {
+    sample_size: rows.length,
+    currently_active: 0,
+    scheduled: 0,
+    expired: 0,
+    invalid_price: 0,
+    invalid_dates: 0,
+    average_discount_percent: null,
+    scope_note: 'تحليل للعينة المسترجعة فقط، وليس حصرًا كاملًا لكل العروض.',
+  };
+  const percentages = [];
+  for (const product of rows) {
+    const regular = Number(product.price);
+    const discounted = Number(product.discount_price);
+    if (product.discount_price == null || !Number.isFinite(regular) || !Number.isFinite(discounted) || regular <= 0 || discounted <= 0 || discounted >= regular) {
+      summary.invalid_price += 1;
+      continue;
+    }
+    const starts = product.discount_starts_at ? Date.parse(product.discount_starts_at) : Number.NEGATIVE_INFINITY;
+    const ends = product.discount_ends_at ? Date.parse(product.discount_ends_at) : Number.POSITIVE_INFINITY;
+    const validStarts = Number.isFinite(starts) || starts === Number.NEGATIVE_INFINITY;
+    const validEnds = Number.isFinite(ends) || ends === Number.POSITIVE_INFINITY;
+    if (!validStarts || !validEnds || starts > ends) {
+      summary.invalid_dates += 1;
+      continue;
+    }
+    if (starts <= now && ends >= now) summary.currently_active += 1;
+    else if (starts > now) summary.scheduled += 1;
+    else summary.expired += 1;
+    percentages.push((regular - discounted) * 100 / regular);
+  }
+  summary.average_discount_percent = percentages.length
+    ? Math.round(percentages.reduce((sum, value) => sum + value, 0) / percentages.length * 10) / 10
+    : null;
+  return summary;
 }
 
 function publicProductContext(product) {
@@ -498,7 +538,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
     'دور المستخدم المصرح: ' + context.role + '. الصلاحيات: ' + (context.permissions.join(', ') || 'لا توجد') + '.',
     'نطاقات الإدارة المسموح بها لهذا الحساب فقط: ' + (context.domains.join('، ') || 'لا توجد') + '.',
     'بيانات الإدارة الحية التي جرى جلبها من Supabase باستخدام جلسة المستخدم نفسها وتطبيق RLS: ' + JSON.stringify(context.live_data || {}) + '.',
-    'إذا وُجد targeted_products فهي نتائج بحث مباشر في كامل جدول المنتجات باستخدام اسم المنتج أو الكود، وتُقدّم على عينة product_catalog عند السؤال عن منتج محدد. اذكر فقط النتائج المطابقة ولا تفترض أن عدم وجود نتيجة في عينة أول 40 منتجًا يعني عدم وجود المنتج. استخدم الأعداد والبيانات الحية فقط كما هي. product_catalog يعرض أول 40 منتجًا ظاهرًا مع السعر والمخزون وبيانات الخصم، وactive_offers يعرض العروض السارية فقط مع السعر الأساسي وسعر الخصم وتاريخ البداية والنهاية. عند سؤال الإدارة عن اسم المنتج أو سعره أو الخصم أو تواريخ العرض، استخدم هذه القوائم ولا تقل إن البيانات غير متاحة إذا كانت موجودة. اذكر بوضوح أنها أول 40 نتيجة إذا تجاوز العدد ذلك. لا تخلط بين الخصم المجدول أو المنتهي والعرض الساري. إذا كانت القائمة فارغة أو تعذر جلبها فاذكر ذلك بدقة ولا تخترع منتجات أو أسعارًا أو تواريخ. قائمة hidden_products تعرض أول 40 منتجًا مخفيًا كحد أقصى؛ اعرض الاسم والكود فقط، ولا تعرض المعرّف الداخلي للمستخدم. إذا طلب نشر منتج مخفي دون تحديده، اعرض أسماء وأكواد الخيارات المتاحة واسأل المستخدم يختار واحدًا. لا تقترح is_active=true إلا بعد تحديد منتج واحد بوضوح؛ وسيظل التنفيذ محتاجًا موافقة صريحة منفصلة. عند طلب تحليل أو تقرير، استخدم analytics وحقول products وorders المرفقة: المنتجات النشطة والمخفية، المتاح بالمخزون، نفد المخزون، والمخزون المنخفض (5 وحدات أو أقل)، وإجمالي الطلبات وتوزيعها حسب الحالة. هذه لقطة حية وليست سجلًا تاريخيًا؛ لا تستنتج نموًا أو تراجعًا أو متوسطات زمنية من لقطة واحدة. اذكر أي حقول null على أنها غير متاحة، وافصل الأرقام المؤكدة عن التوصيات. product_catalog وhidden_products عينات محدودة لأول 40 صفًا فقط وليست كامل القوائم.',
+    'إذا وُجد targeted_products فهي نتائج بحث مباشر في كامل جدول المنتجات باستخدام اسم المنتج أو الكود، وتُقدّم على عينة product_catalog عند السؤال عن منتج محدد. اذكر فقط النتائج المطابقة ولا تفترض أن عدم وجود نتيجة في عينة أول 40 منتجًا يعني عدم وجود المنتج. استخدم الأعداد والبيانات الحية فقط كما هي. product_catalog يعرض أول 40 منتجًا ظاهرًا مع السعر والمخزون وبيانات الخصم، وactive_offers يعرض العروض السارية فقط مع السعر الأساسي وسعر الخصم وتاريخ البداية والنهاية. offer_analytics يلخص عينة عروض الخصم المسترجعة: الساري والمجدول والمنتهي ومتوسط نسبة الخصم ومشكلات السعر أو التواريخ؛ اذكر دائمًا حجم العينة وأنها ليست حصرًا كاملًا لكل العروض. عند سؤال الإدارة عن اسم المنتج أو سعره أو الخصم أو تواريخ العرض، استخدم هذه القوائم ولا تقل إن البيانات غير متاحة إذا كانت موجودة. اذكر بوضوح أنها أول 40 نتيجة إذا تجاوز العدد ذلك. لا تخلط بين الخصم المجدول أو المنتهي والعرض الساري. إذا كانت القائمة فارغة أو تعذر جلبها فاذكر ذلك بدقة ولا تخترع منتجات أو أسعارًا أو تواريخ. قائمة hidden_products تعرض أول 40 منتجًا مخفيًا كحد أقصى؛ اعرض الاسم والكود فقط، ولا تعرض المعرّف الداخلي للمستخدم. إذا طلب نشر منتج مخفي دون تحديده، اعرض أسماء وأكواد الخيارات المتاحة واسأل المستخدم يختار واحدًا. لا تقترح is_active=true إلا بعد تحديد منتج واحد بوضوح؛ وسيظل التنفيذ محتاجًا موافقة صريحة منفصلة. عند طلب تحليل أو تقرير، استخدم analytics وحقول products وorders المرفقة: المنتجات النشطة والمخفية، المتاح بالمخزون، نفد المخزون، والمخزون المنخفض (5 وحدات أو أقل)، وإجمالي الطلبات وتوزيعها حسب الحالة. هذه لقطة حية وليست سجلًا تاريخيًا؛ لا تستنتج نموًا أو تراجعًا أو متوسطات زمنية من لقطة واحدة. اذكر أي حقول null على أنها غير متاحة، وافصل الأرقام المؤكدة عن التوصيات. product_catalog وhidden_products عينات محدودة لأول 40 صفًا فقط وليست كامل القوائم.',
     context.role === 'owner'
       ? 'المالك يستطيع طرح الأسئلة العامة والخارجية بحرية. أما إجراءات الموقع فتظل محصورة في الأنواع المسموحة، ولا تنفذ إلا بعد موافقته.'
       : 'احترم صلاحيات الموظف في كل إجراء أو معلومة إدارية خاصة. إذا طلب إجراءً خارج نطاقه، وضح القسم المختص باختصار ولا تكشف بياناته. الأسئلة العامة غير الحساسة مسموحة.',
