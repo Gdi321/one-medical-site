@@ -229,7 +229,10 @@ export function validateAdminAction(action) {
         /[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}/i,
         /(?:[+] ?20[ -]?)?0?1[0125]([ -]?[0-9]){8}/,
         /[0-9]{14}/,
+        /[0-9][0-9 -]{11,}[0-9]/,
         /(?:bearer +|api[_ -]?key *[:=]|token *[:=]|password *[:=]|كلمة المرور *[:=])[^ ]+/i,
+        /(?:عنواني|عنوان البيت|عنوان المنزل|رقم قومي|بطاقة الرقم القومي|جواز السفر|حساب بنكي|بطاقة بنكية|بيانات العميل|بيانات المريض|my address|home address|national id|passport|bank account|credit card)/i,
+        /(?:اسمي|اسمه|اسمها|my name is) +[\\p{L}][\\p{L} '-]{1,40}/iu,
         /(?:بيانات مريض|ملف طبي لشخص|نتيجة تحليل لشخص|تشخيص مريض محدد|عنوان منزل شخص)/i,
       ];
       if (sensitive.some((pattern) => pattern.test(title + '\\n' + content))) {
