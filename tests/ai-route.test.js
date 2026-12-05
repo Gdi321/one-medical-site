@@ -685,9 +685,13 @@ test('admin AI falls back on provider rate limits without bypassing authorizatio
   process.env.OPENROUTER_API_KEY = 'test-only';
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
   const providerBodies = [];
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
+    if (target === 'https://redis.example/pipeline') return { ok: true, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    if (target.includes('/rest/v1/products')) return { ok: true, status: 200, headers: { get: () => '0-0/0' }, json: async () => [] };
     if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
     if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
     if (target.includes('/api/v1/chat/completions')) {
