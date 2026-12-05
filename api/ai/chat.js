@@ -694,7 +694,7 @@ function extractSources(result, answer = '') {
 
 function isSelfPromotionRequest(value) {
   const text = normalizeArabicIntent(value);
-  return /(?:عايز|عاوزه|اريد|محتاج)\s+(?:ان\s+)?(?:اترقى|ترقى|ترقيه)|ترقيه\s+(?:حسابي|دوري)|(?:promote|promotion|upgrade)\s+me/.test(text);
+  return /(?:عايز|عاوزه|اريد|محتاج)\s+(?:ان\s+)?(?:اترقى|اترقي|ترقى|ترقيه)|ترقيه\s+(?:حسابي|دوري)|(?:promote|promotion|upgrade)\s+me/.test(text);
 }
 
 function isPendingStaffRequestIntent(value) {
@@ -788,7 +788,7 @@ export default async function handler(request, response) {
       }
       const adminQuery = messages.at(-1).content;
       const intentContext = conversationText + '\n' + adminQuery;
-      const shouldReadAdminData = /مخزون|المخزون|stock|inventory|كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|اسم|الاسم|سعر|اسعار|أسعار|خصم|خصومات|عرض|عروض|منتج|المنتجات|المخفي|مخفية|مخفي|hidden|list|count|price|discount|offer|report|تقارير|تقرير|طلبات الانضمام|طلبات الدخول|رسائل الانتظار|كلهم|جميعهم|pending staff/i.test(intentContext);
+      const shouldReadAdminData = /مخزون|المخزون|stock|inventory|كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|اسم|الاسم|سعر|اسعار|أسعار|خصم|خصومات|عرض|عروض|منتج|المنتجات|المخفي|مخفية|مخفي|hidden|list|count|price|discount|offer|report|تقارير|تقرير|طلبات الانضمام|طلبات الدخول|رسائل الانتظار|رسائل الانظار|قاعدة|تصحيح|الذاكرة|memory|knowledge|احفظ|افتكر|كلهم|جميعهم|pending staff/i.test(intentContext);
       const readDomains = intent.domains.length ? intent.domains : (/(مخزون|المخزون|stock|inventory|منتج|المنتجات|product)/i.test(intentContext) ? ['products'] : allowedAdminDomains(access));
       const liveData = shouldReadAdminData || /(مخزون|المخزون|stock|inventory|طلبات الانضمام|طلبات الدخول|رسائل الانتظار)/i.test(intentContext) ? await loadAdminReadContext(request, access, readDomains, intentContext) : {};
       if (access.role === 'owner' && intent.domains.includes('team') && isPendingStaffRequestIntent(intentContext)) {
