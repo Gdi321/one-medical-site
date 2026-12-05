@@ -90,6 +90,21 @@ async function authorizeAdmin(request) {
   return allowed ? { ok: true, id: auth.data.id, role: profile.role, permissions, token } : { ok: false, status: 403 };
 }
 
+const ADMIN_PRODUCT_QUERY_STOP_WORDS = new Set([
+  'ايه','اي','ما','هو','هي','عن','في','من','عندنا','عندكم','عايز','عاوزه','اريد','ممكن',
+  'اعرض','وريني','هات','ابحث','بحث','بيانات','تفاصيل','المنتج','منتجات','منتج','الصنف','صنف',
+  'سعر','السعر','كام','كم','مخزون','المخزون','رصيد','كود','اسمه','اسم','اللي','ده','دا',
+]);
+
+export function extractAdminProductLookupTerm(query) {
+  const normalized = normalizeArabicIntent(query);
+  const tokens = normalized.split(' ').filter((token) =>
+    token.length >= 2 && !ADMIN_PRODUCT_QUERY_STOP_WORDS.has(token)
+  );
+  const term = tokens.join(' ').trim();
+  return term.length >= 2 && term.length <= 80 ? term : '';
+}
+
 async function loadAdminReadContext(request, access, domains, query) {
   const token = access.token;
   const key = process.env.VITE_SUPABASE_ANON_KEY;
@@ -120,6 +135,22 @@ async function loadAdminReadContext(request, access, domains, query) {
 
   const jobs = [];
   if (allowed.has('products')) {
+    const lookupTerm = extractAdminProductLookupTerm(query);
+    if (lookupTerm && !isBroadAvailableProductsQuestion(query) && !/تقرير|تقارير|report|تحليل|حلل|احصائيات|إحصائيات|مؤشرات|اداء|أداء/i.test(query)) {
+      jobs.push((async () => {
+        const safeTerm = lookupTerm.replace(/[,*()]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!safeTerm) return;
+        const filter = encodeURIComponent('(name_ar.ilike.*' + safeTerm + '*,code.ilike.*' + safeTerm + '*)');
+        const targeted = await read('products?select=name_ar,code,price,discount_price,discount_starts_at,discount_ends_at,stock,is_active&or=' + filter + '&order=name_ar.asc&limit=10');
+        result.targeted_products = targeted.ok && Array.isArray(targeted.data)
+          ? targeted.data.map(({ name_ar, code, price, discount_price, discount_starts_at, discount_ends_at, stock, is_active }) => ({
+              name: name_ar, code, price_egp: price, discount_price_egp: discount_price,
+              discount_starts_at, discount_ends_at, stock, is_active,
+            }))
+          : null;
+        if (!targeted.ok) result.targeted_products_unavailable = true;
+      })());
+    }
     jobs.push((async () => {
       const [all, hidden, visible, inStock, outOfStock, lowStock] = await Promise.all([
         read('products?select=id'),
@@ -466,7 +497,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
     'دور المستخدم المصرح: ' + context.role + '. الصلاحيات: ' + (context.permissions.join(', ') || 'لا توجد') + '.',
     'نطاقات الإدارة المسموح بها لهذا الحساب فقط: ' + (context.domains.join('، ') || 'لا توجد') + '.',
     'بيانات الإدارة الحية التي جرى جلبها من Supabase باستخدام جلسة المستخدم نفسها وتطبيق RLS: ' + JSON.stringify(context.live_data || {}) + '.',
-    'استخدم الأعداد والبيانات الحية فقط كما هي. product_catalog يعرض أول 40 منتجًا ظاهرًا مع السعر والمخزون وبيانات الخصم، وactive_offers يعرض العروض السارية فقط مع السعر الأساسي وسعر الخصم وتاريخ البداية والنهاية. عند سؤال الإدارة عن اسم المنتج أو سعره أو الخصم أو تواريخ العرض، استخدم هذه القوائم ولا تقل إن البيانات غير متاحة إذا كانت موجودة. اذكر بوضوح أنها أول 40 نتيجة إذا تجاوز العدد ذلك. لا تخلط بين الخصم المجدول أو المنتهي والعرض الساري. إذا كانت القائمة فارغة أو تعذر جلبها فاذكر ذلك بدقة ولا تخترع منتجات أو أسعارًا أو تواريخ. قائمة hidden_products تعرض أول 40 منتجًا مخفيًا كحد أقصى؛ اعرض الاسم والكود فقط، ولا تعرض المعرّف الداخلي للمستخدم. إذا طلب نشر منتج مخفي دون تحديده، اعرض أسماء وأكواد الخيارات المتاحة واسأل المستخدم يختار واحدًا. لا تقترح is_active=true إلا بعد تحديد منتج واحد بوضوح؛ وسيظل التنفيذ محتاجًا موافقة صريحة منفصلة. عند طلب تحليل أو تقرير، استخدم analytics وحقول products وorders المرفقة: المنتجات النشطة والمخفية، المتاح بالمخزون، نفد المخزون، والمخزون المنخفض (5 وحدات أو أقل)، وإجمالي الطلبات وتوزيعها حسب الحالة. هذه لقطة حية وليست سجلًا تاريخيًا؛ لا تستنتج نموًا أو تراجعًا أو متوسطات زمنية من لقطة واحدة. اذكر أي حقول null على أنها غير متاحة، وافصل الأرقام المؤكدة عن التوصيات. product_catalog وhidden_products عينات محدودة لأول 40 صفًا فقط وليست كامل القوائم.',
+    'إذا وُجد targeted_products فهي نتائج بحث مباشر في كامل جدول المنتجات باستخدام اسم المنتج أو الكود، وتُقدّم على عينة product_catalog عند السؤال عن منتج محدد. اذكر فقط النتائج المطابقة ولا تفترض أن عدم وجود نتيجة في عينة أول 40 منتجًا يعني عدم وجود المنتج. استخدم الأعداد والبيانات الحية فقط كما هي. product_catalog يعرض أول 40 منتجًا ظاهرًا مع السعر والمخزون وبيانات الخصم، وactive_offers يعرض العروض السارية فقط مع السعر الأساسي وسعر الخصم وتاريخ البداية والنهاية. عند سؤال الإدارة عن اسم المنتج أو سعره أو الخصم أو تواريخ العرض، استخدم هذه القوائم ولا تقل إن البيانات غير متاحة إذا كانت موجودة. اذكر بوضوح أنها أول 40 نتيجة إذا تجاوز العدد ذلك. لا تخلط بين الخصم المجدول أو المنتهي والعرض الساري. إذا كانت القائمة فارغة أو تعذر جلبها فاذكر ذلك بدقة ولا تخترع منتجات أو أسعارًا أو تواريخ. قائمة hidden_products تعرض أول 40 منتجًا مخفيًا كحد أقصى؛ اعرض الاسم والكود فقط، ولا تعرض المعرّف الداخلي للمستخدم. إذا طلب نشر منتج مخفي دون تحديده، اعرض أسماء وأكواد الخيارات المتاحة واسأل المستخدم يختار واحدًا. لا تقترح is_active=true إلا بعد تحديد منتج واحد بوضوح؛ وسيظل التنفيذ محتاجًا موافقة صريحة منفصلة. عند طلب تحليل أو تقرير، استخدم analytics وحقول products وorders المرفقة: المنتجات النشطة والمخفية، المتاح بالمخزون، نفد المخزون، والمخزون المنخفض (5 وحدات أو أقل)، وإجمالي الطلبات وتوزيعها حسب الحالة. هذه لقطة حية وليست سجلًا تاريخيًا؛ لا تستنتج نموًا أو تراجعًا أو متوسطات زمنية من لقطة واحدة. اذكر أي حقول null على أنها غير متاحة، وافصل الأرقام المؤكدة عن التوصيات. product_catalog وhidden_products عينات محدودة لأول 40 صفًا فقط وليست كامل القوائم.',
     context.role === 'owner'
       ? 'المالك يستطيع طرح الأسئلة العامة والخارجية بحرية. أما إجراءات الموقع فتظل محصورة في الأنواع المسموحة، ولا تنفذ إلا بعد موافقته.'
       : 'احترم صلاحيات الموظف في كل إجراء أو معلومة إدارية خاصة. إذا طلب إجراءً خارج نطاقه، وضح القسم المختص باختصار ولا تكشف بياناته. الأسئلة العامة غير الحساسة مسموحة.',
