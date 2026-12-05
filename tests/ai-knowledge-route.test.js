@@ -96,3 +96,26 @@ test('customer category question resolves a live category id and filters product
     assert.equal(rpcBody.p_query_text, '');
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('customer available-count question counts only active products with positive stock', async () => {
+  const originalFetch = globalThis.fetch;
+  configureRateLimit();
+  let countUrl = '';
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rest/v1/products?select=id')) {
+      countUrl = target;
+      return { ok: true, headers: { get: (name) => name.toLowerCase() === 'content-range' ? '0-0/3' : null }, json: async () => [{ id: 'p1' }] };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: {}, body: { mode: 'customer', messages: [{ role: 'user', content: 'كام منتج متاح بالمخزون؟' }] } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().answer, /3/);
+    assert.match(response.json().answer, /متاح بالمخزون/);
+    assert.match(countUrl, /stock=gt.0/);
+  } finally { globalThis.fetch = originalFetch; }
+});
