@@ -11,6 +11,7 @@ const ACTION_DOMAIN = {
   'product.update': 'products',
   'product.create': 'products',
   'product.stock': 'products',
+  'product.stock_bulk': 'products',
   'category.create': 'products',
   'category.update': 'products',
   'order.status': 'orders',
@@ -136,6 +137,11 @@ export function validateAdminAction(action) {
         new_stock: Number(payload.new_stock),
         reason: cleanText(payload.reason || 'تعديل من مساعد الإدارة', 100, 'سبب تعديل المخزون'),
       } };
+    case 'product.stock_bulk':
+      if (payload.scope !== 'all') throw new Error('النطاق الجماعي يجب أن يكون كل المنتجات.');
+      if (!Number.isInteger(Number(payload.delta)) || Number(payload.delta) < 1 || Number(payload.delta) > 100000) throw new Error('زيادة المخزون الجماعية غير صحيحة.');
+      if (!Number.isInteger(Number(payload.expected_count)) || Number(payload.expected_count) < 1 || Number(payload.expected_count) > 1000) throw new Error('عدد المنتجات المتوقع غير صحيح أو يتجاوز حد الأمان.');
+      return { type: action.type, payload: { scope: 'all', delta: Number(payload.delta), expected_count: Number(payload.expected_count), reason: cleanText(payload.reason || 'زيادة جماعية من مساعد الإدارة', 100, 'سبب تعديل المخزون') } };
     case 'order.status':
       if (!STATUSES.has(payload.status)) throw new Error('حالة الطلب المطلوبة غير مدعومة.');
       return { type: action.type, payload: {
@@ -278,6 +284,33 @@ async function executeAction(base, key, token, action) {
       : 'تم حفظ تعديل المنتج ' + updated[0].name_ar + '.';
     return { summary, result: updated[0] };
   }
+  if (action.type === 'product.stock_bulk') {
+    const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/products?select=id,name_ar,stock&order=id.asc', {
+      headers: { apikey: key, Authorization: 'Bearer ' + token, Prefer: 'count=exact', Range: '0-999' },
+      signal: AbortSignal.timeout(12000),
+    });
+    const rows = await response.json().catch(() => null);
+    if (!response.ok || !Array.isArray(rows)) throw new Error('تعذر قراءة قائمة المنتجات لتحديث المخزون الجماعي.');
+    const range = response.headers?.get?.('content-range') || '';
+    const total = Number(range.split('/').at(-1));
+    if (!Number.isFinite(total) || total !== p.expected_count || total !== rows.length) throw new Error('عدد المنتجات تغيّر أو لا يطابق العدد المعروض للموافقة؛ لم يتم تحديث أي مخزون. راجع العدد واطلب العملية من جديد.');
+    let nextIndex = 0, completed = 0;
+    const failures = [];
+    const worker = async () => {
+      while (nextIndex < rows.length) {
+        const row = rows[nextIndex++];
+        try {
+          const current = Number(row.stock ?? 0);
+          if (!Number.isInteger(current) || current < 0 || current + p.delta > 10000000) throw new Error('قيمة المخزون خارج النطاق.');
+          await supabaseRequest(base, key, token, 'rest/v1/rpc/admin_adjust_inventory', 'POST', { p_product_id: row.id, p_new_stock: current + p.delta, p_reason: p.reason });
+          completed += 1;
+        } catch (error) { failures.push(String(error?.message || 'فشل التحديث').slice(0, 120)); }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(10, rows.length) }, () => worker()));
+    if (failures.length) throw new Error('تم تحديث ' + completed + ' من ' + rows.length + ' منتجًا، وتعذر تحديث ' + failures.length + '. راجع سجل المخزون وأعد معالجة المنتجات التي فشلت فقط.');
+    return { summary: 'تمت زيادة المخزون بمقدار ' + p.delta + ' وحدات لكل منتج في ' + completed + ' منتجًا.', result: { updated: completed } };
+  }
   if (action.type === 'product.create') {
     const created = await supabaseRequest(base, key, token, 'rest/v1/products', 'POST', p.changes);
     if (!Array.isArray(created) || created.length !== 1) throw new Error('لم أستطع التحقق من إضافة المنتج.');
@@ -352,6 +385,8 @@ async function executeAction(base, key, token, action) {
   }
   throw new Error('نوع الإجراء غير مدعوم.');
 }
+
+export const config = { maxDuration: 60 };
 
 export default async function handler(request, response) {
   const send = (status, payload) => {
