@@ -459,7 +459,7 @@ test('admin AI lists hidden products and exact counts using the owner session an
     assert.match(system, /"hidden":2/);
     assert.match(system, /منتج مخفي/);
     assert.match(system, /H-001/);
-    assert.equal(calls.filter((call) => call.target.includes('/rest/v1/products')).length, 4);
+    assert.equal(calls.filter((call) => call.target.includes('/rest/v1/products')).length, 6);
     assert.ok(calls.filter((call) => call.target.includes('/rest/v1/products')).every((call) => call.options.headers.Authorization === 'Bearer owner-token'));
   } finally {
     globalThis.fetch = originalFetch;
@@ -498,6 +498,122 @@ test('admin AI distinguishes unavailable report records from real order counts',
     assert.match(providerBody.messages[0].content, /"available":false/);
     assert.match(providerBody.messages[0].content, /"total":4/);
     assert.match(providerBody.messages[0].content, /لا يوجد جدول تقارير مستقل/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('customer offer questions search discounted products instead of matching the word offers', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const calls = [];
+  let providerBody;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) {
+      const rpcBody = JSON.parse(options.body);
+      assert.equal(rpcBody.p_query_text, '');
+      assert.equal(rpcBody.p_only_discounted, true);
+      assert.equal(rpcBody.p_limit, 40);
+      return { ok: true, status: 200, json: async () => [] };
+    }
+    if (target.includes('/rest/v1/products?')) {
+      return { ok: true, status: 200, json: async () => [{
+        name_ar: 'كريم شعر فاتيكا', code: 'VAT-01', price: 100, discount_price: 80,
+        discount_starts_at: '2026-01-01T00:00:00Z', discount_ends_at: '2027-01-01T00:00:00Z',
+        stock: 7, is_active: true,
+      }] };
+    }
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBody = JSON.parse(options.body);
+      return streamResponse('عندنا عرض على كريم شعر فاتيكا بسعر 80 جنيه بدل 100 جنيه.');
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'اي العروض؟' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(providerBody.messages[0].content, /كريم شعر فاتيكا/);
+    assert.match(providerBody.messages[0].content, /discount_starts_at/);
+    assert.match(providerBody.messages[0].content, /2026-01-01/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('admin assistant proposes a supported blue title color change without asking a generic clarification', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  let auditCommands;
+  let providerCalls = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.endsWith('/pipeline')) {
+      auditCommands = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    }
+    if (target.includes('/api/v1/chat/completions')) {
+      providerCalls += 1;
+      throw new Error('A clear settings color request should not need a model call.');
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-session' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اعدادات الموقع غير لونها للازرق' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().answer, /الأزرق الملكي/);
+    assert.equal(response.json().action.type, 'settings.update');
+    assert.equal(response.json().action.payload.changes.site_design.brand_title_color, '#1D4E89');
+    assert.equal(JSON.parse(auditCommands[0][2]).event, 'proposed');
+    assert.equal(providerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('staff without settings permission cannot use the deterministic color proposal', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let auditCalls = 0;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'staff-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'staff', staff_permissions: ['products.manage'] }] };
+    if (target.endsWith('/pipeline')) { auditCalls += 1; throw new Error('Unauthorized audit write'); }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer staff-session' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اعدادات الموقع غير لونها للازرق' }] },
+    }, response);
+    assert.equal(response.statusCode, 403);
+    assert.equal(auditCalls, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }

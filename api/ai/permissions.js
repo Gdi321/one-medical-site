@@ -12,7 +12,7 @@ const DOMAIN_RULES = [
   {
     key: 'settings',
     permission: 'settings.manage',
-    terms: /إعداد|اعداد|الإعدادات|الاعدادات|لون|ألوان|الوان|شعار|اسم الشركة|عنوان الموقع|نص الموقع|ترتيب الأقسام|ترتيب الاقسام|تصميم الموقع|واجهة الموقع|settings|color|colour|logo|branding|website|layout/i,
+    terms: /إعداد|اعداد|الإعدادات|الاعدادات|لون|ألوان|الوان|ثيم|الثيم|ازرق|أزرق|كحلي|شعار|اسم الشركة|عنوان الموقع|نص الموقع|ترتيب الأقسام|ترتيب الاقسام|تصميم الموقع|واجهة الموقع|settings|color|colour|theme|navy|blue|logo|branding|website|layout/i,
   },
   {
     key: 'team',

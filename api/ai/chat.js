@@ -84,7 +84,7 @@ async function loadAdminReadContext(request, access, domains, query) {
   const token = access.token;
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   const base = process.env.VITE_SUPABASE_URL;
-  const result = { products: null, hidden_products: [], orders: null, reports: { available: false } };
+  const result = { products: null, product_catalog: [], active_offers: [], hidden_products: [], orders: null, reports: { available: false } };
   if (!token || !key || !base) return { ...result, unavailable: 'SUPABASE_NOT_CONFIGURED' };
 
   const allowed = new Set(domains);
@@ -121,13 +121,36 @@ async function loadAdminReadContext(request, access, domains, query) {
         hidden: hidden.ok ? hidden.count : null,
         visible: visible.ok ? visible.count : null,
       };
-      const list = await read('products?select=id,name_ar,code,category_id,stock&is_active=eq.false&order=name_ar.asc&limit=40');
+      const [list, catalog, offers] = await Promise.all([
+        read('products?select=id,name_ar,code,category_id,stock&is_active=eq.false&order=name_ar.asc&limit=40'),
+        read('products?select=name_ar,code,price,discount_price,discount_starts_at,discount_ends_at,stock&is_active=eq.true&order=name_ar.asc&limit=40'),
+        read('products?select=name_ar,code,price,discount_price,discount_starts_at,discount_ends_at&is_active=eq.true&discount_price=not.is.null&order=name_ar.asc&limit=40'),
+      ]);
       if (list.ok && Array.isArray(list.data)) {
         result.hidden_products = list.data.map(({ name_ar, code, stock }) => ({
           name: name_ar, code, stock,
         }));
       } else {
         result.hidden_products_unavailable = true;
+      }
+      if (catalog.ok && Array.isArray(catalog.data)) {
+        result.product_catalog = catalog.data.map(({ name_ar, code, price, discount_price, discount_starts_at, discount_ends_at, stock }) => ({
+          name: name_ar, code, price_egp: price, discount_price_egp: discount_price,
+          discount_starts_at, discount_ends_at, stock,
+        }));
+      } else {
+        result.product_catalog_unavailable = true;
+      }
+      if (offers.ok && Array.isArray(offers.data)) {
+        const now = Date.now();
+        result.active_offers = offers.data.filter((product) => isCurrentlyDiscounted(product, now)).map((product) => ({
+          name: product.name_ar, code: product.code, price_egp: product.price,
+          discount_price_egp: product.discount_price,
+          discount_starts_at: product.discount_starts_at,
+          discount_ends_at: product.discount_ends_at,
+        }));
+      } else {
+        result.active_offers_unavailable = true;
       }
     })());
   }
@@ -153,19 +176,56 @@ async function loadAdminReadContext(request, access, domains, query) {
   return result;
 }
 
+function isOfferQuestion(query) {
+  return /عروض|العروض|خصومات|الخصومات|منتجات عليها خصم|عليها خصم|المنتجات المخفضة|discounts?|offers?/i.test(String(query || ''));
+}
+
+function isCurrentlyDiscounted(product, now = Date.now()) {
+  const price = Number(product.price);
+  const discountPrice = Number(product.discount_price);
+  if (product.discount_price == null || !Number.isFinite(price) || !Number.isFinite(discountPrice) || discountPrice <= 0 || discountPrice >= price) return false;
+  const starts = product.discount_starts_at ? Date.parse(product.discount_starts_at) : Number.NEGATIVE_INFINITY;
+  const ends = product.discount_ends_at ? Date.parse(product.discount_ends_at) : Number.POSITIVE_INFINITY;
+  return (Number.isFinite(starts) || starts === Number.NEGATIVE_INFINITY) &&
+    (Number.isFinite(ends) || ends === Number.POSITIVE_INFINITY) && starts <= now && ends >= now;
+}
+
+function publicProductContext(product) {
+  const regularPrice = Number(product.price ?? product.current_price ?? 0);
+  const discountedPrice = product.discount_price == null ? null : Number(product.discount_price);
+  const active = typeof product.is_discounted === 'boolean'
+    ? product.is_discounted
+    : isCurrentlyDiscounted(product);
+  return {
+    name: product.name_ar,
+    category: product.category_name,
+    manufacturer: product.manufacturer,
+    code: product.code,
+    price_egp: product.current_price ?? (active ? discountedPrice : regularPrice),
+    regular_price_egp: Number.isFinite(regularPrice) ? regularPrice : null,
+    discount_price_egp: Number.isFinite(discountedPrice) ? discountedPrice : null,
+    available_stock: product.stock,
+    discount: active,
+    discount_percent: product.discount_percent ?? (active && regularPrice > 0 ? Math.round((regularPrice - discountedPrice) * 100 / regularPrice) : null),
+    discount_starts_at: product.discount_starts_at || null,
+    discount_ends_at: product.discount_ends_at || null,
+  };
+}
+
 async function loadPublicCatalogContext(query) {
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   if (!key || !process.env.VITE_SUPABASE_URL) return [];
+  const offersOnly = isOfferQuestion(query);
   const result = await supabaseRequest('rest/v1/rpc/search_products', {
     key,
     method: 'POST',
     body: {
-      p_query_text: query.slice(0, 100),
+      p_query_text: offersOnly ? '' : query.slice(0, 100),
       p_category_id: null,
       p_max_price: null,
       p_only_available: false,
-      p_only_discounted: false,
-      p_limit: 12,
+      p_only_discounted: offersOnly,
+      p_limit: offersOnly ? 40 : 12,
       p_offset: 0,
     },
   });
@@ -173,16 +233,18 @@ async function loadPublicCatalogContext(query) {
     console.warn('One Medical catalog lookup unavailable', result.response.status);
     return [];
   }
-  return result.data.map((product) => ({
-    name: product.name_ar,
-    category: product.category_name,
-    manufacturer: product.manufacturer,
-    code: product.code,
-    price_egp: product.current_price,
-    available_stock: product.stock,
-    discount: product.is_discounted,
-    discount_percent: product.discount_percent,
-  }));
+  let products = result.data;
+  if (offersOnly) {
+    const fallback = await supabaseRequest(
+      'rest/v1/products?select=name_ar,manufacturer,code,price,discount_price,discount_starts_at,discount_ends_at,stock,is_active&is_active=eq.true&discount_price=not.is.null&order=name_ar.asc&limit=40',
+      { key },
+    );
+    if (fallback.response.ok && Array.isArray(fallback.data)) {
+      const liveOffers = fallback.data.filter((product) => isCurrentlyDiscounted(product));
+      if (liveOffers.length) products = liveOffers;
+    }
+  }
+  return products.map(publicProductContext);
 }
 
 async function loadCustomerOrderContext(request) {
@@ -220,6 +282,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
       'جاوب باختصار ووضوح ومن غير مقدمات طويلة. افهم المقصود من صياغة العميل حتى لو كتب بالعامية أو أخطأ في الكتابة.',
       'لو السؤال عام، جاوب عليه بشكل طبيعي. أي معلومة عن منتج أو سعر أو مخزون أو خصم لازم تعتمد على بيانات الكتالوج العامة المرفقة فقط.',
       'لو طلب العميل خدمة غير متاحة أو وصفها مش واضح، وضح المتاح فعلًا واقترح بدائل مرتبطة بخدمات الموقع مثل تصفح الكتالوج أو البحث والتصفية أو مراجعة العروض أو التواصل من صفحة تواصل معنا. لا تخترع خدمات أو خيارات غير موجودة.',
+      'لو السؤال عن العروض أو الخصومات، فبيانات catalog تكون قد جرى طلبها كعروض فقط؛ اعرض أسماء المنتجات والسعر الأساسي وسعر الخصم ونسبة الخصم وتاريخ البداية والنهاية إذا كانت موجودة. إذا كانت القائمة فارغة قل إنه لا توجد عروض سارية في البيانات الحالية، ولا تبحث بعبارة «العروض» كأنها اسم منتج.',
       'لو فيه أكثر من اختيار حقيقي في بيانات الكتالوج، اعرض أفضل الاختيارات باختصار واذكر سبب الاختيار. لو مش فاهم الطلب، اسأل سؤالًا واحدًا محددًا بدل ما تعرض اقتراحات عشوائية.',
       'لو العميل مسجل الدخول وحسابه معتمد، استخدم customer_orders في السياق للإجابة عن حالة طلباته هو فقط. بيانات الطلبات تم جلبها بجلسة العميل مع فلترة customer_id وتطبيق RLS؛ لا تطلب أو تستخدم معرّف عميل آخر، ولا تعرض رقم الطلب الداخلي كاملًا أو أي هاتف أو عنوان أو بيانات دفع.',
       'لو customer_orders فارغة أو العميل غير مسجل الدخول، وضّح له بلطف أنه يقدر يسجل الدخول لمتابعة طلباته من حسابه. لا تحاول تخمين حالة طلب أو الوصول لبيانات غير موجودة في السياق.',
@@ -239,7 +302,7 @@ function systemPrompt(mode, context, needsPriceSearch) {
     'دور المستخدم المصرح: ' + context.role + '. الصلاحيات: ' + (context.permissions.join(', ') || 'لا توجد') + '.',
     'نطاقات الإدارة المسموح بها لهذا الحساب فقط: ' + (context.domains.join('، ') || 'لا توجد') + '.',
     'بيانات الإدارة الحية التي جرى جلبها من Supabase باستخدام جلسة المستخدم نفسها وتطبيق RLS: ' + JSON.stringify(context.live_data || {}) + '.',
-    'استخدم الأعداد الحية فقط كما هي. إذا كانت القيمة null أو تعذر جلبها فقل إن القراءة غير متاحة ولا تخمّن. قائمة hidden_products تعرض أول 40 منتجًا مخفيًا كحد أقصى؛ اعرض الاسم والكود فقط، ولا تعرض المعرّف الداخلي للمستخدم، واذكر أنها أول 40 نتيجة إذا كان العدد الكلي أكبر من 40. إذا طلب نشر منتج مخفي دون تحديده، اعرض أسماء وأكواد الخيارات المتاحة واسأل المستخدم يختار واحدًا. لا تقترح is_active=true إلا بعد تحديد منتج واحد بوضوح؛ وسيظل التنفيذ محتاجًا موافقة صريحة منفصلة. إذا كانت القائمة فارغة فلا تخترع منتجات. عدد التقارير المستقلة غير متاح ما لم يوجد جدول تقارير؛ لا تساوِ عدد الطلبات بعدد التقارير.',
+    'استخدم الأعداد والبيانات الحية فقط كما هي. product_catalog يعرض أول 40 منتجًا ظاهرًا مع السعر والمخزون وبيانات الخصم، وactive_offers يعرض العروض السارية فقط مع السعر الأساسي وسعر الخصم وتاريخ البداية والنهاية. عند سؤال الإدارة عن اسم المنتج أو سعره أو الخصم أو تواريخ العرض، استخدم هذه القوائم ولا تقل إن البيانات غير متاحة إذا كانت موجودة. اذكر بوضوح أنها أول 40 نتيجة إذا تجاوز العدد ذلك. لا تخلط بين الخصم المجدول أو المنتهي والعرض الساري. إذا كانت القائمة فارغة أو تعذر جلبها فاذكر ذلك بدقة ولا تخترع منتجات أو أسعارًا أو تواريخ. قائمة hidden_products تعرض أول 40 منتجًا مخفيًا كحد أقصى؛ اعرض الاسم والكود فقط، ولا تعرض المعرّف الداخلي للمستخدم. إذا طلب نشر منتج مخفي دون تحديده، اعرض أسماء وأكواد الخيارات المتاحة واسأل المستخدم يختار واحدًا. لا تقترح is_active=true إلا بعد تحديد منتج واحد بوضوح؛ وسيظل التنفيذ محتاجًا موافقة صريحة منفصلة. عدد التقارير المستقلة غير متاح ما لم يوجد جدول تقارير؛ لا تساوِ عدد الطلبات بعدد التقارير.',
     context.role === 'owner'
       ? 'المالك يستطيع طرح الأسئلة العامة والخارجية بحرية. أما إجراءات الموقع فتظل محصورة في الأنواع المسموحة، ولا تنفذ إلا بعد موافقته.'
       : 'احترم صلاحيات الموظف في كل إجراء أو معلومة إدارية خاصة. إذا طلب إجراءً خارج نطاقه، وضح القسم المختص باختصار ولا تكشف بياناته. الأسئلة العامة غير الحساسة مسموحة.',
@@ -250,6 +313,31 @@ function systemPrompt(mode, context, needsPriceSearch) {
     'لا تقترح حذف بيانات أو تغيير دور owner أو تعديل صلاحياتك أو تجاوز صلاحيات المستخدم. إجراءات الفريق والاعتماد للمالك فقط. موظف المنتجات لا ينفذ إلا المنتجات، وموظف الطلبات لا ينفذ إلا الطلبات، وموظف الإعدادات لا ينفذ إلا الإعدادات.',
     needsPriceSearch ? 'استخدم أداة بحث الويب المرفقة عند مقارنة أسعار المتاجر، واذكر اسم المتجر والسعر والعملة وتاريخ التحقق ورابط المصدر لكل سعر. قارن المنتج المطابق فقط، وميّز اختلاف العبوة أو التركيز، ولا تملأ أي سعر غير موجود أو تستنتج سعرًا من مصدر غير واضح.' : 'عند طلب إجراء، اشرح بإيجاز ما ستغيره في answer، وضع تفاصيله الدقيقة في action ليعرضها الموقع للموافقة قبل التنفيذ.'
   ].join('\n');
+}
+
+function detectSiteTitleColorAction(query) {
+  const text = String(query || '').toLowerCase().normalize('NFKC')
+    .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي');
+  if (!/(اعداد|الاعداد|settings|لون|الوان|color|colour)/i.test(text)) return null;
+  if (!/(غير|غيّر|عدل|عدّل|خلي|خلّي|ظبط|ظبّط|change|set|make|update)/i.test(text)) return null;
+  if (!/(لون|الوان|color|colour|عنوان|عناوين)/i.test(text)) return null;
+  let color = '#1D4E89';
+  let label = 'الأزرق الملكي';
+  if (/(ازرق فاتح|ازرق سماوي|light blue|cyan)/i.test(text)) {
+    color = '#B7D2F0'; label = 'الأزرق الفاتح';
+  } else if (/(كحلي|navy)/i.test(text)) {
+    color = '#173B5C'; label = 'الكحلي';
+  } else if (/(ازرق غامق|ازرق داكن|dark blue)/i.test(text)) {
+    color = '#1D4E89'; label = 'الأزرق الغامق';
+  } else if (!/(ازرق|blue)/i.test(text)) {
+    return null;
+  }
+  return {
+    type: 'settings.update',
+    payload: { changes: { site_design: { brand_title_color: color } } },
+    summary: 'تغيير لون عناوين الموقع إلى ' + label,
+    label,
+  };
 }
 
 function extractText(result) {
@@ -354,8 +442,25 @@ export default async function handler(request, response) {
       if (!canUseAdminDomains(access, intent.domains)) {
         return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
       }
+      const colorProposal = intent.domains.includes('settings')
+        ? detectSiteTitleColorAction(messages.at(-1).content)
+        : null;
+      if (colorProposal) {
+        const action = validateAdminAction({ type: colorProposal.type, payload: colorProposal.payload });
+        try {
+          await writeAdminAuditEvent({ actorId: access.id, actorRole: access.role, event: 'proposed', action });
+        } catch {
+          console.error('One Medical admin audit unavailable for site color proposal');
+          return send(response, 503, { error: 'سجل تدقيق المساعد غير متاح مؤقتًا؛ لم يتم عرض تغيير قابل للتنفيذ.' });
+        }
+        return send(response, 200, {
+          answer: 'هغيّر لون عناوين الموقع إلى ' + colorProposal.label + '. راجع التغيير واضغط موافقة وتنفيذ لو مناسب.',
+          action: { ...action, summary: colorProposal.summary },
+          sources: [],
+        });
+      }
       const adminQuery = messages.at(-1).content;
-      const shouldReadAdminData = /كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|المخفي|مخفية|مخفي|hidden|list|count|report|تقارير|تقرير/i.test(adminQuery);
+      const shouldReadAdminData = /كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|اسم|الاسم|سعر|اسعار|أسعار|خصم|خصومات|عرض|عروض|منتج|المنتجات|المخفي|مخفية|مخفي|hidden|list|count|price|discount|offer|report|تقارير|تقرير/i.test(adminQuery);
       const readDomains = intent.domains.length ? intent.domains : allowedAdminDomains(access);
       const liveData = shouldReadAdminData ? await loadAdminReadContext(request, access, readDomains, adminQuery) : {};
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access), live_data: liveData };
