@@ -830,3 +830,62 @@ test('admin AI repairs token-limited JSON but never proposes an action from a tr
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('admin analytics context includes live stock health and order status breakdown for permitted domains', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerBody;
+  const counts = {
+    '/rest/v1/products?select=id': 650,
+    'is_active=eq.false': 49,
+    'is_active=eq.true': 601,
+    'stock=gt.0': 580,
+    'stock=eq.0': 21,
+    'stock=lte.5': 45,
+    '/rest/v1/orders?select=id': 18,
+    'status=eq.new': 3,
+    'status=eq.reviewing': 4,
+    'status=eq.waiting_contact': 1,
+    'status=eq.confirmed': 2,
+    'status=eq.preparing': 3,
+    'status=eq.completed': 4,
+    'status=eq.cancelled': 1,
+  };
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/products?') || target.includes('/rest/v1/orders?')) {
+      const matched = Object.entries(counts).find(([fragment]) => target.includes(fragment));
+      const count = matched ? matched[1] : 0;
+      return { ok: true, status: 200, headers: { get: (name) => name.toLowerCase() === 'content-range' ? '0-0/' + count : null }, json: async () => [] };
+    }
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBody = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ answer: 'ملخص المخزون والطلبات جاهز.', action: null }) } }],
+      }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اعرض تقرير المخزون والطلبات' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    const systemMessage = providerBody.messages[0].content;
+    assert.match(systemMessage, /low_stock_at_most_5/);
+    assert.match(systemMessage, /out_of_stock/);
+    assert.match(systemMessage, /by_status/);
+    assert.match(systemMessage, /live_snapshot/);
+    assert.equal(response.json().action, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
