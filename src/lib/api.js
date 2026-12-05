@@ -1,3 +1,4 @@
+import { isValidSignupEmail, isValidEgyptianPhone } from './signup-validation.js';
 import { requireSupabase } from './supabase.js';
 
 export async function loadSettings() {
@@ -66,11 +67,12 @@ export async function signIn(identifier, password) {
 
 const AUTH_REDIRECT_URL = () => `${window.location.origin}/`;
 
+
 export async function signUp(email, password, profile) {
   const value = String(email || '').trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error('البريد الإلكتروني غير صحيح.');
+  if (!isValidSignupEmail(value)) throw new Error('البريد الإلكتروني غير صحيح.');
   const digits = String(profile.phone || '').replace(/\D/g, '');
-  if (!/^\\d{11}$/.test(digits)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
+  if (!isValidEgyptianPhone(digits)) throw new Error('رقم الهاتف يجب أن يتكون من 11 رقمًا.');
   if (!['pharmacy','distributor'].includes(profile.organization_type)) throw new Error('نوع المنشأة غير صحيح.');
   const { data, error } = await requireSupabase().auth.signUp({
     email: value,

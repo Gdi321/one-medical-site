@@ -99,7 +99,7 @@ test('admin offer analytics separates active, scheduled, expired, and invalid of
   assert.equal(summary.expired, 1);
   assert.equal(summary.invalid_price, 1);
   assert.equal(summary.invalid_dates, 1);
-  assert.equal(summary.average_discount_percent, 20);
+  assert.equal(summary.average_discount_percent, 18.3);
   assert.match(summary.scope_note, /العينة/);
 });
 

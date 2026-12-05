@@ -93,7 +93,7 @@ async function authorizeAdmin(request) {
 const ADMIN_PRODUCT_QUERY_STOP_WORDS = new Set([
   'ايه','اي','ما','هو','هي','عن','في','من','عندنا','عندكم','عايز','عاوزه','اريد','ممكن',
   'اعرض','وريني','هات','ابحث','بحث','بيانات','تفاصيل','المنتج','منتجات','منتج','الصنف','صنف',
-  'سعر','السعر','كام','كم','مخزون','المخزون','رصيد','كود','اسمه','اسم','اللي','ده','دا',
+  'سعر','السعر','كام','كم','اعرف','مخزون','المخزون','رصيد','كود','اسمه','اسم','اللي','ده','دا',
   'عدد','المنتجات','الاصناف','تقرير','التقرير','تقارير','تحليل','احصائيات','احصائية','مؤشرات','اداء','الطلبات','والطلبات','طلب','الطلب','المتاحه','متاحه','متوفره','موجوده','المخفية','مخفيه','المخفيه','الظاهرة','الظاهره',
 ]);
 
@@ -261,9 +261,9 @@ export function normalizeArabicIntent(value) {
 
 export function isCatalogCountQuestion(query) {
   const text = normalizeArabicIntent(query);
-  return /(?:كام|كم|عدد|اجمالي)\\s+(?:عدد\\s+)?(?:ال)?(?:اصناف?|صنف|منتجات?)/.test(text) ||
-    /(?:عدد|كام|كم)\\s+(?:ال)?(?:منتجات?|اصناف?|صنف)/.test(text) ||
-    /(?:عندكم|عندنا|لدينا)\\s+(?:كام|كم)\\s+(?:صنف|منتج|اصناف|منتجات)/.test(text);
+  const hasProductWord = /(?:منتج|منتجات|صنف|اصناف)/.test(text);
+  const hasCountWord = /(?:كام|كم|عدد|اجمالي|اجمالي)/.test(text);
+  return hasProductWord && hasCountWord;
 }
 
 export function isRegistrationQuestion(query) {
@@ -341,7 +341,7 @@ export function summarizeAdminOfferHealth(products, now = Date.now()) {
     invalid_price: 0,
     invalid_dates: 0,
     average_discount_percent: null,
-    scope_note: 'تحليل للعينة المسترجعة فقط، وليس حصرًا كاملًا لكل العروض.',
+    scope_note: 'العينة المسترجعة فقط: هذا التحليل ليس حصرًا كاملًا لكل العروض.',
   };
   const percentages = [];
   for (const product of rows) {
