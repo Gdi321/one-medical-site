@@ -753,7 +753,7 @@ test('customer broad availability questions load the available catalog without s
     assert.equal(response.statusCode, 200);
     assert.match(response.json().answer, /كريم مرطب/);
     assert.match(response.json().answer, /شامبو/);
-    assert.match(response.json().answer, /٨/);
+    assert.match(response.json().answer, /المتاح: 8/);
     assert.equal(calls.some((call) => call.target.includes('/api/v1/chat/completions')), false);
   } finally {
     globalThis.fetch = originalFetch;
