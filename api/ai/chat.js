@@ -204,9 +204,9 @@ export function isCatalogCountQuestion(query) {
 
 export function isRegistrationQuestion(query) {
   const text = normalizeArabicIntent(query);
-  return /(?:ازاي|كيف|طريقة|عايز|اريد|محتاج).{0,35}(?:اسجل|التسجيل|انشاء حساب|حساب جديد)/.test(text) ||
-    /(?:اسجل|التسجيل|انشاء حساب).{0,35}(?:صيدليه|صيدلية|موزع|حساب)/.test(text) ||
-    /(?:حساب جديد|تسجيل صيدليه|تسجيل صيدلية|تسجيل موزع)/.test(text);
+  return /(?:ازاي|كيف|طريقة|عايز|اريد|محتاج).{0,45}(?:اسجل|التسجيل|انشاء حساب|اعمل حساب|حساب جديد)/.test(text) ||
+    /(?:اسجل|التسجيل|انشاء حساب|اعمل حساب).{0,45}(?:صيدليه|موزع|حساب)/.test(text) ||
+    /(?:حساب جديد|تسجيل صيدليه|تسجيل موزع|فتح حساب|اعمل حساب)/.test(text);
 }
 
 export function isCategoryBrowseQuestion(query) {
