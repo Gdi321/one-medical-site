@@ -265,3 +265,97 @@ test('approved hidden-product publication verifies the returned active state', a
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('validates explicit all-products stock increments and rejects unsafe bulk scopes', () => {
+  const action = validateAdminAction({
+    type: 'product.stock_bulk',
+    payload: { scope: 'all', delta: 10, expected_count: 603, reason: 'زيادة المخزون' },
+  });
+  assert.equal(action.payload.delta, 10);
+  assert.equal(action.payload.expected_count, 603);
+  assert.throws(() => validateAdminAction({
+    type: 'product.stock_bulk',
+    payload: { scope: 'selected', delta: 10, expected_count: 603 },
+  }));
+  assert.throws(() => validateAdminAction({
+    type: 'product.stock_bulk',
+    payload: { scope: 'all', delta: 10, expected_count: 5001 },
+  }));
+});
+
+test('bulk stock action updates every product through the permission-checked inventory RPC', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.com';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    if (target.includes('/rest/v1/products?select=id,name_ar,stock')) return {
+      ok: true, status: 200,
+      headers: { get: (name) => name === 'content-range' ? '0-1/2' : null },
+      json: async () => [
+        { id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج أول', stock: 4 },
+        { id: '2e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج ثان', stock: 0 },
+      ],
+    };
+    if (target.includes('/rest/v1/rpc/admin_adjust_inventory')) return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-session' },
+      body: { action: { type: 'product.stock_bulk', payload: { scope: 'all', delta: 10, expected_count: 2, reason: 'زيادة اختبارية' } } },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().summary, /10 وحدات لكل منتج في 2 منتج/);
+    const mutations = calls.filter((call) => call.target.includes('/rest/v1/rpc/admin_adjust_inventory'));
+    assert.equal(mutations.length, 2);
+    assert.deepEqual(mutations.map((call) => JSON.parse(call.options.body).p_new_stock).sort((x, y) => x - y), [10, 14]);
+    assert.ok(mutations.every((call) => call.options.headers.Authorization === 'Bearer owner-session'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('bulk stock action refuses a stale product count before changing any inventory', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.com';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  let mutations = 0;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    if (target.includes('/rest/v1/products?select=id,name_ar,stock')) return {
+      ok: true, status: 200, headers: { get: () => '0-1/2' },
+      json: async () => [{ id: '1e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج', stock: 0 }, { id: '2e9eddac-a0c8-4aa6-921a-04d8c0cdb5ad', name_ar: 'منتج 2', stock: 0 }],
+    };
+    if (target.includes('/rest/v1/rpc/admin_adjust_inventory')) { mutations += 1; return { ok: true, json: async () => ({}) }; }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-session' },
+      body: { action: { type: 'product.stock_bulk', payload: { scope: 'all', delta: 10, expected_count: 603 } } },
+    }, response);
+    assert.equal(response.statusCode, 400);
+    assert.match(response.json().error, /لم يتم تحديث أي مخزون/);
+    assert.equal(mutations, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
