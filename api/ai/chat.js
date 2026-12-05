@@ -183,7 +183,7 @@ function isOfferQuestion(query) {
 function isBroadAvailableProductsQuestion(query) {
   const normalized = String(query || '').normalize('NFKC')
     .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
-  const asksWhichProducts = /(?:ايه|اي|ما|ما هي|ماهي)\\s+(?:هي\\s+)?(?:ال)?منتجات/.test(normalized);
+  const asksWhichProducts = /(?:ايه|اي|ما|ما هي|ماهي)\s+(?:هي\s+)?(?:ال)?منتجات/.test(normalized);
   const asksAvailability = /(?:ال)?منتجات.{0,35}(?:متاحه|متوفره|موجوده|عندكم)|(?:متاحه|متوفره|موجوده).{0,25}(?:ال)?منتجات/.test(normalized);
   return asksWhichProducts || asksAvailability;
 }
@@ -269,8 +269,8 @@ function formatCustomerCatalog(products) {
     ' — السعر: ' + money(product.price_egp) +
     ' — المتاح: ' + Number(product.available_stock || 0)
   );
-  return 'دي المنتجات المتاحة حاليًا حسب الكتالوج:\\n' + lines.join('\\n') +
-    (products.length > 12 ? '\\nدي أول 12 نتيجة، وتقدر تحدد اسم أو تصنيف لو عايز تفاصيل أكتر.' : '');
+  return 'دي المنتجات المتاحة حاليًا حسب الكتالوج:\n' + lines.join('\n') +
+    (products.length > 12 ? '\nدي أول 12 نتيجة، وتقدر تحدد اسم أو تصنيف لو عايز تفاصيل أكتر.' : '');
 }
 
 function formatCustomerOffers(products) {
