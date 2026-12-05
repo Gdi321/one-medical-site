@@ -6,6 +6,7 @@ import {
   isCategoryBrowseQuestion,
   resolveRequestedCategory,
   extractAdminProductLookupTerm,
+  summarizeAdminOfferHealth,
 } from '../api/ai/chat.js';
 
 const politePrefixes = ['', 'لو سمحت ', 'من فضلك ', 'ممكن ', 'بعد اذنك '];
@@ -81,6 +82,25 @@ test('admin product lookup extracts a specific product term from natural Arabic 
   assert.equal(extractAdminProductLookupTerm('اعرض بيانات المنتج كود ABC123'), 'abc123');
   assert.equal(extractAdminProductLookupTerm('ممكن اعرف مخزون شامبو اطفال'), 'شامبو اطفال');
   assert.equal(extractAdminProductLookupTerm('اعرض تقرير المخزون والطلبات'), '');
+});
+
+test('admin offer analytics separates active, scheduled, expired, and invalid offers', () => {
+  const now = Date.parse('2026-12-05T12:00:00Z');
+  const summary = summarizeAdminOfferHealth([
+    { price: 100, discount_price: 80 },
+    { price: 200, discount_price: 150, discount_starts_at: '2026-12-06T00:00:00Z' },
+    { price: 100, discount_price: 90, discount_ends_at: '2026-12-04T00:00:00Z' },
+    { price: 100, discount_price: 100 },
+    { price: 100, discount_price: 70, discount_starts_at: 'not-a-date' },
+  ], now);
+  assert.equal(summary.sample_size, 5);
+  assert.equal(summary.currently_active, 1);
+  assert.equal(summary.scheduled, 1);
+  assert.equal(summary.expired, 1);
+  assert.equal(summary.invalid_price, 1);
+  assert.equal(summary.invalid_dates, 1);
+  assert.equal(summary.average_discount_percent, 20);
+  assert.match(summary.scope_note, /العينة/);
 });
 
 test('admin product lookup returns empty for generic product questions', () => {
