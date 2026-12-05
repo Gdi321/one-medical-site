@@ -341,7 +341,7 @@ export function summarizeAdminOfferHealth(products, now = Date.now()) {
     invalid_price: 0,
     invalid_dates: 0,
     average_discount_percent: null,
-    scope_note: 'تحليل للعينة المسترجعة فقط، وليس حصرًا كاملًا لكل العروض.',
+    scope_note: 'العينة المسترجعة فقط: هذا التحليل ليس حصرًا كاملًا لكل العروض.',
   };
   const percentages = [];
   for (const product of rows) {
