@@ -714,3 +714,74 @@ test('admin AI falls back on provider rate limits without bypassing authorizatio
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('customer broad availability questions load the available catalog without searching the full sentence', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) {
+      const rpcBody = JSON.parse(options.body);
+      assert.equal(rpcBody.p_query_text, '');
+      assert.equal(rpcBody.p_only_available, true);
+      assert.equal(rpcBody.p_only_discounted, false);
+      assert.equal(rpcBody.p_limit, 40);
+      return { ok: true, status: 200, json: async () => [{
+        name_ar: 'كريم مرطب', category_name: 'العناية بالبشرة', code: 'SK-01',
+        price: 150, current_price: 120, stock: 8, is_discounted: false,
+      }, {
+        name_ar: 'شامبو', category_name: 'العناية بالشعر', code: 'HR-02',
+        price: 90, current_price: 90, stock: 5, is_discounted: false,
+      }] };
+    }
+    throw new Error('Broad catalog questions must not call the language model.');
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'اي المنتجات المتاحه' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().answer, /كريم مرطب/);
+    assert.match(response.json().answer, /شامبو/);
+    assert.match(response.json().answer, /٨/);
+    assert.equal(calls.some((call) => call.target.includes('/api/v1/chat/completions')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('customer broad availability questions never claim an empty catalog when lookup fails', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) return { ok: false, status: 503, json: async () => ({ message: 'offline' }) };
+    throw new Error('Provider must not be called when catalog data is unavailable.');
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'اي المنتجات المتاحه' }] },
+    }, response);
+    assert.equal(response.statusCode, 503);
+    assert.match(response.json().error, /كتالوج المنتجات/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
