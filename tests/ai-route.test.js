@@ -785,3 +785,48 @@ test('customer broad availability questions never claim an empty catalog when lo
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('admin AI repairs token-limited JSON but never proposes an action from a truncated completion', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const providerBodies = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBodies.push(JSON.parse(options.body));
+      if (providerBodies.length === 1) {
+        return { ok: true, status: 200, json: async () => ({
+          choices: [{ finish_reason: 'length', message: { content: '{"answer":"الشرح بدأ لكنه اتقطع' } }],
+        }) };
+      }
+      return { ok: true, status: 200, json: async () => ({
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+          answer: 'الشرح اكتمل بشكل آمن.',
+          action: { type: 'product.stock', payload: { product_name: 'منتج تجريبي', new_stock: 999, reason: 'test' } },
+        }) } }],
+      }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-token' },
+      body: { mode: 'admin', messages: [{ role: 'user', content: 'اشرحلي الفرق بين المخزون والمنتجات المتاحة' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(providerBodies.length, 2);
+    assert.equal(providerBodies[0].max_tokens, 1800);
+    assert.equal(providerBodies[1].max_tokens, 1500);
+    assert.equal(response.json().answer, 'الشرح اكتمل بشكل آمن.');
+    assert.equal(response.json().action, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
