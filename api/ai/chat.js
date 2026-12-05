@@ -180,6 +180,14 @@ function isOfferQuestion(query) {
   return /عروض|العروض|خصومات|الخصومات|منتجات عليها خصم|عليها خصم|المنتجات المخفضة|discounts?|offers?/i.test(String(query || ''));
 }
 
+function isBroadAvailableProductsQuestion(query) {
+  const normalized = String(query || '').normalize('NFKC')
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  const asksWhichProducts = /(?:ايه|اي|ما|ما هي|ماهي)\\s+(?:هي\\s+)?(?:ال)?منتجات/.test(normalized);
+  const asksAvailability = /(?:ال)?منتجات.{0,35}(?:متاحه|متوفره|موجوده|عندكم)|(?:متاحه|متوفره|موجوده).{0,25}(?:ال)?منتجات/.test(normalized);
+  return asksWhichProducts || asksAvailability;
+}
+
 function isCurrentlyDiscounted(product, now = Date.now()) {
   const price = Number(product.price);
   const discountPrice = Number(product.discount_price);
@@ -216,16 +224,17 @@ async function loadPublicCatalogContext(query) {
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   if (!key || !process.env.VITE_SUPABASE_URL) return null;
   const offersOnly = isOfferQuestion(query);
+  const availableProductsOnly = isBroadAvailableProductsQuestion(query);
   const result = await supabaseRequest('rest/v1/rpc/search_products', {
     key,
     method: 'POST',
     body: {
-      p_query_text: offersOnly ? '' : query.slice(0, 100),
+      p_query_text: offersOnly || availableProductsOnly ? '' : query.slice(0, 100),
       p_category_id: null,
       p_max_price: null,
-      p_only_available: false,
+      p_only_available: availableProductsOnly,
       p_only_discounted: offersOnly,
-      p_limit: offersOnly ? 40 : 12,
+      p_limit: offersOnly || availableProductsOnly ? 40 : 12,
       p_offset: 0,
     },
   });
@@ -245,6 +254,23 @@ async function loadPublicCatalogContext(query) {
     }
   }
   return products.map(publicProductContext);
+}
+
+function formatCustomerCatalog(products) {
+  if (!products.length) {
+    return 'راجعت المنتجات النشطة في الكتالوج، ومفيش منتجات متاحة بمخزون حاليًا.';
+  }
+  const money = (value) => Number.isFinite(Number(value))
+    ? new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(Number(value)) + ' جنيه'
+    : 'السعر غير متاح';
+  const lines = products.slice(0, 12).map((product, index) =>
+    (index + 1) + '. **' + String(product.name || 'منتج') + '**' +
+    (product.category ? ' — ' + String(product.category) : '') +
+    ' — السعر: ' + money(product.price_egp) +
+    ' — المتاح: ' + Number(product.available_stock || 0)
+  );
+  return 'دي المنتجات المتاحة حاليًا حسب الكتالوج:\\n' + lines.join('\\n') +
+    (products.length > 12 ? '\\nدي أول 12 نتيجة، وتقدر تحدد اسم أو تصنيف لو عايز تفاصيل أكتر.' : '');
 }
 
 function formatCustomerOffers(products) {
@@ -548,6 +574,12 @@ export default async function handler(request, response) {
         catalog = await loadPublicCatalogContext(messages.at(-1).content);
       } catch (catalogError) {
         console.warn('One Medical catalog lookup failed', catalogError?.message || 'unknown');
+      }
+      if (isBroadAvailableProductsQuestion(messages.at(-1).content)) {
+        if (!Array.isArray(catalog)) {
+          return send(response, 503, { error: 'مش قادر أوصل لكتالوج المنتجات دلوقتي. جرّب تاني بعد شوية.' });
+        }
+        return send(response, 200, { answer: formatCustomerCatalog(catalog), sources: [] });
       }
       if (isOfferQuestion(messages.at(-1).content)) {
         if (!Array.isArray(catalog)) {
