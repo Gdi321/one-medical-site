@@ -495,12 +495,15 @@ function providerCandidates(payload) {
   return [...new Set([...primary, ...fallback])].slice(0, 4);
 }
 
-async function requestOpenRouter(payload, { timeoutMs = 24000 } = {}) {
+async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs = 52000 } = {}) {
   const candidates = providerCandidates(payload);
+  const deadline = Date.now() + Math.min(Math.max(1000, budgetMs), 54000);
   let lastResponse = null;
   for (let attempt = 0; attempt < Math.min(candidates.length, 3); attempt += 1) {
     const requestBody = { ...payload, models: candidates.slice(attempt) };
     delete requestBody.model;
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 1000) break;
     let providerResponse;
     try {
       providerResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -512,7 +515,7 @@ async function requestOpenRouter(payload, { timeoutMs = 24000 } = {}) {
           'X-Title': 'One Medical',
         },
         body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(Math.min(timeoutMs, remainingMs)),
       });
     } catch (error) {
       if (attempt < Math.min(candidates.length, 3) - 1 && (error?.name === 'TimeoutError' || error?.name === 'AbortError')) {
@@ -525,8 +528,8 @@ async function requestOpenRouter(payload, { timeoutMs = 24000 } = {}) {
         attempt >= Math.min(candidates.length, 3) - 1) return providerResponse;
     lastResponse = providerResponse;
     try { await providerResponse.body?.cancel(); } catch { /* Release the failed response before retrying. */ }
-    const retryDelay = Math.min(Number(providerResponse.headers?.get?.('retry-after') || 0) * 1000, 1200);
-    await new Promise((resolve) => setTimeout(resolve, retryDelay || 250 * (attempt + 1)));
+    const retryDelay = Math.min(Number(providerResponse.headers?.get?.('retry-after') || 0) * 1000, 1200, Math.max(0, deadline - Date.now() - 1000));
+    if (retryDelay > 0) await new Promise((resolve) => setTimeout(resolve, retryDelay));
     console.warn('One Medical AI provider fallback', providerResponse.status, attempt + 1);
   }
   return lastResponse;
@@ -541,14 +544,14 @@ async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
       model: MODEL,
       response_format: { type: 'json_object' },
       temperature: 0,
-      max_tokens: 900,
+      max_tokens: 1500,
       messages: [
         { role: 'system', content: systemPrompt('admin', context, needsPriceSearch) },
         ...messages.map(({ role, content }) => ({ role, content })),
         { role: 'assistant', content: String(rawAnswer).slice(0, 6000) },
         { role: 'user', content: 'أصلح تنسيق ردك السابق مرة واحدة فقط. أعد كائن JSON صالحًا فقط بالمفاتيح answer و action، دون إضافة أي إجراء جديد أو تغيير معنى الإجراء المقترح. إذا تعذر التأكد من صحة الإجراء، اجعل action=null.' },
       ],
-    }, { timeoutMs: 18000 });
+    }, { timeoutMs: 16000, budgetMs: 18000 });
   if (!repairResponse.ok) throw new Error('ADMIN_JSON_REPAIR_FAILED');
   const repaired = await repairResponse.json().catch(() => null);
   const text = extractText(repaired);
@@ -721,10 +724,10 @@ export default async function handler(request, response) {
           ...messages.map(({ role, content }) => ({ role, content })),
         ],
         temperature: 0.3,
-        max_tokens: 900,
+        max_tokens: mode === 'admin' ? 1800 : 900,
         ...(mode === 'admin' ? { response_format: { type: 'json_object' } } : {}),
         ...(needsWebSearch ? { tools: [{ type: 'openrouter:web_search', parameters: { max_results: 5, max_total_results: 10 } }] } : {}),
-      }, { timeoutMs: mode === 'customer' ? 52000 : 26000 });
+      }, { timeoutMs: mode === 'customer' ? 52000 : 18000, budgetMs: mode === 'customer' ? 54000 : 50000 });
     if (!providerResponse) return send(response, 503, { error: 'خدمة المساعد مشغولة حاليًا. جرّب بعد دقيقة.' });
     if (mode === 'customer' && providerResponse.ok) {
       response.statusCode = 200;
@@ -787,8 +790,10 @@ export default async function handler(request, response) {
     const answer = extractText(result);
     if (!answer) return send(response, 502, { error: 'الرد اتأخر ومكتملش. جرّب تبعت السؤال تاني.' });
     if (mode === 'admin') {
+      const providerTruncated = result?.choices?.[0]?.finish_reason === 'length';
       let parsed;
       try {
+        if (providerTruncated) throw new Error('ADMIN_OUTPUT_TOKEN_LIMIT');
         parsed = JSON.parse(answer);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.answer !== 'string') {
           throw new Error('ADMIN_JSON_SCHEMA_INVALID');
@@ -796,6 +801,7 @@ export default async function handler(request, response) {
       } catch {
         try {
           parsed = await repairAdminJson(answer, messages, context, needsPriceSearch);
+          if (providerTruncated && parsed && typeof parsed === 'object') parsed.action = null;
           if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.answer !== 'string') {
             throw new Error('ADMIN_JSON_REPAIR_SCHEMA_INVALID');
           }
@@ -806,7 +812,7 @@ export default async function handler(request, response) {
       }
       const safeAnswer = typeof parsed.answer === 'string' && parsed.answer.trim() ? parsed.answer.trim().slice(0, 1800) : 'محتاج توضيح إضافي قبل اقتراح الإجراء.';
       let action = null;
-      if (parsed.action) {
+      if (!providerTruncated && parsed.action) {
         try {
           action = { ...validateAdminAction(parsed.action), summary: String(parsed.action.summary || safeAnswer).slice(0, 400) };
         } catch {
