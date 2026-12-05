@@ -454,3 +454,101 @@ test('knowledge memory accepts explicit general business rules but rejects perso
     payload: { domain: 'unknown', title: 'قاعدة', content: 'محتوى آمن' },
   }));
 });
+
+
+test('bulk staff review executes only through the owner-only atomic RPC after approval', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target.endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rpc/review_all_staff_access_requests')) {
+      assert.deepEqual(JSON.parse(options.body), { p_expected_count: 2, p_permissions: ['orders.manage'] });
+      return { ok: true, status: 200, json: async () => ({ approved_count: 2 }) };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-session' },
+      body: { action: { type: 'team.review_all_requests', payload: { expected_count: 2, permissions: ['orders.manage'] } } },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().summary, /اعتماد 2 طلب/);
+    assert.equal(calls.filter((call) => call.target.includes('/rpc/review_all_staff_access_requests')).length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('orders-only staff cannot execute owner-only bulk team approval', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let rpcCalls = 0;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'orders-staff' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'staff', staff_permissions: ['orders.manage'] }] };
+    if (target.includes('/rpc/review_all_staff_access_requests')) { rpcCalls += 1; return { ok: true, json: async () => ({ approved_count: 1 }) }; }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer orders-staff-session' },
+      body: { action: { type: 'team.review_all_requests', payload: { expected_count: 1, permissions: ['orders.manage'] } } },
+    }, response);
+    assert.equal(response.statusCode, 403);
+    assert.equal(rpcCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('owner can save approved admin knowledge through their authenticated Supabase session', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  let saved;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith('/pipeline')) return { ok: true, status: 200, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/assistant_knowledge?select=id')) return { ok: true, status: 200, json: async () => [] };
+    if (target.endsWith('/rest/v1/assistant_knowledge')) {
+      saved = JSON.parse(options.body);
+      return { ok: true, status: 201, json: async () => [{ id: 'knowledge-id', domain: saved.domain, title: saved.title, is_active: true }] };
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer owner-session' },
+      body: { action: { type: 'knowledge.save', payload: { domain: 'orders', title: 'اختصاص موظف الأوردرات', content: 'موظف الأوردرات يتعامل مع الطلبات فقط.' } } },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().summary, /حفظ القاعدة الإدارية/);
+    assert.equal(saved.created_by, 'owner-user');
+    assert.equal(saved.approved_by, 'owner-user');
+    assert.equal(saved.is_active, true);
+    assert.equal(saved.content, 'موظف الأوردرات يتعامل مع الطلبات فقط.');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
