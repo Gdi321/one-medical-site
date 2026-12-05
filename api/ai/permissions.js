@@ -18,7 +18,7 @@ const DOMAIN_RULES = [
     key: 'team',
     permission: 'users.manage',
     ownerOnly: true,
-    terms: /فريق|موظف|موظفين|صلاحية|صلاحيات|دور|أدوار|ادوار|اعتماد حساب|اعتماد منشأة|اعتماد منشأه|مستخدم|حساب عميل|ترقية|اترقى|أترقى|ترقيه|رسائل الانتظار|طلبات الانتظار|طلبات الانضمام|طلبات الدخول|الدخول للإدارة|team|staff|permission|role|upgrade|promotion|promote|pending staff|staff request|customer account/i,
+    terms: /فريق|موظف|موظفين|صلاحية|صلاحيات|دور|أدوار|ادوار|اعتماد حساب|اعتماد منشأة|اعتماد منشأه|مستخدم|حساب عميل|ترقية|ترقيه|اترقى|أترقى|اترقي|رسائل الانتظار|رسائل الانظار|طلبات الانتظار|طلبات الانضمام|طلبات الدخول|الدخول للإدارة|team|staff|permission|role|upgrade|promotion|promote|pending staff|staff request|customer account/i,
   },
   {
     key: 'knowledge',
