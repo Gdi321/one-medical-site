@@ -528,14 +528,14 @@ export default async function handler(request, response) {
         });
       }
       if (!canUseAdminDomains(access, intent.domains)) {
+        return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
+      }
       if (isBulkStockRequest(messages.at(-1).content)) {
         return send(response, 200, {
           answer: 'طلبك واضح: تعيين مخزون كل المنتجات إلى 10 بسبب شحنة. لكن مساعد الإدارة الحالي يدعم تعديل مخزون منتج واحد محدد في كل إجراء، ولا يدعم التعديل الجماعي الآمن. لذلك لم أغيّر أي مخزون ولم أجهّز إجراءً جزئيًا. حدّد منتجًا واحدًا باسمه أو كوده، أو استخدم إدارة المخزون للتعديل الجماعي من الواجهة إذا كانت الخاصية متاحة هناك.',
           action: null,
           sources: [],
         });
-      }
-        return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
       }
       const colorProposal = intent.domains.includes('settings')
         ? detectSiteTitleColorAction(messages.at(-1).content)
