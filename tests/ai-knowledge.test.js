@@ -151,3 +151,12 @@ test('admin and customer AI routes keep separate free-model fallback pools', () 
     else process.env.AI_FALLBACK_MODELS = previousCustomerFallbacks;
   }
 });
+
+test('admin knowledge retrieval omits unrelated PDF chunks instead of injecting them into prompts', () => {
+  const rows = [
+    { domain: 'products', title: 'PDF كتالوج أسعار الكريمات', content: 'كريم مرطب سعره 150 جنيه', updated_at: '2026-12-07T10:00:00Z' },
+    { domain: 'orders', title: 'سياسة الطلبات', content: 'تأكيد الطلب قبل الشحن', updated_at: '2026-12-07T10:01:00Z' },
+  ];
+  const ranked = rankAdminKnowledge(rows, 'طلبات الموظفين');
+  assert.equal(ranked.length, 0);
+});
