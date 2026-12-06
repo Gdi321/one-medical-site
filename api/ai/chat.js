@@ -121,7 +121,7 @@ export function extractAdminProductLookupTerm(query) {
   return term.length >= 2 && term.length <= 80 ? term : '';
 }
 
-function rankAdminKnowledge(rows, query) {
+export function rankAdminKnowledge(rows, query) {
   const stopWords = new Set(['من','في','على','الى','إلى','عن','هل','ما','ماذا','كيف','عايز','عاوز','محتاج','ممكن','لو','ده','دي','دا','هو','هي','مع','كل','اللي','هذا','هذه','the','and','for','with','from','what','how']);
   const tokens = [...new Set((String(query || '').toLowerCase().match(/[\p{Script=Arabic}]{2,}|[a-z0-9]{2,}/gu) || []).filter((word) => !stopWords.has(word)))].slice(-35);
   return rows.map((row) => {
