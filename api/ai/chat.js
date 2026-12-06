@@ -6,7 +6,7 @@ import { writeAdminAuditEvent } from './audit-store.js';
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
 // Keep the default route free; fallback candidates below are also explicitly free.
-const MODEL = 'openrouter/free';
+const MODEL = process.env.AI_ADMIN_MODEL || 'openrouter/free';
 const CUSTOMER_MODEL = process.env.AI_CUSTOMER_MODEL || 'google/gemma-4-26b-a4b-it:free';
 const PRICE_INTENT = /price|prices|compare|comparison|سعر|اسعار|أسعار|قارن|مطابق|مطابقة|متاجر|المتاجر|السوق|ارخص|أرخص|تكلف|بكام/i;
 const COMPANY_KNOWLEDGE = [
