@@ -16,6 +16,7 @@ import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
 import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from './lib/realtime-recovery.js';
 import { mountProductReviews } from './lib/product-reviews.js';
+import { buildPdfKnowledgeRecords } from './lib/assistant-pdf-knowledge.js';
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 let turnstileWidgetId = null;
@@ -936,6 +937,12 @@ function assistantPanelMarkup() {
       <input name="message" type="text" maxlength="1200" required autocomplete="off" placeholder="اكتب طلبك الإداري هنا..." aria-label="رسالتك">
       <button class="button button-primary" type="submit">إرسال</button>
     </form>
+    ${profile?.role === 'owner' ? `<div class="ai-pdf-learning">
+      <label>رفع PDF للتعلّم والحفظ<input id="admin-ai-pdf" type="file" accept="application/pdf,.pdf"></label>
+      <small>سيُحفظ النص والمنتجات المستخرجة في ذاكرة الإدارة داخل Supabase. لا تتم إضافة منتجات أو تعديل أسعار أو مخزون من الملف.</small>
+      <progress id="admin-ai-pdf-progress" max="1" value="0" hidden></progress>
+      <p id="admin-ai-pdf-status" role="status"></p>
+    </div>` : ''}
     <p class="ai-chat-note">كل إجراء يحتاج موافقتك أولًا، ويتم التحقق من صلاحيات حسابك عند التنفيذ.</p>
   </section>`;
 }
@@ -1094,6 +1101,56 @@ async function renderAdminAssistantPanel() {
   if (!panel) return;
   panel.innerHTML = `<div class="panel-heading"><div><h2>مساعد One Medical</h2><p>إدارة المنتجات والطلبات والإعدادات؛ وإدارة الفريق للمالك فقط. لا يتم حفظ أي تعديل دون موافقتك.</p></div></div>${assistantPanelMarkup()}`;
   installAssistantSubmitHandler();
+  const pdfInput = panel.querySelector('#admin-ai-pdf');
+  pdfInput?.addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const status = panel.querySelector('#admin-ai-pdf-status');
+    const progress = panel.querySelector('#admin-ai-pdf-progress');
+    event.target.disabled = true;
+    if (progress) { progress.hidden = false; progress.value = 0; }
+    if (status) status.textContent = 'جارٍ قراءة الملف محليًا داخل المتصفح…';
+    try {
+      if (profile?.role !== 'owner' || !session?.user?.id) throw new Error('رفع ملفات التعلّم متاح لحساب المالك فقط.');
+      if (file.size > 35 * 1024 * 1024 || !(file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))) {
+        throw new Error('اختر ملف PDF صالحًا بحجم لا يتجاوز 35 ميجابايت.');
+      }
+      const { extractProductRowsFromPdf } = await import('./lib/pdf-catalog-import.js');
+      const pdfCategories = await listAdminCategories();
+      const result = await extractProductRowsFromPdf(file, pdfCategories, (state) => {
+        if (status) status.textContent = state.message || 'جارٍ قراءة الملف…';
+        if (progress && state.total) {
+          progress.value = state.stage === 'ocr' && Number.isFinite(state.progress)
+            ? Math.min(1, (state.page - 1 + state.progress) / state.total)
+            : Math.min(1, (state.page || 0) / state.total);
+        }
+      });
+      const approvedAt = new Date().toISOString();
+      const { records, truncated, savedCharacters } = buildPdfKnowledgeRecords({
+        fileName: file.name,
+        pageTexts: result.pageTexts,
+        rows: result.rows,
+        createdBy: session.user.id,
+        approvedAt,
+      });
+      if (status) status.textContent = 'تم استخراج النص. جارٍ حفظه في قاعدة معرفة الإدارة…';
+      const { data, error } = await supabase.from('assistant_knowledge').insert(records).select('id');
+      if (error) throw error;
+      if (!Array.isArray(data) || data.length !== records.length) throw new Error('لم يتم تأكيد حفظ كل أجزاء الملف؛ راجع ذاكرة الإدارة قبل إعادة الرفع.');
+      const notice = 'تم حفظ مرجع PDF في ذاكرة الإدارة: ' + file.name + ' · ' + result.pageCount + ' صفحة · ' + result.rows.length + ' صف منتج مستخرج · ' + records.length + ' جزء معرفة' + (truncated ? ' (تم حفظ أول ' + savedCharacters.toLocaleString('en-US') + ' حرف بسبب حد التخزين الآمن)' : '') + '. لم يتم تعديل الكتالوج أو الأسعار أو المخزون.';
+      assistantMessages.admin.push({ role: 'assistant', content: notice });
+      renderAssistantThread();
+      if (status) status.textContent = notice;
+      if (progress) progress.value = 1;
+      showToast('تم حفظ ملف PDF في ذاكرة الإدارة');
+    } catch (error) {
+      if (status) status.textContent = error.message || 'تعذر حفظ ملف PDF.';
+      showToast(error.message || 'تعذر حفظ ملف PDF', 'error');
+    } finally {
+      event.target.disabled = false;
+      event.target.value = '';
+    }
+  });
   renderAssistantThread();
 }
 
