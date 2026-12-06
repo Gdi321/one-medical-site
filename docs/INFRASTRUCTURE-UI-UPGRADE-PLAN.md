@@ -53,7 +53,7 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 - [ ] Confirm which product-confirmation interaction to use: Hold to Confirm or Swipe to Confirm (separate from the general micro-interactions below).
 - [x] Add restrained motion feedback for existing toasts, loading/error states, product/review cards, rating selection, buttons, cart badge, dialogs, and PDF import progress.
 - [x] Respect `prefers-reduced-motion`; retain keyboard focus visibility and existing RTL layout.
-- [ ] Do not add an enable-notifications switch until a real notification delivery/subscription flow exists; a decorative switch would mislead users.
+- [x] Add explicit browser-notification opt-in for customer order status changes, new orders, and staff access requests while the site is open; no background push is claimed. Browser permission is requested only after a click.
 - [x] Prepared Arabic product ratings/comments UI and an RLS migration on the feature branch only.
 - [ ] Apply the migration only after a verified backup; verify Data API access for the new table/view.
 - [x] Changed new review submissions to unpublished by default and added a product-manager moderation panel on the audit branch (guarded by existing products.manage access).
