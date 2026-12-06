@@ -10,7 +10,7 @@
     "dev": "node scripts/copy-ocr-assets.mjs && vite --host 0.0.0.0",
     "build": "npm test && node scripts/copy-ocr-assets.mjs && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node tests/ai-knowledge.test.js && node tests/signup-validation.test.js && node tests/realtime-recovery.test.js && node tests/business-rules.test.js && node tests/security-config.test.js && node tests/auth-route.test.js && node tests/enhancements.test.js && node tests/assistant-ui.test.js && node tests/ai-route.test.js && node tests/ai-permissions.test.js && node tests/ai-admin-action.test.js && node tests/ai-audit-store.test.js && node tests/order-submit.test.js && node tests/observability.test.js && node tests/product-reviews.test.js && node tests/ui-motion.test.js",
+    "test": "node tests/assistant-pdf-knowledge.test.js && node tests/ai-knowledge.test.js && node tests/signup-validation.test.js && node tests/realtime-recovery.test.js && node tests/business-rules.test.js && node tests/security-config.test.js && node tests/auth-route.test.js && node tests/enhancements.test.js && node tests/assistant-ui.test.js && node tests/ai-route.test.js && node tests/ai-permissions.test.js && node tests/ai-admin-action.test.js && node tests/ai-audit-store.test.js && node tests/order-submit.test.js && node tests/observability.test.js && node tests/product-reviews.test.js && node tests/ui-motion.test.js",
     "test:e2e": "playwright test"
   },
   "dependencies": {

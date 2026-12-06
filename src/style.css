@@ -1128,3 +1128,11 @@ input, textarea, select, button { max-width: 100%; }
 .quick-dialog .product-reviews { max-height: 42vh; overflow: auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 700px) { .product-reviews { margin-top: 18px; padding-top: 16px; } .product-review-form { padding: 11px; } .quick-dialog .product-reviews { max-height: none; } }
+
+
+/* Owner-only PDF learning controls inside the existing admin assistant. */
+.ai-pdf-learning { display: grid; gap: 7px; padding: 11px 12px; border: 1px solid #dfe9ec; border-radius: 10px; background: #f8fbfc; }
+.ai-pdf-learning label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #284d63; font-size: 11px; font-weight: 700; }
+.ai-pdf-learning input[type="file"] { max-width: 100%; color: #456477; font: inherit; font-size: 10px; }
+.ai-pdf-learning small, .ai-pdf-learning p { margin: 0; color: #718894; font-size: 10px; line-height: 1.8; overflow-wrap: anywhere; }
+.ai-pdf-learning progress { width: 100%; height: 7px; accent-color: #234F78; }
