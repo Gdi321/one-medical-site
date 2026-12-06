@@ -8,6 +8,7 @@ import {
   extractAdminProductLookupTerm,
   summarizeAdminOfferHealth,
   rankAdminKnowledge,
+  providerCandidates,
 } from '../api/ai/chat.js';
 
 const politePrefixes = ['', 'لو سمحت ', 'من فضلك ', 'ممكن ', 'بعد اذنك '];
@@ -129,4 +130,24 @@ test('admin knowledge retrieval keeps general rules available beside relevant PD
   ];
   const ranked = rankAdminKnowledge(rows, 'سعر المنتج');
   assert.ok(ranked.some((row) => row.domain === 'general'));
+});
+
+test('admin and customer AI routes keep separate free-model fallback pools', () => {
+  const previousAdminFallbacks = process.env.AI_ADMIN_FALLBACK_MODELS;
+  const previousCustomerFallbacks = process.env.AI_FALLBACK_MODELS;
+  try {
+    process.env.AI_ADMIN_FALLBACK_MODELS = 'google/gemma-4-31b-it:free,paid/model';
+    process.env.AI_FALLBACK_MODELS = 'google/gemma-4-26b-a4b-it:free';
+    const adminModels = providerCandidates({ model: 'google/gemma-4-31b-it:free' });
+    const customerModels = providerCandidates({ models: ['google/gemma-4-26b-a4b-it:free', 'openrouter/free'] });
+    assert.ok(adminModels.every((model) => model === 'openrouter/free' || model.endsWith(':free')));
+    assert.ok(!adminModels.includes('google/gemma-4-26b-a4b-it:free'));
+    assert.ok(!adminModels.includes('paid/model'));
+    assert.ok(customerModels.includes('google/gemma-4-26b-a4b-it:free'));
+  } finally {
+    if (previousAdminFallbacks === undefined) delete process.env.AI_ADMIN_FALLBACK_MODELS;
+    else process.env.AI_ADMIN_FALLBACK_MODELS = previousAdminFallbacks;
+    if (previousCustomerFallbacks === undefined) delete process.env.AI_FALLBACK_MODELS;
+    else process.env.AI_FALLBACK_MODELS = previousCustomerFallbacks;
+  }
 });
