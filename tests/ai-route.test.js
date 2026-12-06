@@ -770,10 +770,10 @@ test('customer broad availability questions load the available catalog without s
       assert.equal(rpcBody.p_only_discounted, false);
       assert.equal(rpcBody.p_limit, 40);
       return { ok: true, status: 200, json: async () => [{
-        name_ar: 'كريم مرطب', category_name: 'العناية بالبشرة', code: 'SK-01',
+        id: 'product-moisturizer', image_path: 'products/moisturizer.webp', name_ar: 'كريم مرطب', category_name: 'العناية بالبشرة', code: 'SK-01',
         price: 150, current_price: 120, stock: 8, is_discounted: false,
       }, {
-        name_ar: 'شامبو', category_name: 'العناية بالشعر', code: 'HR-02',
+        id: 'product-shampoo', image_path: null, name_ar: 'شامبو', category_name: 'العناية بالشعر', code: 'HR-02',
         price: 90, current_price: 90, stock: 5, is_discounted: false,
       }] };
     }
@@ -787,9 +787,11 @@ test('customer broad availability questions load the available catalog without s
       body: { mode: 'customer', messages: [{ role: 'user', content: 'اي المنتجات المتاحه' }] },
     }, response);
     assert.equal(response.statusCode, 200);
-    assert.match(response.json().answer, /كريم مرطب/);
-    assert.match(response.json().answer, /شامبو/);
-    assert.match(response.json().answer, /المتاح: 8/);
+    assert.match(response.json().answer, /المنتجات المتاحة/);
+    assert.equal(response.json().products.length, 2);
+    assert.equal(response.json().products[0].id, 'product-moisturizer');
+    assert.equal(response.json().products[0].name, 'كريم مرطب');
+    assert.equal(response.json().products[0].available_stock, 8);
     assert.equal(calls.some((call) => call.target.includes('/api/v1/chat/completions')), false);
   } finally {
     globalThis.fetch = originalFetch;
