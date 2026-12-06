@@ -134,7 +134,8 @@ export function rankAdminKnowledge(rows, query) {
     }
     if (/سعر|أسعار|سعر|price|تسعير|ربح|هامش/.test(query || '') && /سعر|price|تسعير|ربح|هامش/.test(title + ' ' + body)) score += 4;
     return { row, score };
-  }).sort((a, b) => b.score - a.score || String(b.row.updated_at || '').localeCompare(String(a.row.updated_at || '')))
+  }).filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || String(b.row.updated_at || '').localeCompare(String(a.row.updated_at || '')))
     .slice(0, 5)
     .map(({ row }) => ({ ...row, content: String(row.content || '').slice(0, 2200) }));
 }
