@@ -1,5 +1,6 @@
 import { captureSafeLog } from './lib/posthog.js';
 import './style.css';
+import './ui-motion.css';
 import './customer-chat.css';
 import { createCustomerChat } from './customer-chat.js';
 import { supabase, isConfigured } from './lib/supabase.js';
@@ -14,6 +15,7 @@ import {
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
 import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from './lib/realtime-recovery.js';
+import { mountProductReviews } from './lib/product-reviews.js';
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 let turnstileWidgetId = null;
@@ -609,8 +611,9 @@ async function fetchProduct(id) {
 }
 function showQuickView(p) {
   const wa = whatsappUrl(`استفسار عن المنتج: ${p.name_ar}${p.code ? ` — الكود ${p.code}` : ''}`);
-  document.querySelector('#quick-content').innerHTML = `<div class="quick-layout"><img src="${esc(productImage(p))}" alt="${esc(p.name_ar)}" onerror="this.src='${placeholder}'"><div><span class="eyebrow">${esc(p.category_name || p.manufacturer || 'تفاصيل المنتج')}</span><h2>${esc(p.name_ar)}</h2>${p.code ? `<p class="product-code">الكود: ${esc(p.code)}</p>` : ''}<p>${esc(p.description_ar || 'للحصول على تفاصيل إضافية أو التأكد من التوافر، أرسل استفسارك لفريق الشركة.')}</p><div class="price-row"><span>السعر</span><strong>${fmt(productPrice(p))}</strong>${activeDiscount(p) ? `<del>${fmt(p.price)}</del>` : ''}</div><div class="quick-actions"><button class="button button-primary" data-action="add-cart" data-id="${esc(p.id)}">أضف للطلب</button>${wa ? `<a class="button button-soft" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">اسأل عن المنتج عبر واتساب</a>` : ''}</div></div></div>`;
+  document.querySelector('#quick-content').innerHTML = `<div class="quick-layout"><img src="${esc(productImage(p))}" alt="${esc(p.name_ar)}" onerror="this.src='${placeholder}'"><div><span class="eyebrow">${esc(p.category_name || p.manufacturer || 'تفاصيل المنتج')}</span><h2>${esc(p.name_ar)}</h2>${p.code ? `<p class="product-code">الكود: ${esc(p.code)}</p>` : ''}<p>${esc(p.description_ar || 'للحصول على تفاصيل إضافية أو التأكد من التوافر، أرسل استفسارك لفريق الشركة.')}</p><div class="price-row"><span>السعر</span><strong>${fmt(productPrice(p))}</strong>${activeDiscount(p) ? `<del>${fmt(p.price)}</del>` : ''}</div><div class="quick-actions"><button class="button button-primary" data-action="add-cart" data-id="${esc(p.id)}">أضف للطلب</button>${wa ? `<a class="button button-soft" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">اسأل عن المنتج عبر واتساب</a>` : ''}</div></div></div><section class="product-reviews" id="product-reviews" data-product-id="${esc(p.id)}" aria-label="تقييمات المنتج"></section>`;
   document.querySelector('#quick-dialog').showModal();
+  void mountProductReviews(p.id, document.querySelector('#quick-content #product-reviews'));
 }
 
 async function openAuth() {
@@ -1757,6 +1760,7 @@ async function initialize() {
   }
   window.addEventListener('hashchange', () => {
     if (location.hash === '#admin') void renderAdmin();
+    else if (location.hash === '#auth' && isConfigured) void openAuth();
     else if (document.querySelector('.admin-shell')) { unsubscribeFromAdminDataChanges(); siteShell(); runSearch(''); renderOffers(); }
   });
   if (location.hash === '#admin') { await renderAdmin(); return; }
@@ -1764,9 +1768,11 @@ async function initialize() {
   if (routeParts.length === 2 && ['product','category'].includes(routeParts[0])) {
     setupSiteEvents();
     customerChat.init();
+    if (routeParts[0] === 'product') void mountProductReviews(routeParts[1], document.querySelector('#product-reviews'));
     return;
   }
   siteShell();
+  if (isConfigured && location.hash === '#auth') await openAuth();
   if (!isConfigured) document.querySelector('#product-grid').innerHTML = `<div class="empty-state config-state"><span>⚙</span><h3>جاهز للاتصال بكتالوج الشركة</h3><p>أضف متغيري Supabase في ملف <code>.env.local</code> وطبّق migration قاعدة البيانات لعرض المنتجات الحقيقية.</p></div>`;
   else { renderCategories(); await runSearch(''); await renderOffers(); }
 }

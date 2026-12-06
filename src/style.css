@@ -1105,3 +1105,26 @@ input, textarea, select, button { max-width: 100%; }
 .contact-copy-button { margin-top: 8px; padding: 5px 10px; border: 1px solid #EAF2FB; border-radius: 7px; color: #087e91; background: #F2F6FC; font: inherit; font-size: 9px; cursor: pointer; }
 .contact-copy-button:hover { border-color: #B7D2F0; background: #EDF4FC; }
 .contact-copy-button:focus-visible, .contact-phone-link:focus-visible { outline: 2px solid #1E5A91; outline-offset: 3px; }
+
+
+/* Product ratings and customer comments — matches the existing One Medical palette. */
+.product-reviews { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.product-reviews h2 { margin: 0 0 8px; color: var(--ink); font-size: 17px; }
+.product-review-average { display: inline-flex; align-items: center; gap: 8px; color: #718894; font-size: 11px; }
+.product-review-stars { color: #b88736; direction: ltr; letter-spacing: 2px; white-space: nowrap; }
+.product-review-list { display: grid; gap: 9px; margin: 14px 0 18px; }
+.product-review-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.product-review-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; color: #718894; font-size: 10px; }
+.product-review-card p { margin: 8px 0 0; color: var(--ink); font-size: 11px; line-height: 1.9; white-space: pre-line; overflow-wrap: anywhere; }
+.product-review-form { display: grid; gap: 10px; margin-top: 15px; padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: #f8fbfc; }
+.product-review-form label, .product-review-form legend { color: var(--ink); font-size: 11px; font-weight: 700; }
+.product-review-form fieldset { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; border: 0; }
+.product-review-choice { display: inline-flex; align-items: center; gap: 4px; color: #b88736; font-size: 18px; cursor: pointer; }
+.product-review-choice input { accent-color: #b88736; }
+.product-review-form textarea { width: 100%; min-height: 88px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: #fff; font: inherit; font-size: 11px; resize: vertical; }
+.product-review-status, .product-review-login { margin: 0; color: #718894; font-size: 10px; line-height: 1.9; }
+.product-review-login { margin-top: 12px; font-size: 11px; }
+.product-review-form .button { justify-self: start; }
+.quick-dialog .product-reviews { max-height: 42vh; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 700px) { .product-reviews { margin-top: 18px; padding-top: 16px; } .product-review-form { padding: 11px; } .quick-dialog .product-reviews { max-height: none; } }
