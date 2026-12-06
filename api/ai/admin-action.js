@@ -18,7 +18,9 @@ const ACTION_DOMAIN = {
   'settings.update': 'settings',
   'team.permissions': 'team',
   'team.review_request': 'team',
+  'team.review_all_requests': 'team',
   'team.verify_customer': 'team',
+  'knowledge.save': 'knowledge',
 };
 
 const PRODUCT_FIELDS = new Set([
@@ -77,6 +79,8 @@ function validateProductChanges(changes) {
   }
   return out;
 }
+
+export function getAdminActionDomain(actionType) { return ACTION_DOMAIN[actionType] || null; }
 
 export function validateAdminAction(action) {
   if (!isObject(action) || typeof action.type !== 'string' || !isObject(action.payload)) {
@@ -206,11 +210,41 @@ export function validateAdminAction(action) {
         role: ['staff','customer'].includes(payload.role) ? payload.role : (() => { throw new Error('الدور يجب أن يكون موظفًا أو عميلًا.'); })(),
         permissions: Array.isArray(payload.permissions) && payload.permissions.every((p) => PERMISSIONS.has(p)) ? [...new Set(payload.permissions)] : (() => { throw new Error('الصلاحيات المطلوبة غير صحيحة.'); })(),
       } };
+    case 'team.review_all_requests': {
+      if (!Number.isInteger(Number(payload.expected_count)) || Number(payload.expected_count) < 1 || Number(payload.expected_count) > 500) {
+        throw new Error('عدد طلبات الانضمام المتوقع غير صحيح أو يتجاوز حد الأمان.');
+      }
+      const permissions = Array.isArray(payload.permissions) ? [...new Set(payload.permissions)] : ['orders.manage'];
+      if (permissions.length !== 1 || permissions[0] !== 'orders.manage') {
+        throw new Error('الاعتماد الجماعي يقتصر على صلاحية إدارة الطلبات فقط؛ امنح الصلاحيات الأخرى بشكل منفصل بعد المراجعة.');
+      }
+      return { type: action.type, payload: { expected_count: Number(payload.expected_count), permissions } };
+    }
+    case 'knowledge.save': {
+      const domain = ['general','products','orders','settings','team'].includes(payload.domain) ? payload.domain : null;
+      if (!domain) throw new Error('حدد مجال القاعدة الإدارية.');
+      const title = cleanText(payload.title, 120, 'عنوان القاعدة');
+      const content = cleanText(payload.content, 3000, 'محتوى القاعدة');
+      const sensitive = [
+        /[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}/i,
+        /(?:[+] ?20[ -]?)?0?1[0125]([ -]?[0-9]){8}/,
+        /[0-9]{14}/,
+        /[0-9][0-9 -]{11,}[0-9]/,
+        /(?:bearer +|api[_ -]?key *[:=]|token *[:=]|password *[:=]|كلمة المرور *[:=])[^ ]+/i,
+        /(?:عنواني|عنوان البيت|عنوان المنزل|رقم قومي|بطاقة الرقم القومي|جواز السفر|حساب بنكي|بطاقة بنكية|بيانات العميل|بيانات المريض|my address|home address|national id|passport|bank account|credit card)/i,
+        /(?:اسمي|اسمه|اسمها|my name is) +[\p{L}][\p{L} '-]{1,40}/iu,
+        /(?:بيانات مريض|ملف طبي لشخص|نتيجة تحليل لشخص|تشخيص مريض محدد|عنوان منزل شخص)/i,
+      ];
+      if (sensitive.some((pattern) => pattern.test(title + '\n' + content))) {
+        throw new Error('لا يمكن حفظ بيانات شخصية أو أسرار أو كلمات مرور في الذاكرة الإدارية.');
+      }
+      return { type: action.type, payload: { domain, title, content } };
+    }
     case 'team.review_request':
       return { type: action.type, payload: {
         request_id: safeId(payload.request_id, 'رقم طلب الانضمام'),
         approved: typeof payload.approved === 'boolean' ? payload.approved : (() => { throw new Error('حالة الموافقة غير صحيحة.'); })(),
-        permissions: Array.isArray(payload.permissions) && payload.permissions.every((p) => PERMISSIONS.has(p)) ? [...new Set(payload.permissions)] : [],
+        permissions: Array.isArray(payload.permissions) && payload.permissions.every((p) => PERMISSIONS.has(p)) ? ([...new Set(payload.permissions)].length ? [...new Set(payload.permissions)] : (payload.approved ? ['orders.manage'] : [])) : [],
       } };
     case 'team.verify_customer':
       return { type: action.type, payload: {
@@ -269,7 +303,7 @@ async function findSingle(base, key, token, table, field, value, select) {
   return rows[0];
 }
 
-async function executeAction(base, key, token, action) {
+async function executeAction(base, key, token, action, actorId) {
   const p = action.payload;
   if (action.type === 'product.update' || action.type === 'product.stock') {
     const row = p.product_code
@@ -387,6 +421,30 @@ async function executeAction(base, key, token, action) {
     const updated = await findSingle(base, key, token, 'profiles', 'id', row.id, 'id,full_name,role,staff_permissions');
     return { summary: 'تم تحديث دور وصلاحيات ' + updated.full_name + '.', result: updated };
   }
+  if (action.type === 'team.review_all_requests') {
+    const result = await supabaseRequest(base, key, token, 'rest/v1/rpc/review_all_staff_access_requests', 'POST', {
+      p_expected_count: p.expected_count, p_permissions: p.permissions,
+    });
+    const approved = Number(result?.approved_count ?? result?.count ?? p.expected_count);
+    if (!Number.isInteger(approved) || approved !== p.expected_count) throw new Error('لم أستطع التحقق من اعتماد كل الطلبات؛ راجع قائمة طلبات الفريق قبل إعادة المحاولة.');
+    return { summary: 'تم اعتماد ' + approved + ' طلب انضمام كموظفين بصلاحية إدارة الطلبات فقط. لم تُمنح صلاحيات المنتجات أو الإعدادات أو الفريق.', result };
+  }
+  if (action.type === 'knowledge.save') {
+    if (!actorId) throw new Error('تعذر التحقق من مالك الذاكرة الإدارية.');
+    const filter = 'domain=eq.' + encodeURIComponent(p.domain) + '&title=eq.' + encodeURIComponent(p.title);
+    const existing = await supabaseRequest(base, key, token, 'rest/v1/assistant_knowledge?select=id&' + filter + '&limit=2');
+    if (!Array.isArray(existing) || existing.length > 1) throw new Error('تعذر التحقق من سجل الذاكرة الحالي.');
+    const values = {
+      domain: p.domain, title: p.title, content: p.content, is_active: true,
+      created_by: actorId, approved_by: actorId, approved_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    const saved = existing.length
+      ? await supabaseRequest(base, key, token, 'rest/v1/assistant_knowledge?id=eq.' + existing[0].id, 'PATCH', values)
+      : await supabaseRequest(base, key, token, 'rest/v1/assistant_knowledge', 'POST', values);
+    if (!Array.isArray(saved) || saved.length !== 1 || saved[0].is_active !== true) throw new Error('لم أستطع التحقق من حفظ القاعدة المعتمدة.');
+    return { summary: 'تم حفظ القاعدة الإدارية واعتمادها في ذاكرة One Medical.', result: { id: saved[0].id, domain: saved[0].domain, title: saved[0].title } };
+  }
   if (action.type === 'team.review_request') {
     const result = await supabaseRequest(base, key, token, 'rest/v1/rpc/review_staff_access_request', 'POST', {
       p_request_id: p.request_id, p_approved: p.approved, p_permissions: p.permissions,
@@ -451,7 +509,7 @@ export default async function handler(request, response) {
     if (!profile) return send(403, { error: 'الحساب غير مصرح له.' });
     const domain = ACTION_DOMAIN[action.type];
     const permitted = profile.role === 'owner' ||
-      (domain !== 'team' && profile.role === 'staff' &&
+      (domain !== 'team' && domain !== 'knowledge' && profile.role === 'staff' &&
         Array.isArray(profile.staff_permissions) && profile.staff_permissions.includes(DOMAIN_PERMISSION[domain]));
     if (!permitted) return send(403, { error: 'لا تملك صلاحية تنفيذ هذا الإجراء.' });
     if (body.event === 'cancelled') {
@@ -468,7 +526,7 @@ export default async function handler(request, response) {
       return send(503, { error: 'تعذر تسجيل الموافقة في سجل التدقيق؛ لم يتم تنفيذ الإجراء.' });
     }
     try {
-      const result = await executeAction(base, key, token, action);
+      const result = await executeAction(base, key, token, action, auth.id);
       try { await writeAdminAuditEvent({ actorId: auth.id, actorRole: profile.role, event: 'executed', action }); }
       catch { console.error('One Medical admin action completed but audit outcome could not be recorded', action.type); }
       return send(200, { ok: true, summary: result.summary });

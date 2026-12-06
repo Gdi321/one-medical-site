@@ -7,7 +7,7 @@ const DOMAIN_RULES = [
   {
     key: 'orders',
     permission: 'orders.manage',
-    terms: /طلب|الطلبات|حالة الطلب|اوردر|أوردر|توصيل|شحن|فاتورة|تقرير|تقارير|عدد الطلبات|احصائيات الطلبات|إحصائيات الطلبات|order|delivery|shipping|invoice|report/i,
+    terms: /طلب|الطلبات|حالة الطلب|اوردر|أوردر|توصيل|شحن|فاتورة|تقرير الطلبات|تقارير الطلبات|عدد الطلبات|احصائيات الطلبات|إحصائيات الطلبات|order|delivery|shipping|invoice|order report/i,
   },
   {
     key: 'settings',
@@ -18,11 +18,17 @@ const DOMAIN_RULES = [
     key: 'team',
     permission: 'users.manage',
     ownerOnly: true,
-    terms: /فريق|موظف|موظفين|صلاحية|صلاحيات|دور|أدوار|ادوار|اعتماد حساب|اعتماد منشأة|اعتماد منشأه|مستخدم|حساب عميل|team|staff|permission|role|approve user|customer account/i,
+    terms: /فريق|موظف|موظفين|صلاحية|صلاحيات|دور|أدوار|ادوار|اعتماد حساب|اعتماد منشأة|اعتماد منشأه|مستخدم|حساب عميل|ترقية|ترقيه|اترقى|أترقى|اترقي|رسائل الانتظار|رسائل الانظار|طلبات الانتظار|طلبات الانضمام|طلبات الدخول|الدخول للإدارة|team|staff|permission|role|upgrade|promotion|promote|pending staff|staff request|customer account/i,
+  },
+  {
+    key: 'knowledge',
+    permission: null,
+    ownerOnly: true,
+    terms: /احفظ (?:القاعده|المعلومه|التصحيح)|سجل (?:القاعده|المعلومه|التصحيح)|خزن (?:القاعده|المعلومه|التصحيح)|افتكر ان|تذكر ان|احفظها كقاعده|احفظ ده في الذاكره|احفظ ذلك في الذاكره|save (?:this )?(?:rule|correction|knowledge)|remember this rule|store this knowledge/i,
   },
 ];
 
-const ACTION_PATTERN = /(?:^|\s)(?:عدّل|عدل|غيّر|غير|ضيف|أضف|اضف|احذف|امسح|اعمل|أنشئ|انشئ|حدّث|حدث|فعّل|فعل|اقفل|افتح|اعتمد|ارفض|رتّب|رتب|اظهر|أظهر|اخفي|أخفي|خلّي|خلي|غيّرلي|ظبّط|ظبط(?:لي)?|عدل(?:لي)?|غير(?:لي)?|زود(?:لي)?|قلل(?:لي)?|ضيف(?:لي)?|انقل|change|update|edit|add|create|remove|delete|set|enable|disable|approve|reject|move|adjust|show|hide)(?:\s|$)/i;
+const ACTION_PATTERN = /(?:^|\s)(?:عدّل|عدل|غيّر|غير|ضيف|أضف|اضف|احذف|امسح|اعمل|أنشئ|انشئ|حدّث|حدث|فعّل|فعل|اقفل|افتح|اعتمد|اقبل|إقبل|ارفض|احفظ|خزن|سجل|رتّب|رتب|اظهر|أظهر|اخفي|أخفي|خلّي|خلي|غيّرلي|ظبّط|ظبط(?:لي)?|عدل(?:لي)?|غير(?:لي)?|زود(?:لي)?|قلل(?:لي)?|ضيف(?:لي)?|انقل|change|update|edit|add|create|remove|delete|set|enable|disable|approve|reject|move|adjust|show|hide)(?:\s|$)/i;
 const VAGUE_REFERENCE = /(?:\b(?:ده|دي|دا|هذا|هذه|ذلك|it|this|that|them)\b|(?:الحاجة دي|الموضوع ده|اللي فات))/i;
 
 function normalizeIntentText(value) {
@@ -68,7 +74,7 @@ export function canUseAdminDomains(access, domains) {
   const permissions = new Set(Array.isArray(access.permissions) ? access.permissions : []);
   return domains.every((domain) => {
     const rule = DOMAIN_RULES.find((item) => item.key === domain);
-    return Boolean(rule && !rule.ownerOnly && permissions.has(rule.permission));
+    return Boolean(rule && !rule.ownerOnly && rule.permission && permissions.has(rule.permission));
   });
 }
 
