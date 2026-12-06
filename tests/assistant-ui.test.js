@@ -57,6 +57,7 @@ test('product and category SEO pages also show customer chat and keep admin outs
 test('AI assistant branding, WhatsApp handoff, cart cards, privacy storage and admin welcome entry', () => {
   assert.match(customerChat, /اسأل One Medical AI/);
   assert.match(customerChat, /sessionStorage/);
+  assert.match(main, /if \(event === 'SIGNED_IN'\) customerChat\.reset\(\);/);
   assert.match(customerChat, /data-action="add-cart"/);
   assert.match(customerChat, /تحويل لموظف عبر واتساب/);
   assert.match(main, /header-whatsapp/);

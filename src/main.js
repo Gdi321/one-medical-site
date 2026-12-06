@@ -1774,6 +1774,7 @@ async function initialize() {
 function handleAuthStateChange(event, nextSession) {
   session = nextSession;
   if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+  if (event === 'SIGNED_IN') customerChat.reset();
   const revision = ++authRevision;
 
   if (!nextSession) {
