@@ -1,5 +1,6 @@
 import { captureSafeLog } from './lib/posthog.js';
 import './style.css';
+import './ui-motion.css';
 import './customer-chat.css';
 import { createCustomerChat } from './customer-chat.js';
 import { supabase, isConfigured } from './lib/supabase.js';
