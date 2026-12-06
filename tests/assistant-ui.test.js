@@ -3,22 +3,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const customerChat = readFileSync(new URL('../src/customer-chat.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+const chatStyles = readFileSync(new URL('../src/customer-chat.css', import.meta.url), 'utf8');
 const seo = readFileSync(new URL('../api/seo.js', import.meta.url), 'utf8');
 
 test('customer and admin assistants have separate UI modes and message histories', () => {
   assert.match(main, /assistantMessages = \{ admin: \[\], customer: \[\] \}/);
   assert.match(main, /data-ai-mode="admin"/);
-  assert.match(main, /data-ai-mode="customer"/);
+  assert.match(customerChat, /data-ai-mode="customer"/);
   assert.match(main, /id="admin-ai-messages"/);
-  assert.match(main, /id="customer-ai-messages"/);
+  assert.match(customerChat, /customer-ai-messages/);
 });
 
 test('customer assistant is present on the public site and starts hidden', () => {
-  assert.match(main, /customer-ai-launcher/);
-  assert.match(main, /id="customer-ai-widget"[^>]*aria-hidden="true" hidden/);
-  assert.match(main, /data-action="customer-chat-open"/);
-  assert.match(main, /data-action="customer-chat-close"/);
+  assert.match(customerChat, /customer-ai-launcher/);
+  assert.match(customerChat, /id="customer-ai-widget"/);
+  assert.match(customerChat, /aria-hidden="true" hidden/);
+  assert.match(customerChat, /data-action="customer-chat-open"/);
+  assert.match(customerChat, /data-action="customer-chat-close"/);
 });
 
 test('admin login is not inside the three-dot menu', () => {
@@ -29,6 +32,7 @@ test('admin login is not inside the three-dot menu', () => {
 
 test('assistant submit selects mode from its own form and only admin mode requests a session token', () => {
   assert.match(main, /const mode = form\.dataset\.aiMode === 'customer' \? 'customer' : 'admin'/);
+  assert.match(main, /if \(mode === 'customer'\) \{ await customerChat\.submit\(form\); return; \}/);
   assert.match(main, /if \(mode === 'admin'\) \{\s*const \{ data \} = await supabase\.auth\.getSession\(\)/);
   assert.match(main, /JSON\.stringify\(\{\s*mode,\s*messages:/);
 });
@@ -39,6 +43,7 @@ test('customer and admin chat layouts have narrow-screen responsive rules', () =
   assert.match(styles, /#admin-panel \.ai-chat-form input \{ min-height: 42px; font-size: 16px; \}/);
   assert.match(styles, /Global responsive safety rails/);
   assert.match(styles, /\.table-wrap, \.table-scroll/);
+  assert.match(chatStyles, /\.cc-products/);
 });
 
 test('product and category SEO pages also show customer chat and keep admin outside the three-dot menu', () => {
@@ -46,12 +51,15 @@ test('product and category SEO pages also show customer chat and keep admin outs
   assert.match(seo, /id="customer-ai-widget"/);
   assert.doesNotMatch(seo, /<details class="site-more">[\s\S]*?دخول الإدارة/);
   assert.match(seo, /admin-login-shortcut/);
-  assert.match(main, /if \(routeParts\.length === 2 && \['product','category'\]\.includes\(routeParts\[0\]\)\) \{\s*setupSiteEvents\(\);/);
+  assert.match(main, /if \(routeParts\.length === 2 && \['product','category'\]\.includes\(routeParts\[0\]\)\) \{\s*setupSiteEvents\(\);\s*customerChat\.init\(\);/);
 });
 
-
-test('AI assistant branding, opposite-side controls, draggable WhatsApp and admin welcome entry', () => {
-  assert.match(main, /اسأل One Medical AI/);
+test('AI assistant branding, WhatsApp handoff, cart cards, privacy storage and admin welcome entry', () => {
+  assert.match(customerChat, /اسأل One Medical AI/);
+  assert.match(customerChat, /sessionStorage/);
+  assert.match(main, /if \(event === 'SIGNED_IN'\) customerChat\.reset\(\);/);
+  assert.match(customerChat, /data-action="add-cart"/);
+  assert.match(customerChat, /تحويل لموظف عبر واتساب/);
   assert.match(main, /header-whatsapp/);
   assert.match(main, /installFloatingWhatsAppDrag/);
   assert.match(main, /one-medical-whatsapp-position/);
@@ -63,10 +71,8 @@ test('AI assistant branding, opposite-side controls, draggable WhatsApp and admi
   assert.match(seo, /اسأل One Medical AI/);
 });
 
-
-test('customer assistant retries an interrupted stream using a complete non-streaming response', () => {
-  assert.match(main, /sendAssistantRequest/);
-  assert.match(main, /sendAssistantRequest\(false\)/);
-  assert.match(main, /النموذج البديل لم يُرجع ردًا مكتملًا/);
-  assert.match(main, /الاتصال اتقطع، والرد المعروض هو الجزء الذي وصل فقط/);
+test('customer assistant handles JSON fast paths and recovers interrupted streams', () => {
+  assert.match(customerChat, /text\/event-stream/);
+  assert.match(customerChat, /post\(false\)/);
+  assert.match(customerChat, /الاتصال اتقطع، والرد المعروض هو الجزء الذي وصل فقط/);
 });

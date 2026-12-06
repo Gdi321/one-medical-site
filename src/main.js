@@ -1,5 +1,7 @@
 import { captureSafeLog } from './lib/posthog.js';
 import './style.css';
+import './customer-chat.css';
+import { createCustomerChat } from './customer-chat.js';
 import { supabase, isConfigured } from './lib/supabase.js';
 import {
   loadSettings, loadCategories, searchProducts, searchAllProducts, createOrder, signIn, signUp, signInWithOAuth, completeCustomerProfile, submitStaffAccessRequest, listStaffAccessRequests, reviewStaffAccessRequest,
@@ -231,6 +233,8 @@ const icons = {
   trustOrder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h11v16H5V5h3Z"/><path d="M9 3h6v4H9zM8.5 13l2.2 2.2 4.8-5"/></svg>',
 };
 
+const customerChat = createCustomerChat({ esc, fmt, productImage, placeholder, whatsappUrl, supabase, isConfigured, icons });
+
 function siteShell() {
   const name = settings.company_name || 'One Medical';
   const tagline = settings.tagline || 'كل احتياجات صيدليتك';
@@ -265,17 +269,8 @@ function siteShell() {
       <section class="service-band" data-site-section="about" id="about" style="${siteSectionStyle('about')}"><div class="service-symbol">${brandLogoMarkup()}</div><div><span class="eyebrow">${esc(settings.about_eyebrow||'عن One Medical')}</span><h2>${esc(settings.about_heading || 'عناية، تجميل، ومستلزمات صيدلية')}</h2><p>${esc(settings.about_text || 'One Medical متجر إلكتروني لعرض منتجات ومستلزمات الصيدليات والعناية والتجميل، بإدارة دكتور هشام الشطوري، مع تفاصيل واضحة ومتابعة مباشرة لكل طلب.')}</p></div><a class="button button-light" href="#contact">${esc(settings.about_button||'تواصل مع فريقنا')} <span>←</span></a></section>
       <section class="contact-section" data-site-section="contact" id="contact" style="${siteSectionStyle('contact')}"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${esc(settings.contact_eyebrow||'تواصل معنا')}</span><h2>${esc(settings.contact_heading||'محتاج تعرف')} <em>${esc(settings.contact_highlight||'تفاصيل أكتر؟')}</em></h2><p>${esc(settings.contact_text || 'اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.')}</p></div><div class="contact-cards"><div class="contact-card"><span class="contact-icon">☎</span><small>الهاتف</small>${phoneCallUrl(settings.phone) ? `<a class="contact-phone-link" href="${esc(phoneCallUrl(settings.phone))}" dir="ltr" aria-label="اتصل على ${esc(settings.phone)}">${esc(settings.phone)}</a><button class="contact-copy-button" type="button" data-action="copy-phone" data-phone="${esc(settings.phone)}">نسخ الرقم</button>` : `<b>${esc(settings.phone || 'يُضاف من لوحة الإدارة')}</b>`}</div><div class="contact-card"><span class="contact-icon teal">${icons.whatsapp}</span><small>واتساب</small>${whatsappUrl()?`<a href="${esc(whatsappUrl('مرحبًا، أود التواصل معكم.'))}" target="_blank" rel="noopener noreferrer">ابدأ محادثة ↗</a>`:'<b>لا يوجد رقم مسجل</b>'}</div><div class="contact-card"><span class="contact-icon">⌖</span><small>العنوان</small>${companyMapUrl()?`<a href="${companyMapUrl()}" target="_blank" rel="noopener noreferrer">${esc(settings.address || 'عرض الموقع على الخريطة')}</a>`:`<b>${esc(settings.address || 'يُضاف من لوحة الإدارة')}</b>`}</div></div>${companyMapUrl()?`<iframe class="company-map" title="موقع ${esc(settings.company_name || 'الشركة')}" src="https://maps.google.com/maps?q=${Number(settings.location_latitude)},${Number(settings.location_longitude)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:''}</section>
     </main><footer class="site-footer"><a class="brand" href="#home">${brandLogoMarkup()}<span><b>${esc(settings.company_name || 'One Medical')}</b><small>${esc(settings.doctor_name || 'دكتور هشام الشطوري')}</small></span></a><p>© ${new Date().getFullYear()} ${esc(settings.company_name || 'One Medical')}. جميع الحقوق محفوظة.</p><button class="text-link" data-action="admin-open">دخول الإدارة <span>←</span></button></footer>
-    <button class="customer-ai-launcher" type="button" data-action="customer-chat-open" aria-controls="customer-ai-widget" aria-expanded="false"><span class="ai-sparkle-icon">✦</span><span>اسأل One Medical AI</span></button>
-    <section class="customer-ai-widget" id="customer-ai-widget" role="dialog" aria-label="مساعد العملاء" aria-modal="false" aria-hidden="true" hidden>
-      <div class="customer-ai-head"><div><b>مساعد One Medical</b><small>مساعدك للمنتجات والخدمات والطلبات</small></div><button class="close-button" type="button" data-action="customer-chat-close" aria-label="إغلاق المحادثة">×</button></div>
-      <div class="ai-chat-messages customer-ai-messages" id="customer-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بيك في One Medical. اسألني عن المنتجات أو العروض أو طريقة الطلب، وهساعدك بالمعلومات المتاحة.</div></div>
-      <form class="ai-chat-form customer-ai-form" data-ai-form data-ai-mode="customer">
-        <input id="customer-ai-input" name="message" type="text" maxlength="1200" required autocomplete="off" placeholder="اسأل عن منتج أو خدمة..." aria-label="رسالتك لمساعد العملاء">
-        <button class="button button-primary" type="submit">إرسال</button>
-      </form>
-      <p class="ai-chat-note">لحماية بياناتك، لا تكتب كلمات مرور أو بيانات حساب أو أرقام تواصل هنا. تابع طلبك من حسابك.</p>
-    </section>
-    <div class="drawer-backdrop" data-action="cart-close"></div><aside class="cart-drawer" aria-label="طلب المنتجات" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">طلب المنتجات</span><h2>قائمة طلبك</h2></div><button class="close-button" data-action="cart-close" aria-label="إغلاق">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="checkout-area" class="checkout-area"></div></aside>
+    ${customerChat.markup()}
+        <div class="drawer-backdrop" data-action="cart-close"></div><aside class="cart-drawer" aria-label="طلب المنتجات" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">طلب المنتجات</span><h2>قائمة طلبك</h2></div><button class="close-button" data-action="cart-close" aria-label="إغلاق">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="checkout-area" class="checkout-area"></div></aside>
         <dialog id="auth-dialog" class="auth-dialog"><button class="close-button dialog-close" data-action="auth-close" aria-label="إغلاق">×</button><div class="auth-brand">${brandLogoMarkup()}<div><b>${esc(settings.company_name || 'حساب One Medical')}</b><small>حسابات العملاء وفريق العمل</small></div></div><div class="auth-tabs"><button type="button" class="active" data-action="auth-mode" data-mode="login">تسجيل الدخول</button><button type="button" data-action="auth-mode" data-mode="signup">إنشاء حساب للطلب</button></div><form id="auth-form"><div class="field signup-field" hidden><label for="auth-full-name">الاسم بالكامل</label><input id="auth-full-name" name="full_name" maxlength="120" autocomplete="name"></div><div class="field signup-field" hidden><label for="auth-organization">اسم المنشأة (اختياري)</label><input id="auth-organization" name="organization_name" maxlength="120"></div><div class="field signup-field" hidden><label for="auth-organization-type">نوع المنشأة *</label><select id="auth-organization-type" name="organization_type"><option value="">اختر نوع المنشأة</option><option value="pharmacy">صيدلية</option><option value="distributor">موزع</option></select></div><div class="field signup-field" hidden><label for="auth-phone">رقم الهاتف (11 رقمًا)</label><input id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" minlength="11" maxlength="11" pattern="[0-9]{11}" placeholder="01xxxxxxxxx"></div><div class="field signup-field" hidden><label for="auth-email">البريد الإلكتروني *</label><input id="auth-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" required placeholder="name@example.com"></div><div class="field login-field"><label for="auth-identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="auth-identifier" name="identifier" type="text" inputmode="text" autocomplete="username" required maxlength="254" placeholder="01xxxxxxxxx أو name@example.com"></div><div class="field"><label for="auth-password">كلمة المرور</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8"></div><button class="button button-primary full-button" type="submit" id="auth-submit">تسجيل الدخول</button></form><div class="social-auth-actions"><button class="button button-soft social-auth-button" type="button" data-action="oauth-signin" data-provider="google">المتابعة باستخدام Google</button><button class="button button-soft social-auth-button" type="button" data-action="oauth-signin" data-provider="facebook">المتابعة باستخدام Facebook</button></div><button class="text-link reset-link" data-action="reset-password">نسيت كلمة المرور؟</button><p class="fine-print">يمكنك إرسال الطلب كزائر، أو إنشاء حساب لمتابعة طلباتك. صلاحيات فريق العمل لا تُمنح إلا بموافقة المالك.</p></dialog>
     <dialog id="quick-dialog" class="quick-dialog"><button class="close-button dialog-close" data-action="quick-close" aria-label="إغلاق">×</button><div id="quick-content"></div></dialog>`;
   const sectionKeys=['hero','trust','catalog','about','contact'];
@@ -285,6 +280,7 @@ function siteShell() {
   for(const key of sectionOrder){const section=home?.querySelector(`[data-site-section="${key}"]`);if(section)home.appendChild(section);}
   updateCartCount();
   setupSiteEvents();
+  customerChat.init();
 }
 
 function installFloatingWhatsAppDrag() {
@@ -476,6 +472,7 @@ async function onSiteClick(e) {
     return;
   }
   const action = button.dataset.action;
+  if (await customerChat.handleAction(action, button)) return;
   if (action === 'copy-phone') {
     const phone = String(button.dataset.phone || '').trim();
     if (phone) {
@@ -972,6 +969,7 @@ async function onAssistantSubmit(event) {
   if (!form) return;
   event.preventDefault();
   const mode = form.dataset.aiMode === 'customer' ? 'customer' : 'admin';
+  if (mode === 'customer') { await customerChat.submit(form); return; }
   const thread = assistantMessages[mode];
   const input = form.elements.message;
   const message = String(input.value || '').trim();
@@ -1765,6 +1763,7 @@ async function initialize() {
   const routeParts = location.pathname.split('/').filter(Boolean);
   if (routeParts.length === 2 && ['product','category'].includes(routeParts[0])) {
     setupSiteEvents();
+    customerChat.init();
     return;
   }
   siteShell();
@@ -1775,9 +1774,11 @@ async function initialize() {
 function handleAuthStateChange(event, nextSession) {
   session = nextSession;
   if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+  if (event === 'SIGNED_IN') customerChat.reset();
   const revision = ++authRevision;
 
   if (!nextSession) {
+    customerChat.reset();
     profile = null;
     assistantMessages.admin = [];
     unsubscribeFromAdminDataChanges();

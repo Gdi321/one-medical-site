@@ -103,6 +103,8 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
     assert.ok(providerBody.models.every((model) => model === 'openrouter/free' || model.endsWith(':free')), 'customer fallbacks must remain free');
     assert.match(providerBody.messages[0].content, /خدمة غير متاحة/);
     assert.match(providerBody.messages[0].content, /لا تكشف أي بيانات داخلية/);
+    assert.match(providerBody.messages[0].content, /لا تقدم جرعات دوائية/);
+    assert.equal(providerBody.max_tokens, 900);
     assert.equal(providerBody.stream, true);
     assert.equal(providerBody.stream_options.include_usage, true);
   } finally {
@@ -768,10 +770,10 @@ test('customer broad availability questions load the available catalog without s
       assert.equal(rpcBody.p_only_discounted, false);
       assert.equal(rpcBody.p_limit, 40);
       return { ok: true, status: 200, json: async () => [{
-        name_ar: 'كريم مرطب', category_name: 'العناية بالبشرة', code: 'SK-01',
+        id: 'product-moisturizer', image_path: 'products/moisturizer.webp', name_ar: 'كريم مرطب', category_name: 'العناية بالبشرة', code: 'SK-01',
         price: 150, current_price: 120, stock: 8, is_discounted: false,
       }, {
-        name_ar: 'شامبو', category_name: 'العناية بالشعر', code: 'HR-02',
+        id: 'product-shampoo', image_path: null, name_ar: 'شامبو', category_name: 'العناية بالشعر', code: 'HR-02',
         price: 90, current_price: 90, stock: 5, is_discounted: false,
       }] };
     }
@@ -785,9 +787,11 @@ test('customer broad availability questions load the available catalog without s
       body: { mode: 'customer', messages: [{ role: 'user', content: 'اي المنتجات المتاحه' }] },
     }, response);
     assert.equal(response.statusCode, 200);
-    assert.match(response.json().answer, /كريم مرطب/);
-    assert.match(response.json().answer, /شامبو/);
-    assert.match(response.json().answer, /المتاح: 8/);
+    assert.match(response.json().answer, /المنتجات المتاحة/);
+    assert.equal(response.json().products.length, 2);
+    assert.equal(response.json().products[0].id, 'product-moisturizer');
+    assert.equal(response.json().products[0].name, 'كريم مرطب');
+    assert.equal(response.json().products[0].available_stock, 8);
     assert.equal(calls.some((call) => call.target.includes('/api/v1/chat/completions')), false);
   } finally {
     globalThis.fetch = originalFetch;
@@ -1100,6 +1104,38 @@ test('owner asking to approve all pending requests gets a review proposal, never
     assert.match(result.answer, /موافقة وتنفيذ/);
     assert.equal(calls.some((call) => call.target.includes('/rpc/review_staff_access_request')), false);
     assert.equal(calls.some((call) => call.target.includes('/rpc/review_all_staff_access_requests')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('customer emergency symptoms return fixed guidance without calling the model or catalog', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url) === 'https://redis.example') {
+      return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    }
+    throw new Error('Emergency requests must not reach the catalog or model: ' + url);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'عندي ألم شديد في الصدر ومش قادر أتنفس' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().safety, 'emergency');
+    assert.match(response.json().answer, /اتصل بالإسعاف فورًا/);
+    assert.match(response.json().answer, /123/);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0], 'https://redis.example');
   } finally {
     globalThis.fetch = originalFetch;
   }
