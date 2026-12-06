@@ -50,14 +50,16 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 ## Phase 4 — UI Moments
 - [x] Received five UI Moments source pages: Forms, Core, Gestures, Actions, Actions.
 - [x] Confirmed the examples declare MIT licensing; bundled font declares SIL OFL 1.1.
-- [ ] Confirm which product-confirmation interaction to use: Hold to Confirm or Swipe to Confirm.
-- [ ] Integrate only the confirmed interaction; do not add the entire gallery.
-- [ ] Preserve visual design and accessibility, touch, keyboard, and reduced-motion behavior.
+- [ ] Confirm which product-confirmation interaction to use: Hold to Confirm or Swipe to Confirm (separate from the general micro-interactions below).
+- [x] Add restrained motion feedback for existing toasts, loading/error states, product/review cards, rating selection, buttons, cart badge, dialogs, and PDF import progress.
+- [x] Respect `prefers-reduced-motion`; retain keyboard focus visibility and existing RTL layout.
+- [ ] Do not add an enable-notifications switch until a real notification delivery/subscription flow exists; a decorative switch would mislead users.
 - [x] Prepared Arabic product ratings/comments UI and an RLS migration on the feature branch only.
 - [ ] Apply the migration only after review and explicit approval; verify Data API access for the new table/view.
 
 ## Phase 5 — Verification and release
-- [ ] Run unit tests, build, browser E2E, security checks, and performance smoke tests.
+- [ ] Run unit tests, build, browser E2E, security checks, and performance smoke tests. UI motion test added to `npm test`.
+- [x] Read-only schema verification confirmed the review migration's referenced `profiles`/`products` columns, customer role, UUID function, and permission function exist. Migration remains unapplied to production.
 - [ ] Verify cart, order submission, guest flow, sign-up, password login, Google, Facebook, and admin permissions.
 - [ ] Create final backups and document restore steps.
 - [ ] Request explicit approval before merge and production deployment.
