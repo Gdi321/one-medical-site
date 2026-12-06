@@ -18,17 +18,17 @@ function cleanFileName(value) {
 
 export function buildPdfKnowledgeRecords({ fileName, pageTexts = [], rows = [], createdBy, approvedAt = new Date().toISOString() }) {
   if (!createdBy) throw new Error('لازم يكون فيه حساب مالك موثّق لحفظ المعرفة.');
-  const stamp = String(approvedAt).replace(/[^0-9]/g, '').slice(0, 14) || String(Date.now());
+  const stamp = String(approvedAt).replace(/[^0-9]/g, '').slice(0, 17) || String(Date.now());
   const safeName = cleanFileName(fileName);
   const rowsByPage = new Map();
   for (const row of rows) {
     const page = Math.max(1, Number(row?.source_page) || 1);
     const compact = {
       name: String(row?.name_ar || '').slice(0, 180),
-      price: Number.isFinite(Number(row?.price)) ? Number(row.price) : null,
+      price: row?.price != null && row.price !== '' && Number.isFinite(Number(row.price)) ? Number(row.price) : null,
       category: String(row?.category_name || '').slice(0, 80) || null,
-      stock: Number.isFinite(Number(row?.stock)) ? Number(row.stock) : null,
-      confidence: Number.isFinite(Number(row?.confidence)) ? Math.round(Number(row.confidence)) : null,
+      stock: row?.stock != null && row.stock !== '' && Number.isFinite(Number(row.stock)) ? Number(row.stock) : null,
+      confidence: row?.confidence != null && row.confidence !== '' && Number.isFinite(Number(row.confidence)) ? Math.round(Number(row.confidence)) : null,
       review_required: Boolean(row?.price_needs_review || row?.name_needs_review || row?.name_missing),
     };
     if (!rowsByPage.has(page)) rowsByPage.set(page, []);
