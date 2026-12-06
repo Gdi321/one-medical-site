@@ -669,7 +669,7 @@ const TRANSIENT_PROVIDER_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 export function providerCandidates(payload) {
   const isAdminRequest = !Array.isArray(payload.models);
   const primary = Array.isArray(payload.models) ? payload.models : [payload.model || MODEL];
-  const configuredFallbacks = (isAdminRequest ? process.env.AI_ADMIN_FALLBACK_MODELS : process.env.AI_FALLBACK_MODELS || '')
+  const configuredFallbacks = ((isAdminRequest ? process.env.AI_ADMIN_FALLBACK_MODELS : process.env.AI_FALLBACK_MODELS) || '')
     .split(',').map((value) => value.trim())
     .filter((value) => value === 'openrouter/free' || value.endsWith(':free'));
   const defaultFallbacks = isAdminRequest
