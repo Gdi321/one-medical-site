@@ -55,7 +55,8 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 - [x] Respect `prefers-reduced-motion`; retain keyboard focus visibility and existing RTL layout.
 - [ ] Do not add an enable-notifications switch until a real notification delivery/subscription flow exists; a decorative switch would mislead users.
 - [x] Prepared Arabic product ratings/comments UI and an RLS migration on the feature branch only.
-- [ ] Apply the migration only after review and explicit approval; verify Data API access for the new table/view.
+- [ ] Apply the migration only after a verified backup; verify Data API access for the new table/view.
+- [x] Changed new review submissions to unpublished by default and added a product-manager moderation panel on the audit branch (guarded by existing products.manage access).
 
 ## Phase 5 — Verification and release
 - [ ] Run unit tests, build, browser E2E, security checks, and performance smoke tests. UI motion test added to `npm test`.
