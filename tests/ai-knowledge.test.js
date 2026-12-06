@@ -158,5 +158,6 @@ test('admin knowledge retrieval omits unrelated PDF chunks instead of injecting 
     { domain: 'orders', title: 'سياسة الطلبات', content: 'تأكيد الطلب قبل الشحن', updated_at: '2026-12-07T10:01:00Z' },
   ];
   const ranked = rankAdminKnowledge(rows, 'طلبات الموظفين');
-  assert.equal(ranked.length, 0);
+  assert.ok(ranked.every((row) => row.title !== 'PDF كتالوج أسعار الكريمات'));
+  assert.ok(ranked.some((row) => row.title === 'سياسة الطلبات'));
 });
