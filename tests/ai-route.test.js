@@ -103,6 +103,8 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
     assert.ok(providerBody.models.every((model) => model === 'openrouter/free' || model.endsWith(':free')), 'customer fallbacks must remain free');
     assert.match(providerBody.messages[0].content, /خدمة غير متاحة/);
     assert.match(providerBody.messages[0].content, /لا تكشف أي بيانات داخلية/);
+    assert.match(providerBody.messages[0].content, /لا تقدم جرعات دوائية/);
+    assert.equal(providerBody.max_tokens, 900);
     assert.equal(providerBody.stream, true);
     assert.equal(providerBody.stream_options.include_usage, true);
   } finally {
@@ -1100,6 +1102,38 @@ test('owner asking to approve all pending requests gets a review proposal, never
     assert.match(result.answer, /موافقة وتنفيذ/);
     assert.equal(calls.some((call) => call.target.includes('/rpc/review_staff_access_request')), false);
     assert.equal(calls.some((call) => call.target.includes('/rpc/review_all_staff_access_requests')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('customer emergency symptoms return fixed guidance without calling the model or catalog', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url) === 'https://redis.example') {
+      return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    }
+    throw new Error('Emergency requests must not reach the catalog or model: ' + url);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: 'عندي ألم شديد في الصدر ومش قادر أتنفس' }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().safety, 'emergency');
+    assert.match(response.json().answer, /اتصل بالإسعاف فورًا/);
+    assert.match(response.json().answer, /123/);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0], 'https://redis.example');
   } finally {
     globalThis.fetch = originalFetch;
   }
