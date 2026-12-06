@@ -743,7 +743,8 @@ test('admin AI falls back on provider rate limits without bypassing authorizatio
     assert.equal(response.statusCode, 200);
     assert.equal(providerBodies.length, 2);
     assert.equal(providerBodies[0].models[0], 'openrouter/free');
-    assert.equal(providerBodies[1].models[0], 'google/gemma-4-26b-a4b-it:free');
+    assert.equal(providerBodies[1].models[0], 'google/gemma-4-31b-it:free');
+    assert.ok(!providerBodies[1].models.includes('google/gemma-4-26b-a4b-it:free'), 'admin fallback must remain independent from the customer model');
     assert.equal(response.json().action.type, 'product.update');
     assert.match(response.json().answer, /للمراجعة/);
   } finally {
