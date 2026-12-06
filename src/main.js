@@ -15,8 +15,9 @@ import {
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
 import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from './lib/realtime-recovery.js';
-import { mountProductReviews } from './lib/product-reviews.js';
+import { mountProductReviews, listAdminProductReviews, setProductReviewPublished } from './lib/product-reviews.js';
 
+const BROWSER_NOTIFICATION_PREF = 'one-medical-browser-notifications';
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 let turnstileWidgetId = null;
 let turnstileScriptPromise = null;
@@ -140,6 +141,61 @@ function readCart() {
 function persistCart() { localStorage.setItem('medical-cart', JSON.stringify(cart)); updateCartCount(); }
 function readFavoriteProductIds() { try { const value = JSON.parse(localStorage.getItem('one-medical-favorites') || '[]'); return new Set(Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []); } catch { return new Set(); } }
 function persistFavoriteProductIds() { localStorage.setItem('one-medical-favorites', JSON.stringify([...favoriteProductIds])); }
+function browserNotificationsEnabled() {
+  return typeof window !== 'undefined'
+    && 'Notification' in window
+    && Notification.permission === 'granted'
+    && localStorage.getItem(BROWSER_NOTIFICATION_PREF) === 'true';
+}
+function notificationToggleMarkup() {
+  if (!('Notification' in window)) return '<p class="fine-print">إشعارات المتصفح غير مدعومة على هذا الجهاز.</p>';
+  const enabled = browserNotificationsEnabled();
+  return `<div class="notification-preference"><button type="button" class="button button-soft full-button" data-action="notifications-toggle" aria-pressed="${enabled}">${enabled ? 'إيقاف إشعارات الطلبات' : 'تفعيل إشعارات الطلبات'}</button><small class="fine-print">تظهر التنبيهات عند وصول تحديث جديد أثناء فتح الموقع في المتصفح.</small></div>`;
+}
+function mountNotificationToggle() {
+  const account = document.querySelector('#auth-form .signed-in');
+  if (account && !account.querySelector('[data-action="notifications-toggle"]')) {
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = notificationToggleMarkup();
+    if (wrapper.firstElementChild) account.append(wrapper.firstElementChild);
+  }
+}
+function sendBrowserNotification(title, body, tag) {
+  if (!browserNotificationsEnabled() || document.visibilityState !== 'hidden') return;
+  try {
+    const notification = new Notification(title, { body, tag, icon: '/images/one-medical-logo.jpg', lang: 'ar' });
+    notification.onclick = () => { window.focus(); notification.close(); };
+  } catch { /* Browser notifications are optional; in-page toasts remain available. */ }
+}
+async function toggleBrowserNotifications(button) {
+  if (!('Notification' in window)) {
+    showToast('إشعارات المتصفح غير مدعومة على هذا الجهاز.', 'error');
+    return;
+  }
+  if (browserNotificationsEnabled()) {
+    localStorage.setItem(BROWSER_NOTIFICATION_PREF, 'false');
+    showToast('تم إيقاف إشعارات المتصفح.');
+  } else {
+    if (Notification.permission === 'denied') {
+      showToast('إشعارات الموقع محظورة من إعدادات المتصفح. اسمح بها أولًا ثم حاول مرة أخرى.', 'error');
+      return;
+    }
+    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (permission !== 'granted') {
+      localStorage.setItem(BROWSER_NOTIFICATION_PREF, 'false');
+      showToast('لم يتم منح إذن الإشعارات.', 'error');
+      return;
+    }
+    localStorage.setItem(BROWSER_NOTIFICATION_PREF, 'true');
+    showToast('تم تفعيل إشعارات الطلبات أثناء فتح الموقع.');
+  }
+  if (button) {
+    const enabled = browserNotificationsEnabled();
+    button.textContent = enabled ? 'إيقاف إشعارات الطلبات' : 'تفعيل إشعارات الطلبات';
+    button.setAttribute('aria-pressed', String(enabled));
+  }
+}
+
 function showToast(message, tone = 'ok') {
   toastEl.textContent = message;
   toastEl.dataset.tone = tone;
@@ -509,6 +565,7 @@ async function onSiteClick(e) {
     if (widget) { widget.hidden = true; widget.setAttribute('aria-hidden', 'true'); }
     document.querySelector('[data-action="customer-chat-open"]')?.setAttribute('aria-expanded', 'false');
   }
+  if (action === 'notifications-toggle') await toggleBrowserNotifications(button);
   if (action === 'auth-open') openAuth();
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
@@ -624,11 +681,13 @@ async function openAuth() {
     if (!profile) { try { profile = await getProfile(session.user.id); } catch { profile = null; } }
     if (['owner','staff'].includes(profile?.role)) {
       document.querySelector('#auth-form').innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-ghost full-button" data-action="admin-open">فتح لوحة الإدارة</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+      mountNotificationToggle();
       document.querySelector('.auth-tabs').hidden = true;
       document.querySelector('.reset-link').hidden = true;
       return;
     }
     await renderCustomerAccount();
+    mountNotificationToggle();
     return;
   }
   document.querySelector('.social-auth-actions').hidden = false;
@@ -649,6 +708,7 @@ async function renderCustomerAccount() {
     } else {
       form.innerHTML = `<div class="signed-in"><span class="profile-avatar">${meta.avatar_url || meta.picture ? `<img src="${esc(meta.avatar_url || meta.picture)}" alt="" referrerpolicy="no-referrer">` : 'م'}</span><h3>حسابك قيد المراجعة</h3><p>${esc(session?.user?.email || profile.phone || '')}</p><p class="fine-print">استلمنا بيانات حسابك. ستتمكن من استخدام الحساب بعد موافقة إدارة One Medical.</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
     }
+    mountNotificationToggle();
     return;
   }
   document.querySelector('.auth-tabs').hidden = true;
@@ -662,13 +722,19 @@ async function renderCustomerAccount() {
   } catch (error) {
     form.innerHTML = `<div class="signed-in"><h3>تعذر تحميل الحساب</h3><p>${esc(error.message)}</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
   }
-}function subscribeToCustomerOrderUpdates() {
+  mountNotificationToggle();
+}
+function subscribeToCustomerOrderUpdates() {
   if (!session?.user?.id || customerOrdersChannel) return;
   customerOrdersChannel = supabase.channel('one-medical-customer-orders')
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `customer_id=eq.${session.user.id}` }, (payload) => {
       if (document.querySelector('.customer-orders')) void showCustomerOrders();
       const labels = {new:'جديد',reviewing:'قيد المراجعة',waiting_contact:'في انتظار التواصل',confirmed:'مؤكد',preparing:'قيد التجهيز',completed:'مكتمل',cancelled:'ملغي'};
-      if (payload.old?.status !== payload.new?.status && payload.new?.status) showToast(`تم تحديث حالة طلبك إلى: ${labels[payload.new.status] || payload.new.status}`);
+      if (payload.old?.status !== payload.new?.status && payload.new?.status) {
+        const statusLabel = labels[payload.new.status] || payload.new.status;
+        showToast(`تم تحديث حالة طلبك إلى: ${statusLabel}`);
+        sendBrowserNotification('تحديث حالة طلبك', `أصبحت حالة طلبك: ${statusLabel}`, `order-${payload.new.id}`);
+      }
     })
     .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { captureSafeLog('customer_order_realtime_unavailable'); console.warn('Live customer order updates unavailable:', status); } });
 }
@@ -901,19 +967,20 @@ async function renderAdmin() {
 }
 function can(permission) { if (permission === 'users.manage') return profile?.role === 'owner'; if (permission === 'ai.access') return profile?.role === 'owner' || (profile?.role === 'staff' && (profile.staff_permissions || []).some((item) => ['products.manage','orders.manage','settings.manage'].includes(item))); return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission); }
 function adminNav() {
-  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
+  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['reviews','تقييمات المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
   return items.filter(([, , perm]) => can(perm)).map(([id,label]) => `<button class="admin-tab ${adminTab === id ? 'active' : ''}" data-action="admin-tab" data-tab="${id}">${label}${id === 'orders' && activeOrders.length ? `<i>${activeOrders.length}</i>` : ''}</button>`).join('');
 }
 async function renderAdminTab() {
   const content = document.querySelector('#admin-content');
   if (!content) return;
-  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage',ai:'ai.access'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
-  content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-welcome-side">${can('ai.access') ? '<button class="admin-ai-entry" type="button" data-action="admin-ai-open"><span class="admin-ai-entry-icon">✦</span><span><b>One Medical في خدمتك في الإدارة</b><small>مساعد الذكاء الاصطناعي للإدارة</small></span></button>' : ''}<div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
+  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',reviews:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage',ai:'ai.access'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
+  content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-welcome-side">${can('ai.access') ? '<button class="admin-ai-entry" type="button" data-action="admin-ai-open"><span class="admin-ai-entry-icon">✦</span><span><b>One Medical في خدمتك في الإدارة</b><small>مساعد الذكاء الاصطناعي للإدارة</small></span></button>' : ''}${notificationToggleMarkup()}<div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
   try {
     if (adminTab === 'dashboard') await renderDashboardPanel();
     if (adminTab === 'activity') await renderActivityPanel();
     if (adminTab === 'orders') await renderOrdersPanel();
     if (adminTab === 'products') await renderProductsPanel();
+    if (adminTab === 'reviews') await renderProductReviewsPanel();
     if (adminTab === 'import') await renderProductImportPanel();
     if (adminTab === 'inventory') await renderInventoryPanel();
     if (adminTab === 'offers') await renderOffersPanel();
@@ -1137,6 +1204,22 @@ async function renderProductsPanel() {
   document.querySelector('#product-form')?.addEventListener('submit', saveProductForm);
   document.querySelector('#product-table-sort')?.addEventListener('change',(e)=>{const key=e.target.value;const rows=[...activeAdminProducts].sort((a,b)=>key==='name_ar'?String(a.name_ar).localeCompare(String(b.name_ar),'ar'):Number(a[key]||0)-Number(b[key]||0));document.querySelector('#admin-product-rows').innerHTML=rows.length?rows.map(adminProductRow).join(''):'<tr><td colspan="7" class="table-empty">لا توجد منتجات بعد.</td></tr>';});
 }
+async function renderProductReviewsPanel() {
+  const reviews = await listAdminProductReviews();
+  const pending = reviews.filter((review) => !review.is_published).length;
+  document.querySelector('#admin-panel').innerHTML = `
+    <div class="panel-heading"><div><h2>تقييمات المنتجات</h2><p>راجع آراء العملاء واعتمد التقييمات المناسبة للظهور في صفحات المنتجات.</p></div><span class="summary-chip">${pending} تقييم قيد المراجعة</span></div>
+    <div class="orders-list">${reviews.length ? reviews.map((review) => `
+      <article class="order-card product-review-moderation-card">
+        <div class="order-card-head"><div><b>${esc(review.products?.name_ar || 'منتج غير متاح')}</b><span class="status-badge ${review.is_published ? 'status-confirmed' : 'status-reviewing'}">${review.is_published ? 'منشور' : 'بانتظار المراجعة'}</span></div><small>${new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium',timeStyle:'short'}).format(new Date(review.created_at))}</small></div>
+        <p class="product-review-stars" aria-label="${Number(review.rating)} من 5">${'★'.repeat(Number(review.rating))}${'☆'.repeat(5-Number(review.rating))}</p>
+        <p>${esc(review.comment || 'تقييم بدون تعليق')}</p>
+        <div class="order-actions">
+          ${review.is_published ? `<button class="button button-soft" data-action="review-moderate" data-id="${esc(review.id)}" data-published="false">إخفاء التقييم</button>` : `<button class="button button-primary" data-action="review-moderate" data-id="${esc(review.id)}" data-published="true">اعتماد ونشر</button>`}
+        </div>
+      </article>`).join('') : '<div class="empty-state"><h3>لا توجد تقييمات حتى الآن</h3><p>ستظهر تقييمات العملاء هنا بعد تطبيق ترحيل التقييمات.</p></div>'}</div>`;
+}
+
 async function renderOffersPanel() {
   activeAdminProducts = await listAdminProducts();
   const productsWithOffer = activeAdminProducts.filter((p) => p.discount_price != null);
@@ -1486,6 +1569,7 @@ async function importSelectedProducts(button) {
 
 async function onAdminClick(e) {
   const b = e.target.closest('[data-action]'); if (!b) return;
+  if (b.dataset.action === 'notifications-toggle') { await toggleBrowserNotifications(b); return; }
   if (b.dataset.action === 'ai-cancel') {
     const item = assistantMessages.admin[Number(b.dataset.messageIndex)];
     if (item?.action) {
@@ -1540,6 +1624,18 @@ async function onAdminClick(e) {
     catch(error) { showToast(error.message,'error'); b.disabled=false; }
   }
   if (b.dataset.action === 'admin-tab') { adminTab = b.dataset.tab; await renderAdminTab(); }
+  if (b.dataset.action === 'review-moderate') {
+    const published = b.dataset.published === 'true';
+    b.disabled = true;
+    try {
+      await setProductReviewPublished(b.dataset.id, published);
+      showToast(published ? 'تم اعتماد التقييم ونشره' : 'تم إخفاء التقييم');
+      await renderProductReviewsPanel();
+    } catch (error) {
+      showToast(error.message || 'تعذر تحديث التقييم', 'error');
+      b.disabled = false;
+    }
+  }
   if (b.dataset.action === 'orders-export') downloadMonthlyOrdersCsv();
   if (b.dataset.action === 'import-select-page') {
     const selected = b.dataset.selected === 'true';
@@ -1683,12 +1779,19 @@ function subscribeToAdminDataChanges() {
   if (!isConfigured || !session || adminDataChannel || location.hash !== '#admin') return;
   let channel = supabase.channel('one-medical-admin-data');
   if (can('orders.manage')) {
-    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => scheduleAdminDataRefresh('orders'));
+    channel = channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
+        scheduleAdminDataRefresh('orders');
+        if (payload.eventType === 'INSERT') sendBrowserNotification('طلب جديد', 'وصل طلب جديد إلى One Medical.', `new-order-${payload.new?.id || 'latest'}`);
+      });
   }
   if (can('users.manage')) {
     channel = channel
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => scheduleAdminDataRefresh('profiles'))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_access_requests' }, () => scheduleAdminDataRefresh('staff_access_requests'));
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_access_requests' }, (payload) => {
+        scheduleAdminDataRefresh('staff_access_requests');
+        if (payload.eventType === 'INSERT') sendBrowserNotification('طلب انضمام جديد', 'وصل طلب جديد للانضمام إلى فريق العمل.', 'new-staff-request');
+      });
   }
   if (can('products.manage')) {
     channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_movements' }, () => scheduleAdminDataRefresh('inventory_movements'));
