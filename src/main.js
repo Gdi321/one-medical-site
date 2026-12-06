@@ -15,7 +15,7 @@ import {
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
 import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from './lib/realtime-recovery.js';
-import { mountProductReviews } from './lib/product-reviews.js';
+import { mountProductReviews, listAdminProductReviews, setProductReviewPublished } from './lib/product-reviews.js';
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 let turnstileWidgetId = null;
@@ -901,19 +901,20 @@ async function renderAdmin() {
 }
 function can(permission) { if (permission === 'users.manage') return profile?.role === 'owner'; if (permission === 'ai.access') return profile?.role === 'owner' || (profile?.role === 'staff' && (profile.staff_permissions || []).some((item) => ['products.manage','orders.manage','settings.manage'].includes(item))); return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission); }
 function adminNav() {
-  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
+  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['reviews','تقييمات المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
   return items.filter(([, , perm]) => can(perm)).map(([id,label]) => `<button class="admin-tab ${adminTab === id ? 'active' : ''}" data-action="admin-tab" data-tab="${id}">${label}${id === 'orders' && activeOrders.length ? `<i>${activeOrders.length}</i>` : ''}</button>`).join('');
 }
 async function renderAdminTab() {
   const content = document.querySelector('#admin-content');
   if (!content) return;
-  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage',ai:'ai.access'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
+  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',reviews:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage',ai:'ai.access'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
   content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-welcome-side">${can('ai.access') ? '<button class="admin-ai-entry" type="button" data-action="admin-ai-open"><span class="admin-ai-entry-icon">✦</span><span><b>One Medical في خدمتك في الإدارة</b><small>مساعد الذكاء الاصطناعي للإدارة</small></span></button>' : ''}<div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
   try {
     if (adminTab === 'dashboard') await renderDashboardPanel();
     if (adminTab === 'activity') await renderActivityPanel();
     if (adminTab === 'orders') await renderOrdersPanel();
     if (adminTab === 'products') await renderProductsPanel();
+    if (adminTab === 'reviews') await renderProductReviewsPanel();
     if (adminTab === 'import') await renderProductImportPanel();
     if (adminTab === 'inventory') await renderInventoryPanel();
     if (adminTab === 'offers') await renderOffersPanel();
@@ -1137,6 +1138,22 @@ async function renderProductsPanel() {
   document.querySelector('#product-form')?.addEventListener('submit', saveProductForm);
   document.querySelector('#product-table-sort')?.addEventListener('change',(e)=>{const key=e.target.value;const rows=[...activeAdminProducts].sort((a,b)=>key==='name_ar'?String(a.name_ar).localeCompare(String(b.name_ar),'ar'):Number(a[key]||0)-Number(b[key]||0));document.querySelector('#admin-product-rows').innerHTML=rows.length?rows.map(adminProductRow).join(''):'<tr><td colspan="7" class="table-empty">لا توجد منتجات بعد.</td></tr>';});
 }
+async function renderProductReviewsPanel() {
+  const reviews = await listAdminProductReviews();
+  const pending = reviews.filter((review) => !review.is_published).length;
+  document.querySelector('#admin-panel').innerHTML = `
+    <div class="panel-heading"><div><h2>تقييمات المنتجات</h2><p>راجع آراء العملاء واعتمد التقييمات المناسبة للظهور في صفحات المنتجات.</p></div><span class="summary-chip">${pending} تقييم قيد المراجعة</span></div>
+    <div class="orders-list">${reviews.length ? reviews.map((review) => `
+      <article class="order-card product-review-moderation-card">
+        <div class="order-card-head"><div><b>${esc(review.products?.name_ar || 'منتج غير متاح')}</b><span class="status-badge ${review.is_published ? 'status-confirmed' : 'status-reviewing'}">${review.is_published ? 'منشور' : 'بانتظار المراجعة'}</span></div><small>${new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium',timeStyle:'short'}).format(new Date(review.created_at))}</small></div>
+        <p class="product-review-stars" aria-label="${Number(review.rating)} من 5">${'★'.repeat(Number(review.rating))}${'☆'.repeat(5-Number(review.rating))}</p>
+        <p>${esc(review.comment || 'تقييم بدون تعليق')}</p>
+        <div class="order-actions">
+          ${review.is_published ? `<button class="button button-soft" data-action="review-moderate" data-id="${esc(review.id)}" data-published="false">إخفاء التقييم</button>` : `<button class="button button-primary" data-action="review-moderate" data-id="${esc(review.id)}" data-published="true">اعتماد ونشر</button>`}
+        </div>
+      </article>`).join('') : '<div class="empty-state"><h3>لا توجد تقييمات حتى الآن</h3><p>ستظهر تقييمات العملاء هنا بعد تطبيق ترحيل التقييمات.</p></div>'}</div>`;
+}
+
 async function renderOffersPanel() {
   activeAdminProducts = await listAdminProducts();
   const productsWithOffer = activeAdminProducts.filter((p) => p.discount_price != null);
@@ -1540,6 +1557,18 @@ async function onAdminClick(e) {
     catch(error) { showToast(error.message,'error'); b.disabled=false; }
   }
   if (b.dataset.action === 'admin-tab') { adminTab = b.dataset.tab; await renderAdminTab(); }
+  if (b.dataset.action === 'review-moderate') {
+    const published = b.dataset.published === 'true';
+    b.disabled = true;
+    try {
+      await setProductReviewPublished(b.dataset.id, published);
+      showToast(published ? 'تم اعتماد التقييم ونشره' : 'تم إخفاء التقييم');
+      await renderProductReviewsPanel();
+    } catch (error) {
+      showToast(error.message || 'تعذر تحديث التقييم', 'error');
+      b.disabled = false;
+    }
+  }
   if (b.dataset.action === 'orders-export') downloadMonthlyOrdersCsv();
   if (b.dataset.action === 'import-select-page') {
     const selected = b.dataset.selected === 'true';
