@@ -1763,6 +1763,7 @@ async function initialize() {
   const routeParts = location.pathname.split('/').filter(Boolean);
   if (routeParts.length === 2 && ['product','category'].includes(routeParts[0])) {
     setupSiteEvents();
+    customerChat.init();
     return;
   }
   siteShell();

@@ -912,6 +912,7 @@ export default async function handler(request, response) {
           answer: categoryProducts.length
             ? 'دي المنتجات النشطة في تصنيف ' + category.name_ar + ':\\n' + formatCustomerCatalog(categoryProducts)
             : 'راجعت تصنيف ' + category.name_ar + '، ومفيش منتجات نشطة متاحة للعرض حاليًا.',
+          products: chatCards(categoryProducts),
           sources: [],
         });
       }

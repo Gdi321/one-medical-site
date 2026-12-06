@@ -62,9 +62,9 @@ function chrome(settings, content) {
     <div class="ai-chat-messages customer-ai-messages" id="customer-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بيك في One Medical. اسألني عن المنتجات أو العروض أو طريقة الطلب، وهساعدك بالمعلومات المتاحة.</div></div>
     <form class="ai-chat-form customer-ai-form" data-ai-form data-ai-mode="customer">
       <input id="customer-ai-input" name="message" type="text" maxlength="1200" required autocomplete="off" placeholder="اسأل عن منتج أو خدمة..." aria-label="رسالتك لمساعد العملاء">
-      <button class="button button-primary" type="submit">إرسال</button>
+      <button class="button button-primary" type="submit">إرسال</button><button class="button button-soft cc-stop" type="button" data-action="chat-stop" hidden>إيقاف</button>
     </form>
-    <p class="ai-chat-note">لحماية بياناتك، لا تكتب كلمات مرور أو بيانات حساب أو أرقام تواصل هنا. تابع طلبك من حسابك.</p>
+    <p class="ai-chat-note">المساعد للاستفسار عن المنتجات والطلبات فقط، ولا يقدّم تشخيصًا أو وصفة علاج. المحادثة تُحفظ مؤقتًا في جلسة المتصفح فقط وتُمسح عند تسجيل الخروج. لا تكتب كلمات مرور أو بيانات شخصية هنا.</p>
   </section>
   <footer class="site-footer"><a class="brand" href="/"><img class="brand-logo" src="${escapeHtml(logo)}" alt=""><span><b>${escapeHtml(company)}</b><small>${escapeHtml(settings.doctor_name || '')}</small></span></a><p>© ${new Date().getFullYear()} ${escapeHtml(company)}. جميع الحقوق محفوظة.</p><a class="text-link" href="/#admin">دخول الإدارة <span>←</span></a></footer>`;
 }
