@@ -48,10 +48,13 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 - Note: source code already includes the Facebook OAuth button and provider call. A provider configuration/credential/redirect/permission issue is a leading possibility; root cause is not yet proven.
 
 ## Phase 4 — UI Moments
-- [ ] User selects desired interactions from the official gallery before implementation.
-- [ ] Review each selected example's license and third-party dependencies.
-- [ ] Integrate only selected standalone code; do not add the entire gallery.
+- [x] Received five UI Moments source pages: Forms, Core, Gestures, Actions, Actions.
+- [x] Confirmed the examples declare MIT licensing; bundled font declares SIL OFL 1.1.
+- [ ] Confirm which product-confirmation interaction to use: Hold to Confirm or Swipe to Confirm.
+- [ ] Integrate only the confirmed interaction; do not add the entire gallery.
 - [ ] Preserve visual design and accessibility, touch, keyboard, and reduced-motion behavior.
+- [x] Prepared Arabic product ratings/comments UI and an RLS migration on the feature branch only.
+- [ ] Apply the migration only after review and explicit approval; verify Data API access for the new table/view.
 
 ## Phase 5 — Verification and release
 - [ ] Run unit tests, build, browser E2E, security checks, and performance smoke tests.

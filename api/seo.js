@@ -139,7 +139,7 @@ export default async function handler(request, response) {
             <div class="price-row route-price"><strong>${money(price)}</strong>${discounted(product) ? `<del>${money(product.price)}</del>` : ''}</div>
             <p class="route-stock ${Number(product.stock) > 0 ? 'in-stock' : 'out-stock'}">${Number(product.stock) > 0 ? 'متوفر حاليًا' : 'غير متوفر حاليًا'}</p>
             <div class="route-actions"><a class="button button-primary" href="/#catalog">العودة للكتالوج</a></div>
-          </div></section></div></main>`;
+          </div></section><section id="product-reviews" class="product-reviews" data-product-id="${escapeHtml(product.id)}" aria-label="تقييمات المنتج"></section></div></main>`;
       schema = { '@context': 'https://schema.org', '@type': 'Product', name: product.name_ar, description, image: [image], sku: product.code || undefined, brand: product.manufacturer ? { '@type': 'Brand', name: product.manufacturer } : undefined, category: category?.name_ar, offers: { '@type': 'Offer', price: price.toFixed(2), priceCurrency: 'EGP', availability: Number(product.stock) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', url: canonical } };
     } else {
       const found = await rows('categories', `select=id,name_ar,description_ar,seo_title,seo_description,updated_at&is_active=eq.true&id=eq.${encodeURIComponent(id)}&limit=1`);
