@@ -123,7 +123,7 @@ export function extractAdminProductLookupTerm(query) {
 
 function rankAdminKnowledge(rows, query) {
   const stopWords = new Set(['من','في','على','الى','إلى','عن','هل','ما','ماذا','كيف','عايز','عاوز','محتاج','ممكن','لو','ده','دي','دا','هو','هي','مع','كل','اللي','هذا','هذه','the','and','for','with','from','what','how']);
-  const tokens = [...new Set((String(query || '').toLowerCase().match(/[\\u0600-\\u06ff]{2,}|[a-z0-9]{2,}/g) || []).filter((word) => !stopWords.has(word)))].slice(-35);
+  const tokens = [...new Set((String(query || '').toLowerCase().match(/[\p{Script=Arabic}]{2,}|[a-z0-9]{2,}/gu) || []).filter((word) => !stopWords.has(word)))].slice(-35);
   return rows.map((row) => {
     const title = String(row.title || '').toLowerCase();
     const body = String(row.content || '').toLowerCase();
@@ -145,7 +145,7 @@ async function loadAdminKnowledgeContext(access, query = '') {
   const base = process.env.VITE_SUPABASE_URL;
   if (!token || !key || !base) return { knowledge: [], knowledge_unavailable: true };
   try {
-    const response = await fetch(base.replace(/\\/$/, '') + '/rest/v1/assistant_knowledge?select=domain,title,content,updated_at&is_active=eq.true&order=updated_at.desc&limit=200', {
+    const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/assistant_knowledge?select=domain,title,content,updated_at&is_active=eq.true&order=updated_at.desc&limit=200', {
       headers: { apikey: key, Authorization: 'Bearer ' + token, Range: '0-199' },
       signal: AbortSignal.timeout(5000),
     });
