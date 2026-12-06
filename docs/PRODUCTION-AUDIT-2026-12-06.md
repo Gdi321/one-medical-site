@@ -15,7 +15,8 @@ Production baseline checked:
 - `public.product_reviews` does not exist in production.
 - The migration `20261206000200_product_reviews.sql` is present in GitHub main but is not in the applied Supabase migration list.
 - The frontend currently queries `product_review_summary` and `product_reviews`; it catches errors and displays an unavailable message while the table/view are absent.
-- The current migration sets `is_published DEFAULT true`, so new comments would be public immediately. There is no admin moderation panel yet. Before applying, change the default to unpublished and add owner/staff moderation UI guarded by `products.manage`, or explicitly agree on immediate publication.
+- The original migration default was corrected on the audit branch to `is_published DEFAULT false`; customer reviews remain hidden until approved.
+- An Arabic moderation panel was added on the audit branch for accounts with `products.manage`, using the existing RLS policy to publish/hide reviews. It is not in production yet.
 - The current summary view uses `security_invoker = true`; table RLS and the verified-customer insert condition are present in the migration.
 - Production schema read-only checks confirmed referenced profile/product columns and the required permission helper and UUID extension exist.
 
