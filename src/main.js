@@ -1113,7 +1113,7 @@ function assistantPanelMarkup() {
     <div class="ai-chat-messages" id="admin-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بك في مساعد الإدارة. اطلب ما تحتاجه، وسأعرض أي تعديل إداري عليك للموافقة قبل التنفيذ.</div></div>
     <div class="ai-attachment-preview" id="admin-ai-attachment-preview" hidden></div>
     <form class="ai-chat-form" data-ai-form data-ai-mode="admin">
-      <label class="ai-tool-button ai-attach-label" aria-label="إرفاق ملف"><input id="admin-ai-pdf" type="file" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.txt,.md,.csv,.json,.log" hidden>📎</label>
+      <label class="ai-tool-button ai-attach-label" aria-label="إرفاق ملف"><input id="admin-ai-pdf" type="file" accept="${profile?.role === 'owner' ? 'application/pdf,.pdf,' : ''}image/jpeg,image/png,image/webp,.txt,.md,.csv,.json,.log" hidden>📎</label>
       <input name="message" type="text" maxlength="1200" autocomplete="off" placeholder="اكتب رسالتك..." aria-label="رسالتك">
       <button class="ai-tool-button" type="button" data-action="ai-voice" aria-label="إملاء صوتي">🎙</button>
       <button class="ai-send-button" type="submit" aria-label="إرسال الرسالة">➤</button>
