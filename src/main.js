@@ -17,7 +17,7 @@ import { canAccessAdminRoute } from './lib/route-access.js';
 import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from './lib/realtime-recovery.js';
 import { mountProductReviews, listAdminProductReviews, setProductReviewPublished } from './lib/product-reviews.js';
 import { buildPdfKnowledgeRecords } from './lib/assistant-pdf-knowledge.js';
-import { prepareAssistantAttachments, buildAssistantMessageContent } from './lib/assistant-attachments.js';
+import { prepareAssistantAttachments, buildAssistantMessageContent, limitAssistantHistoryImages } from './lib/assistant-attachments.js';
 
 const BROWSER_NOTIFICATION_PREF = 'one-medical-browser-notifications';
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
@@ -593,7 +593,7 @@ async function onSiteClick(e) {
       profile = await getProfile(session.user.id);
       if (file && oldAvatar && oldAvatar !== profile.avatar_path) await supabase.storage.from('profile-avatars').remove([oldAvatar]).catch(()=>{});
       showToast('تم حفظ إعدادات الحساب بنجاح.');
-      await renderCustomerAccount();
+      await openAuth();
     } catch (error) { showToast(error.message || 'تعذر حفظ إعدادات الحساب.', 'error'); button.disabled = false; }
   }
   if (action === 'account-password-change') {
@@ -1189,9 +1189,9 @@ async function onAssistantSubmit(event) {
         if (data.session?.access_token) headers.Authorization = 'Bearer ' + data.session.access_token;
       } catch { /* Public customer chat remains available without a session. */ }
     }
-    const requestMessages = assistantMessages[mode]
+    const requestMessages = limitAssistantHistoryImages(assistantMessages[mode]
       .filter((item) => !item.pending)
-      .map((item) => ({ role: item.role, content: item.apiContent || item.content }));
+      .map((item) => ({ role: item.role, content: item.apiContent || item.content })));
     const sendAssistantRequest = (streaming = true) => fetch('/api/ai/chat', {
       method: 'POST',
       headers,
