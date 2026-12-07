@@ -65,7 +65,7 @@ export function buildAssistantMessageContent(message, attachments = []) {
   const textFiles = attachments.filter((item) => item.kind === 'text')
     .map((item) => '\n\n[محتوى الملف: ' + item.name + ']\n' + item.text + '\n[نهاية الملف]');
   const combinedText = [String(message || '').trim(), ...textFiles].filter(Boolean).join('');
-  const text = combinedText.length > 12000 ? combinedText.slice(0, 11970) + '\\n[تم اختصار محتوى المرفقات لتناسب حد الرسالة]' : combinedText;
+  const text = combinedText.length > 12000 ? combinedText.slice(0, 11950) + '\n[تم اختصار محتوى المرفقات لتناسب حد الرسالة]' : combinedText;
   const images = attachments.filter((item) => item.kind === 'image').slice(0, 2);
   return [
     ...(text ? [{ type: 'text', text }] : []),
