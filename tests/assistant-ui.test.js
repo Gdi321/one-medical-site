@@ -76,3 +76,29 @@ test('customer assistant handles JSON fast paths and recovers interrupted stream
   assert.match(customerChat, /post\(false\)/);
   assert.match(customerChat, /الاتصال اتقطع، والرد المعروض هو الجزء الذي وصل فقط/);
 });
+
+
+test('both assistants use reliable Arabic speech input and accessible expand controls', async () => {
+  const voice = readFileSync(new URL('../src/lib/assistant-voice.js', import.meta.url), 'utf8');
+  assert.match(customerChat, /startAssistantVoice\(document\.getElementById\('customer-ai-input'\),b\)/);
+  assert.match(voice, /SpeechRecognition \|\| window\.webkitSpeechRecognition/);
+  assert.match(voice, /recognition\.lang = 'ar-EG'/);
+  assert.match(voice, /recognition\.onerror/);
+  assert.match(voice, /not-allowed/);
+  assert.match(voice, /audio-capture/);
+  assert.match(voice, /data-action="ai-expand-toggle"/);
+  assert.match(voice, /ai-chat-expanded/);
+  assert.match(customerChat, /aria-pressed/);
+});
+
+test('assistant mobile viewport controls and Google/Facebook identity styling are present', () => {
+  assert.match(chatStyles, /safe-area-inset-top/);
+  assert.match(chatStyles, /100dvh|76dvh/);
+  assert.match(chatStyles, /customer-ai-widget\[hidden\]\{display:none!important\}/);
+  assert.match(chatStyles, /social-auth-button\[data-provider="google"\]/);
+  assert.match(chatStyles, /conic-gradient/);
+  assert.match(chatStyles, /social-auth-button\[data-provider="facebook"\]/);
+  assert.match(chatStyles, /#1877f2/);
+  assert.match(chatStyles, /ai-attach-label::before/);
+  assert.match(chatStyles, /ai-spinner/);
+});
