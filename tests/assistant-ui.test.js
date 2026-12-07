@@ -91,6 +91,15 @@ test('both assistants use reliable Arabic speech input and accessible expand con
   assert.match(customerChat, /aria-pressed/);
 });
 
+test('legacy customer chat history is not reused and admin voice handlers are centralized', () => {
+  assert.match(customerChat, /one-medical-customer-chat-v3/);
+  assert.doesNotMatch(customerChat, /one-medical-customer-chat-v2/);
+  assert.doesNotMatch(main, /function startAssistantVoice\\(/);
+  assert.doesNotMatch(main, /data-action === 'ai-voice'/);
+  assert.doesNotMatch(main, /data-action === 'ai-expand-toggle'/);
+  assert.doesNotMatch(main, /data-action === 'ai-collapse-toggle'/);
+});
+
 test('assistant mobile viewport controls and Google/Facebook identity styling are present', () => {
   assert.match(chatStyles, /safe-area-inset-top/);
   assert.match(chatStyles, /100dvh|76dvh/);
