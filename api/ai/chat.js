@@ -974,16 +974,17 @@ export default async function handler(request, response) {
       context = { catalog: catalog || [], customer_orders: customerOrders };
     }
 
+    const hasImageInput = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === 'image_url'));
     const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).text);
     const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).text));
     const providerResponse = await requestOpenRouter({
         ...(mode === 'customer'
           ? {
-              models: [CUSTOMER_MODEL, 'openrouter/free'],
+              models: hasImageInput ? ['openrouter/free'] : [CUSTOMER_MODEL, 'openrouter/free'],
               stream: streamCustomerResponse,
               ...(streamCustomerResponse ? { stream_options: { include_usage: true } } : {}),
             }
-          : { model: MODEL }),
+          : { model: hasImageInput ? 'openrouter/free' : MODEL }),
         messages: [
           { role: 'system', content: systemPrompt(mode, context, needsPriceSearch) },
           ...messages.map(({ role, content }) => ({ role, content })),
