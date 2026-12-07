@@ -705,7 +705,7 @@ export function providerCandidates(payload) {
     : [CUSTOMER_MODEL, 'google/gemma-4-31b-it:free', 'baidu/ernie-5.5-flash-preview:free', 'openrouter/free'];
   return [...new Set([...primary, ...configuredFallbacks, ...defaultFallbacks])]
     .filter((value) => value === 'openrouter/free' || value.endsWith(':free'))
-    .slice(0, 6);
+    .slice(0, 3);
 }
 
 async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs = 52000 } = {}) {

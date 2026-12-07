@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from '../api/ai/chat.js';
+import handler, { providerCandidates } from '../api/ai/chat.js';
 
 function streamResponse(text, unterminated = false) {
   const encoder = new TextEncoder();
@@ -97,9 +97,7 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
     assert.equal(calls[2].options.headers['HTTP-Referer'], 'https://one-medical-site.vercel.app');
     const providerBody = JSON.parse(calls[2].options.body);
     assert.deepEqual(providerBody.models.slice(0, 2), ['google/gemma-4-26b-a4b-it:free', 'openrouter/free']);
-    assert.ok(providerBody.models.includes('google/gemma-4-31b-it:free'));
-    assert.ok(providerBody.models.includes('baidu/ernie-5.5-flash-preview:free'));
-    assert.ok(providerBody.models.every((model) => model === 'openrouter/free' || model.endsWith(':free')));
+    assert.equal(providerBody.models.length, 3, 'OpenRouter requests must contain at most three fallback models');
     assert.ok(providerBody.models.every((model) => model === 'openrouter/free' || model.endsWith(':free')), 'customer fallbacks must remain free');
     assert.match(providerBody.messages[0].content, /خدمة غير متاحة/);
     assert.match(providerBody.messages[0].content, /لا تكشف أي بيانات داخلية/);
@@ -1204,3 +1202,43 @@ test('AI endpoint rejects untrusted image URLs and oversized image payloads', as
     globalThis.fetch = originalFetch;
   }
 });
+
+test('provider candidate lists respect OpenRouter maximum and stay on free models', () => {
+  const previousCustomer = process.env.AI_FALLBACK_MODELS;
+  const previousAdmin = process.env.AI_ADMIN_FALLBACK_MODELS;
+  process.env.AI_FALLBACK_MODELS = [
+    'google/gemma-4-31b-it:free',
+    'baidu/ernie-5.5-flash-preview:free',
+    'openrouter/free',
+    'google/gemma-4-26b-a4b-it:free',
+    'unpaid/invalid-model',
+  ].join(',');
+  process.env.AI_ADMIN_FALLBACK_MODELS = [
+    'baidu/ernie-5.5-flash-preview:free',
+    'google/gemma-4-31b-it:free',
+    'openrouter/free',
+    'google/gemma-4-26b-a4b-it:free',
+  ].join(',');
+  try {
+    const customerModels = providerCandidates({
+      model: 'google/gemma-4-26b-a4b-it:free',
+      messages: [{ role: 'user', content: 'اختبار' }],
+    });
+    const adminModels = providerCandidates({
+      model: 'openrouter/free',
+      messages: [{ role: 'user', content: 'اختبار' }],
+    });
+    assert.ok(customerModels.length <= 3);
+    assert.ok(adminModels.length <= 3);
+    assert.ok(customerModels.every((model) => model === 'openrouter/free' || model.endsWith(':free')));
+    assert.ok(adminModels.every((model) => model === 'openrouter/free' || model.endsWith(':free')));
+    assert.equal(customerModels[0], 'google/gemma-4-26b-a4b-it:free');
+    assert.equal(adminModels[0], 'openrouter/free');
+  } finally {
+    if (previousCustomer === undefined) delete process.env.AI_FALLBACK_MODELS;
+    else process.env.AI_FALLBACK_MODELS = previousCustomer;
+    if (previousAdmin === undefined) delete process.env.AI_ADMIN_FALLBACK_MODELS;
+    else process.env.AI_ADMIN_FALLBACK_MODELS = previousAdmin;
+  }
+});
+
