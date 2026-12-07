@@ -1,5 +1,5 @@
-export import { prepareAssistantAttachments, buildAssistantMessageContent, limitAssistantHistoryImages } from './lib/assistant-attachments.js';
-function createCustomerChat({esc,fmt,productImage,placeholder,whatsappUrl,supabase,isConfigured,icons}){
+import { prepareAssistantAttachments, buildAssistantMessageContent, limitAssistantHistoryImages } from './lib/assistant-attachments.js';
+export function createCustomerChat({esc,fmt,productImage,placeholder,whatsappUrl,supabase,isConfigured,icons}){
 const KEY='one-medical-customer-chat-v2',LIMIT=8,GREETING='أهلًا بيك في One Medical. اسألني عن المنتجات أو العروض أو طريقة الطلب، وهساعدك بالمعلومات المتاحة.',PROMPTS=['إيه العروض الحالية؟','عايز منتجات العناية بالبشرة','إزاي أسجل صيدلية؟','كام منتج متاح؟'];
 const s={messages:[],loaded:false,busy:false,open:false,controller:null,seq:0,escape:false,attachments:[]};
 const list=()=>document.getElementById('customer-ai-messages'),next=()=> 'm'+Date.now().toString(36)+(s.seq++).toString(36);
