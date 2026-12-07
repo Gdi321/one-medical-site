@@ -5,6 +5,7 @@ import { writeAdminAuditEvent } from './audit-store.js';
 
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
+const MAX_MULTIMODAL_TEXT_CHARS = 12000;
 // Keep the default route free; fallback candidates below are also explicitly free.
 const MODEL = process.env.AI_ADMIN_MODEL || 'openrouter/free';
 const CUSTOMER_MODEL = process.env.AI_CUSTOMER_MODEL || 'google/gemma-4-26b-a4b-it:free';
@@ -52,7 +53,7 @@ function normalizeMessages(value) {
         parts.push({ type: 'image_url', image_url: { url, detail: 'auto' } });
       } else return null;
     }
-    if ((!text && !imageCount) || text.length > MAX_MESSAGE_CHARS) return null;
+    if ((!text && !imageCount) || text.length > MAX_MULTIMODAL_TEXT_CHARS) return null;
     messages.push({ role: item.role, content: parts, text });
   }
   return messages.at(-1)?.role === 'user' ? messages : null;
