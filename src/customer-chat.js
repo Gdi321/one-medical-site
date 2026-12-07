@@ -1,7 +1,8 @@
 import { prepareAssistantAttachments, buildAssistantMessageContent, limitAssistantHistoryImages } from './lib/assistant-attachments.js';
 import { startAssistantVoice } from './lib/assistant-voice.js';
 export function createCustomerChat({esc,fmt,productImage,placeholder,whatsappUrl,supabase,isConfigured,icons}){
-const KEY='one-medical-customer-chat-v2',LIMIT=8,GREETING='أهلًا بيك في One Medical. اسألني عن المنتجات أو العروض أو طريقة الطلب، وهساعدك بالمعلومات المتاحة.',PROMPTS=['إيه العروض الحالية؟','عايز منتجات العناية بالبشرة','إزاي أسجل صيدلية؟','كام منتج متاح؟'];
+// Start a fresh context after the legacy v2 history; leave that session data untouched until the tab closes.
+const KEY='one-medical-customer-chat-v3',LIMIT=8,GREETING='أهلًا بيك في One Medical. اسألني عن المنتجات أو العروض أو طريقة الطلب، وهساعدك بالمعلومات المتاحة.',PROMPTS=['إيه العروض الحالية؟','عايز منتجات العناية بالبشرة','إزاي أسجل صيدلية؟','كام منتج متاح؟'];
 const s={messages:[],loaded:false,busy:false,open:false,controller:null,seq:0,escape:false,attachments:[]};
 const list=()=>document.getElementById('customer-ai-messages'),next=()=> 'm'+Date.now().toString(36)+(s.seq++).toString(36);
 const luhn=t=>{const runs=String(t||'').match(/(?:^|\D)(?:\d[ -]?){15,19}(?=\D|$)/g)||[];return runs.some(r=>{const d=r.replace(/\D/g,'');if(d.length<15||d.length>19)return false;let sum=0,alt=false;for(let i=d.length-1;i>=0;i--){let n=Number(d[i]);if(alt){n*=2;if(n>9)n-=9}sum+=n;alt=!alt}return sum%10===0})};
