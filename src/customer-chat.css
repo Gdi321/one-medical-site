@@ -64,3 +64,5 @@
 .ai-chat-head [data-action="ai-expand-toggle"]::before,.cc-head-btn[data-action="chat-expand"]::before{content:"⛶"}
 .ai-chat-head [data-action="ai-collapse-toggle"]::before{content:"−"}
 .cc-head-btn[data-action="chat-reset"]::before{content:"↻"}
+
+.ai-spinner{display:inline-block;width:18px;height:18px;border:2px solid currentColor;border-left-color:transparent;border-radius:50%;animation:ai-spin .7s linear infinite;vertical-align:middle}
