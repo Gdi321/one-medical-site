@@ -30,6 +30,7 @@ function send(res, status, payload) {
 function normalizeMessages(value) {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_MESSAGES) return null;
   const messages = [];
+  let totalImages = 0, totalImageChars = 0;
   for (const item of value) {
     if (!item || !['user', 'assistant'].includes(item.role)) return null;
     if (typeof item.content === 'string') {
@@ -47,7 +48,7 @@ function normalizeMessages(value) {
         if (value) { text += (text ? '\n' : '') + value; parts.push({ type: 'text', text: value }); }
       } else if (part?.type === 'image_url' && typeof part.image_url?.url === 'string') {
         const url = part.image_url.url;
-        if (++imageCount > 2 || url.length > 1400000 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(url)) return null;
+        if (++imageCount > 2 || ++totalImages > 2 || (totalImageChars += url.length) > 2800000 || url.length > 1400000 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(url)) return null;
         parts.push({ type: 'image_url', image_url: { url, detail: 'auto' } });
       } else return null;
     }
