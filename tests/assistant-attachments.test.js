@@ -15,5 +15,5 @@ const history = limitAssistantHistoryImages([
   { role: 'user', content: [{ type: 'image_url', image_url: { url: 'three' } }] },
 ]);
 assert.equal(history.filter(m => Array.isArray(m.content)).flatMap(m => m.content).filter(p => p.type === 'image_url').length, 2);
-assert.equal(history.at(-1).content[0].type, 'text');
+assert.equal(history[1].content[0].type, 'text');
 console.log('Assistant attachment preparation and bounded image history checks passed.');
