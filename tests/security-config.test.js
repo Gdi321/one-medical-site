@@ -26,6 +26,8 @@ test('Vercel responses include defensive browser security headers', async () => 
   assert.ok(csp.includes('connect-src') && csp.includes('https://challenges.cloudflare.com'));
   const scriptSource = csp.match(/(?:^|;)\s*script-src\s+([^;]+)/)?.[1]?.split(/\s+/) || [];
   assert.ok(!scriptSource.includes("'unsafe-eval'"), 'general JavaScript eval stays disabled');
+  assert.equal(values['permissions-policy'].includes('microphone=(self)'), true, 'same-origin voice dictation remains permitted');
+  assert.equal(values['permissions-policy'].includes('microphone=()'), false, 'microphone is not globally disabled');
   assert.equal(values['x-content-type-options'], 'nosniff');
   assert.equal(values['x-frame-options'], 'DENY');
   assert.match(values['strict-transport-security'], /max-age=31536000/);
