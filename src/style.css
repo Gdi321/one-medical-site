@@ -1146,3 +1146,24 @@ input, textarea, select, button { max-width: 100%; }
 .account-settings-heading .profile-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .account-password-panel{display:grid;gap:10px;border-top:1px solid var(--line,#dce7ed);padding-top:14px}
 .account-password-panel h4{margin:0}
+
+.ai-chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line,#dce7ed)}
+.ai-chat-head>div{display:flex;gap:6px}
+.ai-tool-button,.ai-send-button{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;border:1px solid var(--line,#dce7ed);border-radius:12px;background:var(--surface,#fff);color:inherit;cursor:pointer;font-size:1.05rem}
+.ai-send-button{background:var(--brand,#087f9a);color:#fff;border-color:transparent;font-size:1.3rem}
+.ai-attach-label{position:relative;cursor:pointer}
+.ai-chat-form{display:flex;align-items:center;gap:8px}
+.ai-chat-form input[name="message"]{flex:1;min-width:0}
+.ai-attachment-preview{display:flex;flex-wrap:wrap;gap:8px;padding:8px 12px}
+.ai-attachment-chip{display:flex;align-items:center;gap:7px;max-width:220px;padding:5px 8px;border:1px solid var(--line,#dce7ed);border-radius:12px;background:var(--surface-soft,#f5f9fb);font-size:.78rem}
+.ai-attachment-chip img{width:34px;height:34px;object-fit:cover;border-radius:7px}
+.ai-attachment-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-attachment-chip button,.ai-message-tools button{border:0;background:transparent;color:inherit;cursor:pointer}
+.ai-message-image{display:block;max-width:min(260px,100%);max-height:220px;object-fit:contain;border-radius:12px;margin-top:8px}
+.ai-message-file{display:inline-block;margin-top:8px;padding:5px 8px;border-radius:8px;background:var(--surface-soft,#f5f9fb);font-size:.8rem}
+.ai-message-tools{display:flex;gap:12px;margin-top:8px;font-size:.75rem;opacity:.8}
+.ai-chat-expanded{position:fixed!important;inset:3vh 3vw!important;width:94vw!important;height:94vh!important;max-width:none!important;z-index:1000!important}
+.ai-chat-expanded .ai-chat-messages{max-height:none!important;flex:1;min-height:0}
+.ai-chat-collapsed .ai-chat-messages,.ai-chat-collapsed .ai-attachment-preview,.ai-chat-collapsed .ai-chat-form,.ai-chat-collapsed .ai-chat-note,.ai-chat-collapsed progress{display:none!important}
+.ai-spinner{width:16px;height:16px;border:2px solid currentColor;border-left-color:transparent;border-radius:50%;display:inline-block;animation:ai-spin .7s linear infinite}
+@keyframes ai-spin{to{transform:rotate(360deg)}}
