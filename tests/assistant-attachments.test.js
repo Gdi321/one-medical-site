@@ -6,6 +6,7 @@ const content = buildAssistantMessageContent('حلل الصورة', [textFile, i
 assert.equal(content[0].type, 'text');
 assert.match(content[0].text, /محتوى الملف: notes.txt/);
 assert.match(content[0].text, /معلومة مهمة/);
+assert.ok(content[0].text.length <= 12000);
 assert.equal(content[1].type, 'image_url');
 assert.equal(content[1].image_url.url, image.dataUrl);
 const history = limitAssistantHistoryImages([
