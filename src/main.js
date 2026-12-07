@@ -1179,7 +1179,7 @@ async function onAssistantSubmit(event) {
   const attachments = assistantAttachments.admin.slice();
   const contentParts = buildAssistantMessageContent(message, attachments);
   if (!contentParts.length) return;
-  const apiContent = contentParts.length === 1 && contentParts[0].type === 'text' ? contentParts[0].text : contentParts;
+  const apiContent = attachments.length ? contentParts : message;
   const button = form.querySelector('button[type="submit"]');
   thread.push({ role: 'user', content: message || (attachments.some((file) => file.kind === 'image') ? 'صورة مرفقة' : 'ملف مرفق'), apiContent, attachments });
   assistantAttachments.admin = [];
