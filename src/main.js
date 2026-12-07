@@ -563,6 +563,52 @@ async function onSiteClick(e) {
   }
   if (action === 'notifications-toggle') await toggleBrowserNotifications(button);
   if (action === 'auth-open') openAuth();
+  if (action === 'account-settings-open') await renderAccountSettings();
+  if (action === 'account-settings-back') await openAuth();
+  if (action === 'account-settings-save') {
+    button.disabled = true;
+    try {
+      const fullName = document.querySelector('#account-full-name')?.value.trim() || '';
+      const phone = document.querySelector('#account-phone')?.value.replace(/\\D/g, '') || '';
+      const organizationName = document.querySelector('#account-organization-name')?.value.trim() || '';
+      const organizationType = document.querySelector('#account-organization-type')?.value || '';
+      if (!fullName || fullName.length > 120) throw new Error('اكتب اسمًا صحيحًا لا يتجاوز 120 حرفًا.');
+      if (phone && !/^\\d{8,30}$/.test(phone)) throw new Error('رقم الهاتف غير صحيح.');
+      if (!['','pharmacy','distributor'].includes(organizationType)) throw new Error('نوع المنشأة غير صحيح.');
+      let avatarPath = profile?.avatar_path || null;
+      const file = document.querySelector('#account-avatar')?.files?.[0];
+      if (file) {
+        if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) throw new Error('اختر صورة JPG أو PNG أو WebP بحجم أقصى 4MB.');
+        const ext = ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'})[file.type];
+        const nextPath = session.user.id + '/' + crypto.randomUUID() + '.' + ext;
+        const { error: uploadError } = await supabase.storage.from('profile-avatars').upload(nextPath, file, { contentType:file.type, upsert:false, cacheControl:'3600' });
+        if (uploadError) throw uploadError;
+        avatarPath = nextPath;
+      }
+      const { error } = await supabase.from('profiles').update({ full_name:fullName, phone:phone || null, organization_name:organizationName || null, organization_type:organizationType, avatar_path:avatarPath }).eq('id',session.user.id);
+      if (error) { if (file && avatarPath) await supabase.storage.from('profile-avatars').remove([avatarPath]); throw error; }
+      const oldAvatar = profile?.avatar_path;
+      profile = await getProfile(session.user.id);
+      if (file && oldAvatar && oldAvatar !== profile.avatar_path) await supabase.storage.from('profile-avatars').remove([oldAvatar]).catch(()=>{});
+      showToast('تم حفظ إعدادات الحساب بنجاح.');
+      await renderCustomerAccount();
+    } catch (error) { showToast(error.message || 'تعذر حفظ إعدادات الحساب.', 'error'); button.disabled = false; }
+  }
+  if (action === 'account-password-change') {
+    button.disabled = true;
+    try {
+      const password = document.querySelector('#account-new-password')?.value || '';
+      const confirm = document.querySelector('#account-confirm-password')?.value || '';
+      if (password.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف.');
+      if (password !== confirm) throw new Error('تأكيد كلمة المرور غير مطابق.');
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      document.querySelector('#account-new-password').value = '';
+      document.querySelector('#account-confirm-password').value = '';
+      showToast('تم تحديث كلمة المرور.');
+    } catch (error) { showToast(error.message || 'تعذر تحديث كلمة المرور.', 'error'); }
+    finally { button.disabled = false; }
+  }
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
   if (action === 'oauth-signin') {
@@ -676,7 +722,7 @@ async function openAuth() {
     document.querySelector('.social-auth-actions').hidden = true;
     if (!profile) { try { profile = await getProfile(session.user.id); } catch { profile = null; } }
     if (['owner','staff'].includes(profile?.role)) {
-      document.querySelector('#auth-form').innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-ghost full-button" data-action="admin-open">فتح لوحة الإدارة</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+      document.querySelector('#auth-form').innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-soft full-button" data-action="account-settings-open">إعدادات الحساب</button><button class="button button-ghost full-button" data-action="admin-open">فتح لوحة الإدارة</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
       mountNotificationToggle();
       document.querySelector('.auth-tabs').hidden = true;
       document.querySelector('.reset-link').hidden = true;
@@ -714,11 +760,48 @@ async function renderCustomerAccount() {
     const requests = await listStaffAccessRequests(session.user.id);
     const latest = requests[0];
     const requestLabel = latest?.status === 'pending' ? 'طلب الانضمام قيد مراجعة المالك' : latest?.status === 'approved' ? 'تمت الموافقة على طلب الانضمام' : latest?.status === 'rejected' ? 'تم رفض الطلب السابق، ويمكنك التقديم مجددًا' : 'لم ترسل طلب انضمام للفريق بعد';
-    form.innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile?.full_name || 'بك')}</h3><p>${esc(session.user.email || profile?.phone || '')}</p><button class="button button-ghost full-button" data-action="my-orders">متابعة طلباتي</button><p class="fine-print">${requestLabel}</p><button class="button button-soft full-button" data-action="staff-request-open">${latest?.status === 'pending' ? 'عرض حالة طلب الانضمام' : 'طلب الانضمام لفريق العمل'}</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+    form.innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile?.full_name || 'بك')}</h3><p>${esc(session.user.email || profile?.phone || '')}</p><button class="button button-soft full-button" data-action="account-settings-open">إعدادات الحساب</button><button class="button button-ghost full-button" data-action="my-orders">متابعة طلباتي</button><p class="fine-print">${requestLabel}</p><button class="button button-soft full-button" data-action="staff-request-open">${latest?.status === 'pending' ? 'عرض حالة طلب الانضمام' : 'طلب الانضمام لفريق العمل'}</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
   } catch (error) {
     form.innerHTML = `<div class="signed-in"><h3>تعذر تحميل الحساب</h3><p>${esc(error.message)}</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
   }
 }
+
+async function renderAccountSettings() {
+  const form = document.querySelector('#auth-form');
+  if (!session?.user?.id || !profile) { showToast('سجّل الدخول أولًا لفتح إعدادات الحساب.', 'error'); return; }
+  document.querySelector('.social-auth-actions').hidden = true;
+  document.querySelector('.auth-tabs').hidden = true;
+  document.querySelector('.reset-link').hidden = true;
+  let avatarUrl = '';
+  if (profile.avatar_path) {
+    const { data } = await supabase.storage.from('profile-avatars').createSignedUrl(profile.avatar_path, 3600);
+    avatarUrl = data?.signedUrl || '';
+  }
+  form.innerHTML = `
+    <div class="account-settings-view">
+      <button type="button" class="text-link" data-action="account-settings-back">← الرجوع للحساب</button>
+      <div class="account-settings-heading"><span class="profile-avatar">${avatarUrl ? `<img src="${esc(avatarUrl)}" alt="الصورة الشخصية">` : 'م'}</span><div><h3>إعدادات الحساب</h3><p>${esc(session.user.email || profile.phone || '')}</p></div></div>
+      <div class="field"><label for="account-avatar">الصورة الشخصية</label><input id="account-avatar" type="file" accept="image/jpeg,image/png,image/webp"><small class="fine-print">JPG أو PNG أو WebP — حتى 4MB</small></div>
+      <div class="field"><label for="account-full-name">الاسم بالكامل</label><input id="account-full-name" maxlength="120" value="${esc(profile.full_name || '')}" required></div>
+      <div class="field"><label for="account-phone">رقم الهاتف</label><input id="account-phone" type="tel" inputmode="numeric" maxlength="30" value="${esc(profile.phone || '')}"></div>
+      <div class="field"><label for="account-organization-type">نوع المنشأة</label><select id="account-organization-type"><option value="" ${!profile.organization_type ? 'selected' : ''}>غير محدد</option><option value="pharmacy" ${profile.organization_type === 'pharmacy' ? 'selected' : ''}>صيدلية</option><option value="distributor" ${profile.organization_type === 'distributor' ? 'selected' : ''}>موزع</option></select></div>
+      <div class="field"><label for="account-organization-name">اسم المنشأة</label><input id="account-organization-name" maxlength="120" value="${esc(profile.organization_name || '')}"></div>
+      <button type="button" class="button button-primary full-button" data-action="account-settings-save">حفظ التغييرات</button>
+      <div class="account-password-panel"><h4>تغيير كلمة المرور</h4><div class="field"><label for="account-new-password">كلمة المرور الجديدة</label><input id="account-new-password" type="password" minlength="8" autocomplete="new-password"></div><div class="field"><label for="account-confirm-password">تأكيد كلمة المرور</label><input id="account-confirm-password" type="password" minlength="8" autocomplete="new-password"></div><button type="button" class="button button-soft full-button" data-action="account-password-change">تحديث كلمة المرور</button></div>
+      <p class="fine-print">لا يمكنك تغيير دور الحساب أو صلاحياته أو حالة اعتماده من هذه الصفحة.</p>
+    </div>`;
+  const avatarInput = form.querySelector('#account-avatar');
+  avatarInput?.addEventListener('change', () => {
+    const file = avatarInput.files?.[0];
+    if (!file) return;
+    const headingAvatar = form.querySelector('.account-settings-heading .profile-avatar');
+    if (headingAvatar) {
+      const url = URL.createObjectURL(file);
+      headingAvatar.innerHTML = '<img src="' + esc(url) + '" alt="معاينة الصورة الشخصية">';
+    }
+  });
+}
+
 function subscribeToCustomerOrderUpdates() {
   if (!session?.user?.id || customerOrdersChannel) return;
   customerOrdersChannel = supabase.channel('one-medical-customer-orders')
