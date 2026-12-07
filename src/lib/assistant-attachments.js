@@ -63,11 +63,27 @@ export async function prepareAssistantAttachments(files = []) {
 
 export function buildAssistantMessageContent(message, attachments = []) {
   const textFiles = attachments.filter((item) => item.kind === 'text')
-    .map((item) => '\\n\\n[محتوى الملف: ' + item.name + ']\\n' + item.text + '\\n[نهاية الملف]');
+    .map((item) => '\n\n[محتوى الملف: ' + item.name + ']\n' + item.text + '\n[نهاية الملف]');
   const text = [String(message || '').trim(), ...textFiles].filter(Boolean).join('');
   const images = attachments.filter((item) => item.kind === 'image').slice(0, 2);
   return [
     ...(text ? [{ type: 'text', text }] : []),
     ...images.map((item) => ({ type: 'image_url', image_url: { url: item.dataUrl, detail: 'auto' } })),
   ];
+}
+
+export function limitAssistantHistoryImages(messages = [], maxImages = 2) {
+  const result = messages.map((message) => ({ ...message }));
+  let remaining = Math.max(0, Math.min(2, Number(maxImages) || 0));
+  for (let index = result.length - 1; index >= 0; index -= 1) {
+    const message = result[index];
+    if (!Array.isArray(message.content)) continue;
+    message.content = message.content.filter((part) => {
+      if (part?.type !== 'image_url') return true;
+      if (remaining <= 0) return false;
+      remaining -= 1;
+      return true;
+    });
+  }
+  return result.filter((message) => typeof message.content === 'string' || (Array.isArray(message.content) && message.content.length > 0));
 }
