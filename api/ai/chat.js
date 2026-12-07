@@ -689,6 +689,13 @@ const TRANSIENT_PROVIDER_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 export function providerCandidates(payload) {
   const isAdminRequest = !Array.isArray(payload.models);
   const primary = Array.isArray(payload.models) ? payload.models : [payload.model || MODEL];
+  const hasImageInput = (payload.messages || []).some((message) => Array.isArray(message.content) && message.content.some((part) => part?.type === 'image_url'));
+  if (hasImageInput) {
+    const visionFallbacks = ['openrouter/free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
+    return [...new Set([...primary, ...visionFallbacks])]
+      .filter((value) => value === 'openrouter/free' || value.endsWith(':free'))
+      .slice(0, 3);
+  }
   const configuredFallbacks = ((isAdminRequest ? process.env.AI_ADMIN_FALLBACK_MODELS : process.env.AI_FALLBACK_MODELS) || '')
     .split(',').map((value) => value.trim())
     .filter((value) => value === 'openrouter/free' || value.endsWith(':free'));
@@ -747,8 +754,9 @@ function extractText(result) {
 }
 
 async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
+  const hasImageInput = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part?.type === 'image_url'));
   const repairResponse = await requestOpenRouter({
-      model: MODEL,
+      model: hasImageInput ? 'openrouter/free' : MODEL,
       response_format: { type: 'json_object' },
       temperature: 0,
       max_tokens: 2000,
