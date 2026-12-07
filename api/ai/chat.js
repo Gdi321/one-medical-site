@@ -845,7 +845,7 @@ export default async function handler(request, response) {
       adminAccess = access;
       if (!access.ok) return send(response, access.status, { error: 'مش مسموح للحساب ده يستخدم مساعد الإدارة.' });
       adminActor = { id: access.id, role: access.role };
-      const conversationText = messages.filter((message) => message.role === 'user').slice(-4).map((message) => message.content).join('\n');
+      const conversationText = messages.filter((message) => message.role === 'user').slice(-4).map((message) => message.text).join('\n');
       const intent = parseAdminIntent(conversationText);
       if (isSelfPromotionRequest(messages.at(-1).text)) {
         const answer = access.role === 'owner'
