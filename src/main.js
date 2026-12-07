@@ -587,8 +587,22 @@ async function onSiteClick(e) {
         if (uploadError) throw uploadError;
         avatarPath = nextPath;
       }
-      const { error } = await supabase.from('profiles').update({ full_name:fullName, phone:phone || null, organization_name:organizationName || null, organization_type:organizationType, avatar_path:avatarPath }).eq('id',session.user.id);
-      if (error) { if (file && avatarPath) await supabase.storage.from('profile-avatars').remove([avatarPath]); throw error; }
+      let profileUpdateError = null;
+      if (profile?.role === 'customer' && !profile.business_verified) {
+        if (!/^01[0125]\\d{8}$/.test(phone) || !['pharmacy','distributor'].includes(organizationType)) throw new Error('الحساب غير المعتمد يحتاج رقم هاتف مصريًا من 11 رقمًا ونوع منشأة صحيحًا.');
+        const { error: completionError } = await supabase.rpc('complete_customer_profile', {
+          p_full_name: fullName, p_phone: phone, p_organization_name: organizationName, p_organization_type: organizationType,
+        });
+        profileUpdateError = completionError;
+        if (!profileUpdateError) {
+          const { error: avatarError } = await supabase.from('profiles').update({ avatar_path:avatarPath }).eq('id',session.user.id);
+          profileUpdateError = avatarError;
+        }
+      } else {
+        const { error } = await supabase.from('profiles').update({ full_name:fullName, phone:phone || null, organization_name:organizationName || null, organization_type:organizationType, avatar_path:avatarPath }).eq('id',session.user.id);
+        profileUpdateError = error;
+      }
+      if (profileUpdateError) { if (file && avatarPath) await supabase.storage.from('profile-avatars').remove([avatarPath]); throw profileUpdateError; }
       const oldAvatar = profile?.avatar_path;
       profile = await getProfile(session.user.id);
       if (file && oldAvatar && oldAvatar !== profile.avatar_path) await supabase.storage.from('profile-avatars').remove([oldAvatar]).catch(()=>{});
