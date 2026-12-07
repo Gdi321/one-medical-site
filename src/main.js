@@ -17,6 +17,7 @@ import { canAccessAdminRoute } from './lib/route-access.js';
 import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from './lib/realtime-recovery.js';
 import { mountProductReviews, listAdminProductReviews, setProductReviewPublished } from './lib/product-reviews.js';
 import { buildPdfKnowledgeRecords } from './lib/assistant-pdf-knowledge.js';
+import { prepareAssistantAttachments, buildAssistantMessageContent } from './lib/assistant-attachments.js';
 
 const BROWSER_NOTIFICATION_PREF = 'one-medical-browser-notifications';
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
@@ -106,6 +107,7 @@ let searchTimer = 0;
 let authMode = 'login';
 let assistantSubmitInstalled = false;
 const assistantMessages = { admin: [], customer: [] };
+const assistantAttachments = { admin: [], customer: [] };
 let adminTab = 'orders';
 let profile = null;
 let activeAdminProducts = [];
@@ -1076,18 +1078,17 @@ function installAssistantSubmitHandler() {
 
 function assistantPanelMarkup() {
   return `<section class="ai-chat" aria-label="مساعد الإدارة">
-    <div class="ai-chat-messages" id="admin-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بك في مساعد الإدارة. اطلب التعديل الذي تحتاجه، وسأعرضه عليك للمراجعة والموافقة قبل التنفيذ.</div></div>
+    <div class="ai-chat-head"><b>مساعد One Medical</b><div><button type="button" class="ai-tool-button" data-action="ai-collapse-toggle" aria-label="تصغير المحادثة">−</button><button type="button" class="ai-tool-button" data-action="ai-expand-toggle" aria-label="تكبير المحادثة">⛶</button></div></div>
+    <div class="ai-chat-messages" id="admin-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بك في مساعد الإدارة. اطلب ما تحتاجه، وسأعرض أي تعديل إداري عليك للموافقة قبل التنفيذ.</div></div>
+    <div class="ai-attachment-preview" id="admin-ai-attachment-preview" hidden></div>
     <form class="ai-chat-form" data-ai-form data-ai-mode="admin">
-      <input name="message" type="text" maxlength="1200" required autocomplete="off" placeholder="اكتب طلبك الإداري هنا..." aria-label="رسالتك">
-      <button class="button button-primary" type="submit">إرسال</button>
+      <label class="ai-tool-button ai-attach-label" aria-label="إرفاق ملف"><input id="admin-ai-pdf" type="file" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.txt,.md,.csv,.json,.log" hidden>📎</label>
+      <input name="message" type="text" maxlength="1200" autocomplete="off" placeholder="اكتب رسالتك..." aria-label="رسالتك">
+      <button class="ai-tool-button" type="button" data-action="ai-voice" aria-label="إملاء صوتي">🎙</button>
+      <button class="ai-send-button" type="submit" aria-label="إرسال الرسالة">➤</button>
     </form>
-    ${profile?.role === 'owner' ? `<div class="ai-pdf-learning">
-      <label>رفع PDF للتعلّم والحفظ<input id="admin-ai-pdf" type="file" accept="application/pdf,.pdf"></label>
-      <small>سيُحفظ النص والمنتجات المستخرجة في ذاكرة الإدارة داخل Supabase. لا تتم إضافة منتجات أو تعديل أسعار أو مخزون من الملف.</small>
-      <progress id="admin-ai-pdf-progress" max="1" value="0" hidden></progress>
-      <p id="admin-ai-pdf-status" role="status"></p>
-    </div>` : ''}
-    <p class="ai-chat-note">كل إجراء يحتاج موافقتك أولًا، ويتم التحقق من صلاحيات حسابك عند التنفيذ.</p>
+    <progress id="admin-ai-pdf-progress" max="1" value="0" hidden></progress><p id="admin-ai-pdf-status" class="ai-chat-note" role="status"></p>
+    <p class="ai-chat-note">كل إجراء إداري يحتاج موافقتك. مساعد ذكاء اصطناعي، وقد يخطئ؛ يُرجى مراجعة المعلومات المهمة.</p>
   </section>`;
 }
 
@@ -1105,8 +1106,11 @@ function renderAssistantThread(mode = 'admin') {
           '<li><a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(source.title || source.url) + '</a></li>'
         ).join('') + '</ul></div>'
       : '';
+    const attachments = Array.isArray(item.attachments) ? item.attachments : [];
+    const attachmentMarkup = attachments.map((file) => file.kind === 'image' ? '<img class="ai-message-image" src="' + esc(file.dataUrl) + '" alt="صورة مرفقة">' : '<span class="ai-message-file">📄 ' + esc(file.name) + '</span>').join('');
+    const tools = item.role === 'assistant' && !item.pending ? '<div class="ai-message-tools"><button type="button" data-action="ai-copy" data-message-index="' + index + '">نسخ</button><button type="button" data-action="ai-speak" data-message-index="' + index + '">استمع</button></div>' : '';
     return '<div class="ai-message ' + (item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant') + '">' +
-      esc(String(item.content || '').replace(/\[([^\]]+)\]\(https?:\/\/[^)\s]+\)/g, '$1')) + sourceMarkup +
+      esc(String(item.content || '').replace(/\[([^\]]+)\]\(https?:\/\/[^)\s]+\)/g, '$1')) + attachmentMarkup + sourceMarkup + tools +
       (mode === 'admin' && item.action ? '<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>' +
         esc(item.action.summary || 'تعديل في لوحة الإدارة') + '</p>' +
         '<details><summary>تفاصيل التعديل</summary><pre>' + esc(JSON.stringify(item.action.payload, null, 2)) +
@@ -1127,13 +1131,18 @@ async function onAssistantSubmit(event) {
   const thread = assistantMessages[mode];
   const input = form.elements.message;
   const message = String(input.value || '').trim();
-  if (!message) return;
+  const attachments = assistantAttachments.admin.slice();
+  const contentParts = buildAssistantMessageContent(message, attachments);
+  if (!contentParts.length) return;
+  const apiContent = contentParts.length === 1 && contentParts[0].type === 'text' ? contentParts[0].text : contentParts;
   const button = form.querySelector('button[type="submit"]');
-  thread.push({ role: 'user', content: message });
+  thread.push({ role: 'user', content: message || (attachments.some((file) => file.kind === 'image') ? 'صورة مرفقة' : 'ملف مرفق'), apiContent, attachments });
+  assistantAttachments.admin = [];
+  renderAssistantAttachmentPreview('admin');
   assistantMessages[mode] = thread.slice(-8);
   input.value = '';
   button.disabled = true;
-  button.textContent = 'جاري التفكير...';
+  button.innerHTML = '<span class="ai-spinner" aria-hidden="true"></span>';
   assistantMessages[mode].push({ role: 'assistant', content: 'جاري التفكير...', pending: true });
   renderAssistantThread(mode);
   try {
@@ -1151,7 +1160,7 @@ async function onAssistantSubmit(event) {
     }
     const requestMessages = assistantMessages[mode]
       .filter((item) => !item.pending)
-      .map(({ role, content }) => ({ role, content }));
+      .map((item) => ({ role: item.role, content: item.apiContent || item.content }));
     const sendAssistantRequest = (streaming = true) => fetch('/api/ai/chat', {
       method: 'POST',
       headers,
@@ -1235,7 +1244,7 @@ async function onAssistantSubmit(event) {
     if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
     renderAssistantThread(mode);
     button.disabled = false;
-    button.textContent = 'إرسال';
+    button.innerHTML = '➤';
     input.focus();
   }
 }
@@ -1249,6 +1258,13 @@ async function renderAdminAssistantPanel() {
   pdfInput?.addEventListener('change', async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      try { assistantAttachments.admin.push(...await prepareAssistantAttachments([file])); renderAssistantAttachmentPreview('admin', panel); }
+      catch (error) { showToast(error.message || 'تعذر تجهيز المرفق.', 'error'); }
+      finally { event.target.value = ''; }
+      return;
+    }
     const status = panel.querySelector('#admin-ai-pdf-status');
     const progress = panel.querySelector('#admin-ai-pdf-progress');
     event.target.disabled = true;
