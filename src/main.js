@@ -15,9 +15,11 @@ import {
 import { isActiveDiscount, pharmacyDeliveryFee } from './lib/business-rules.js';
 import { canAccessAdminRoute } from './lib/route-access.js';
 import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from './lib/realtime-recovery.js';
-import { mountProductReviews } from './lib/product-reviews.js';
+import { mountProductReviews, listAdminProductReviews, setProductReviewPublished } from './lib/product-reviews.js';
 import { buildPdfKnowledgeRecords } from './lib/assistant-pdf-knowledge.js';
+import { prepareAssistantAttachments, buildAssistantMessageContent, limitAssistantHistoryImages } from './lib/assistant-attachments.js';
 
+const BROWSER_NOTIFICATION_PREF = 'one-medical-browser-notifications';
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 let turnstileWidgetId = null;
 let turnstileScriptPromise = null;
@@ -105,6 +107,7 @@ let searchTimer = 0;
 let authMode = 'login';
 let assistantSubmitInstalled = false;
 const assistantMessages = { admin: [], customer: [] };
+const assistantAttachments = { admin: [], customer: [] };
 let adminTab = 'orders';
 let profile = null;
 let activeAdminProducts = [];
@@ -141,6 +144,56 @@ function readCart() {
 function persistCart() { localStorage.setItem('medical-cart', JSON.stringify(cart)); updateCartCount(); }
 function readFavoriteProductIds() { try { const value = JSON.parse(localStorage.getItem('one-medical-favorites') || '[]'); return new Set(Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []); } catch { return new Set(); } }
 function persistFavoriteProductIds() { localStorage.setItem('one-medical-favorites', JSON.stringify([...favoriteProductIds])); }
+function browserNotificationsEnabled() {
+  return typeof window !== 'undefined' && 'Notification' in window
+    && Notification.permission === 'granted'
+    && localStorage.getItem(BROWSER_NOTIFICATION_PREF) === 'true';
+}
+function notificationToggleMarkup() {
+  if (!('Notification' in window)) return '<p class="fine-print">إشعارات المتصفح غير مدعومة على هذا الجهاز.</p>';
+  const enabled = browserNotificationsEnabled();
+  return `<div class="notification-preference"><button type="button" class="button button-soft full-button" data-action="notifications-toggle" aria-pressed="${enabled}">${enabled ? 'إيقاف إشعارات الطلبات' : 'تفعيل إشعارات الطلبات'}</button><small class="fine-print">تظهر التنبيهات عند وصول تحديث جديد أثناء فتح الموقع في المتصفح.</small></div>`;
+}
+function mountNotificationToggle() {
+  const account = document.querySelector('#auth-form .signed-in');
+  if (account && !account.querySelector('[data-action="notifications-toggle"]')) {
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = notificationToggleMarkup();
+    if (wrapper.firstElementChild) account.append(wrapper.firstElementChild);
+  }
+}
+function sendBrowserNotification(title, body, tag) {
+  if (!browserNotificationsEnabled() || document.visibilityState !== 'hidden') return;
+  try {
+    const notification = new Notification(title, { body, tag, icon: '/images/one-medical-logo.jpg', lang: 'ar' });
+    notification.onclick = () => { window.focus(); notification.close(); };
+  } catch { /* Optional browser notification; in-page toasts remain available. */ }
+}
+async function toggleBrowserNotifications(button) {
+  if (!('Notification' in window)) { showToast('إشعارات المتصفح غير مدعومة على هذا الجهاز.', 'error'); return; }
+  if (browserNotificationsEnabled()) {
+    localStorage.setItem(BROWSER_NOTIFICATION_PREF, 'false');
+    showToast('تم إيقاف إشعارات المتصفح.');
+  } else {
+    if (Notification.permission === 'denied') {
+      showToast('إشعارات الموقع محظورة من إعدادات المتصفح. اسمح بها أولًا ثم حاول مرة أخرى.', 'error');
+      return;
+    }
+    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (permission !== 'granted') {
+      localStorage.setItem(BROWSER_NOTIFICATION_PREF, 'false');
+      showToast('لم يتم منح إذن الإشعارات.', 'error');
+      return;
+    }
+    localStorage.setItem(BROWSER_NOTIFICATION_PREF, 'true');
+    showToast('تم تفعيل إشعارات الطلبات أثناء فتح الموقع.');
+  }
+  if (button) {
+    const enabled = browserNotificationsEnabled();
+    button.textContent = enabled ? 'إيقاف إشعارات الطلبات' : 'تفعيل إشعارات الطلبات';
+    button.setAttribute('aria-pressed', String(enabled));
+  }
+}
 function showToast(message, tone = 'ok') {
   toastEl.textContent = message;
   toastEl.dataset.tone = tone;
@@ -510,7 +563,68 @@ async function onSiteClick(e) {
     if (widget) { widget.hidden = true; widget.setAttribute('aria-hidden', 'true'); }
     document.querySelector('[data-action="customer-chat-open"]')?.setAttribute('aria-expanded', 'false');
   }
+  if (action === 'notifications-toggle') await toggleBrowserNotifications(button);
   if (action === 'auth-open') openAuth();
+  if (action === 'account-settings-open') await renderAccountSettings();
+  if (action === 'account-settings-back') await openAuth();
+  if (action === 'account-settings-save') {
+    button.disabled = true;
+    try {
+      const fullName = document.querySelector('#account-full-name')?.value.trim() || '';
+      const phone = document.querySelector('#account-phone')?.value.replace(/\D/g, '') || '';
+      const organizationName = document.querySelector('#account-organization-name')?.value.trim() || '';
+      const organizationType = document.querySelector('#account-organization-type')?.value || '';
+      if (!fullName || fullName.length > 120) throw new Error('اكتب اسمًا صحيحًا لا يتجاوز 120 حرفًا.');
+      if (phone && !/^\d{8,30}$/.test(phone)) throw new Error('رقم الهاتف غير صحيح.');
+      if (!['','pharmacy','distributor'].includes(organizationType)) throw new Error('نوع المنشأة غير صحيح.');
+      let avatarPath = profile?.avatar_path || null;
+      const file = document.querySelector('#account-avatar')?.files?.[0];
+      if (file) {
+        if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) throw new Error('اختر صورة JPG أو PNG أو WebP بحجم أقصى 4MB.');
+        const ext = ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'})[file.type];
+        const nextPath = session.user.id + '/' + crypto.randomUUID() + '.' + ext;
+        const { error: uploadError } = await supabase.storage.from('profile-avatars').upload(nextPath, file, { contentType:file.type, upsert:false, cacheControl:'3600' });
+        if (uploadError) throw uploadError;
+        avatarPath = nextPath;
+      }
+      let profileUpdateError = null;
+      if (profile?.role === 'customer' && !profile.business_verified) {
+        if (!/^01[0125]\d{8}$/.test(phone) || !['pharmacy','distributor'].includes(organizationType)) throw new Error('الحساب غير المعتمد يحتاج رقم هاتف مصريًا من 11 رقمًا ونوع منشأة صحيحًا.');
+        const { error: completionError } = await supabase.rpc('complete_customer_profile', {
+          p_full_name: fullName, p_phone: phone, p_organization_name: organizationName, p_organization_type: organizationType,
+        });
+        profileUpdateError = completionError;
+        if (!profileUpdateError) {
+          const { error: avatarError } = await supabase.from('profiles').update({ avatar_path:avatarPath }).eq('id',session.user.id);
+          profileUpdateError = avatarError;
+        }
+      } else {
+        const { error } = await supabase.from('profiles').update({ full_name:fullName, phone:phone || null, organization_name:organizationName || null, organization_type:organizationType, avatar_path:avatarPath }).eq('id',session.user.id);
+        profileUpdateError = error;
+      }
+      if (profileUpdateError) { if (file && avatarPath) await supabase.storage.from('profile-avatars').remove([avatarPath]); throw profileUpdateError; }
+      const oldAvatar = profile?.avatar_path;
+      profile = await getProfile(session.user.id);
+      if (file && oldAvatar && oldAvatar !== profile.avatar_path) await supabase.storage.from('profile-avatars').remove([oldAvatar]).catch(()=>{});
+      showToast('تم حفظ إعدادات الحساب بنجاح.');
+      await openAuth();
+    } catch (error) { showToast(error.message || 'تعذر حفظ إعدادات الحساب.', 'error'); button.disabled = false; }
+  }
+  if (action === 'account-password-change') {
+    button.disabled = true;
+    try {
+      const password = document.querySelector('#account-new-password')?.value || '';
+      const confirm = document.querySelector('#account-confirm-password')?.value || '';
+      if (password.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف.');
+      if (password !== confirm) throw new Error('تأكيد كلمة المرور غير مطابق.');
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      document.querySelector('#account-new-password').value = '';
+      document.querySelector('#account-confirm-password').value = '';
+      showToast('تم تحديث كلمة المرور.');
+    } catch (error) { showToast(error.message || 'تعذر تحديث كلمة المرور.', 'error'); }
+    finally { button.disabled = false; }
+  }
   if (action === 'auth-close') document.querySelector('#auth-dialog').close();
   if (action === 'auth-mode') setAuthMode(button.dataset.mode);
   if (action === 'oauth-signin') {
@@ -624,12 +738,14 @@ async function openAuth() {
     document.querySelector('.social-auth-actions').hidden = true;
     if (!profile) { try { profile = await getProfile(session.user.id); } catch { profile = null; } }
     if (['owner','staff'].includes(profile?.role)) {
-      document.querySelector('#auth-form').innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-ghost full-button" data-action="admin-open">فتح لوحة الإدارة</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+      document.querySelector('#auth-form').innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile.full_name || 'بك')}</h3><p>${esc(session.user.email || '')}</p><button class="button button-soft full-button" data-action="account-settings-open">إعدادات الحساب</button><button class="button button-ghost full-button" data-action="admin-open">فتح لوحة الإدارة</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+      mountNotificationToggle();
       document.querySelector('.auth-tabs').hidden = true;
       document.querySelector('.reset-link').hidden = true;
       return;
     }
     await renderCustomerAccount();
+    mountNotificationToggle();
     return;
   }
   document.querySelector('.social-auth-actions').hidden = false;
@@ -646,10 +762,11 @@ async function renderCustomerAccount() {
     const meta = session?.user?.user_metadata || {};
     const needsDetails = !profile.phone || !['pharmacy','distributor'].includes(profile.organization_type);
     if (needsDetails) {
-      form.innerHTML = `<div class="signed-in"><span class="profile-avatar">${meta.avatar_url || meta.picture ? `<img src="${esc(meta.avatar_url || meta.picture)}" alt="" referrerpolicy="no-referrer">` : 'م'}</span><h3>استكمال بيانات الحساب</h3><p>${esc(session?.user?.email || '')}</p></div><div class="field"><label for="onboard-full-name">الاسم بالكامل</label><input id="onboard-full-name" maxlength="120" value="${esc(profile.full_name || meta.full_name || meta.name || '')}" required></div><div class="field"><label for="onboard-phone">رقم الهاتف (11 رقمًا)</label><input id="onboard-phone" type="tel" inputmode="numeric" maxlength="11" value="${esc(profile.phone || '')}" required></div><div class="field"><label for="onboard-organization">اسم المنشأة</label><input id="onboard-organization" maxlength="120" value="${esc(profile.organization_name || '')}"></div><div class="field"><label for="onboard-organization-type">نوع المنشأة</label><select id="onboard-organization-type" required><option value="">اختر النوع</option><option value="pharmacy" ${profile.organization_type === 'pharmacy' ? 'selected' : ''}>صيدلية</option><option value="distributor" ${profile.organization_type === 'distributor' ? 'selected' : ''}>موزع</option></select></div><button type="button" class="button button-primary full-button" data-action="customer-onboarding-submit">حفظ البيانات وإرسالها للمراجعة</button><p class="fine-print">لن يتم تفعيل الحساب أو اعتماد المنشأة إلا بعد مراجعة إدارة One Medical.</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button>`;
+      form.innerHTML = `<div class="signed-in"><span class="profile-avatar">${meta.avatar_url || meta.picture ? `<img src="${esc(meta.avatar_url || meta.picture)}" alt="" referrerpolicy="no-referrer">` : 'م'}</span><h3>استكمال بيانات الحساب</h3><p>${esc(session?.user?.email || '')}</p><button type="button" class="button button-soft full-button" data-action="account-settings-open">إعدادات الحساب</button></div><div class="field"><label for="onboard-full-name">الاسم بالكامل</label><input id="onboard-full-name" maxlength="120" value="${esc(profile.full_name || meta.full_name || meta.name || '')}" required></div><div class="field"><label for="onboard-phone">رقم الهاتف (11 رقمًا)</label><input id="onboard-phone" type="tel" inputmode="numeric" maxlength="11" value="${esc(profile.phone || '')}" required></div><div class="field"><label for="onboard-organization">اسم المنشأة</label><input id="onboard-organization" maxlength="120" value="${esc(profile.organization_name || '')}"></div><div class="field"><label for="onboard-organization-type">نوع المنشأة</label><select id="onboard-organization-type" required><option value="">اختر النوع</option><option value="pharmacy" ${profile.organization_type === 'pharmacy' ? 'selected' : ''}>صيدلية</option><option value="distributor" ${profile.organization_type === 'distributor' ? 'selected' : ''}>موزع</option></select></div><button type="button" class="button button-primary full-button" data-action="customer-onboarding-submit">حفظ البيانات وإرسالها للمراجعة</button><p class="fine-print">لن يتم تفعيل الحساب أو اعتماد المنشأة إلا بعد مراجعة إدارة One Medical.</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button>`;
     } else {
-      form.innerHTML = `<div class="signed-in"><span class="profile-avatar">${meta.avatar_url || meta.picture ? `<img src="${esc(meta.avatar_url || meta.picture)}" alt="" referrerpolicy="no-referrer">` : 'م'}</span><h3>حسابك قيد المراجعة</h3><p>${esc(session?.user?.email || profile.phone || '')}</p><p class="fine-print">استلمنا بيانات حسابك. ستتمكن من استخدام الحساب بعد موافقة إدارة One Medical.</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+      form.innerHTML = `<div class="signed-in"><span class="profile-avatar">${meta.avatar_url || meta.picture ? `<img src="${esc(meta.avatar_url || meta.picture)}" alt="" referrerpolicy="no-referrer">` : 'م'}</span><h3>حسابك قيد المراجعة</h3><p>${esc(session?.user?.email || profile.phone || '')}</p><p class="fine-print">استلمنا بيانات حسابك. ستتمكن من استخدام الحساب بعد موافقة إدارة One Medical.</p><button type="button" class="button button-soft full-button" data-action="account-settings-open">إعدادات الحساب</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
     }
+    mountNotificationToggle();
     return;
   }
   document.querySelector('.auth-tabs').hidden = true;
@@ -659,17 +776,59 @@ async function renderCustomerAccount() {
     const requests = await listStaffAccessRequests(session.user.id);
     const latest = requests[0];
     const requestLabel = latest?.status === 'pending' ? 'طلب الانضمام قيد مراجعة المالك' : latest?.status === 'approved' ? 'تمت الموافقة على طلب الانضمام' : latest?.status === 'rejected' ? 'تم رفض الطلب السابق، ويمكنك التقديم مجددًا' : 'لم ترسل طلب انضمام للفريق بعد';
-    form.innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile?.full_name || 'بك')}</h3><p>${esc(session.user.email || profile?.phone || '')}</p><button class="button button-ghost full-button" data-action="my-orders">متابعة طلباتي</button><p class="fine-print">${requestLabel}</p><button class="button button-soft full-button" data-action="staff-request-open">${latest?.status === 'pending' ? 'عرض حالة طلب الانضمام' : 'طلب الانضمام لفريق العمل'}</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
+    form.innerHTML = `<div class="signed-in"><span class="profile-avatar">م</span><h3>أهلًا ${esc(profile?.full_name || 'بك')}</h3><p>${esc(session.user.email || profile?.phone || '')}</p><button class="button button-soft full-button" data-action="account-settings-open">إعدادات الحساب</button><button class="button button-ghost full-button" data-action="my-orders">متابعة طلباتي</button><p class="fine-print">${requestLabel}</p><button class="button button-soft full-button" data-action="staff-request-open">${latest?.status === 'pending' ? 'عرض حالة طلب الانضمام' : 'طلب الانضمام لفريق العمل'}</button><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
   } catch (error) {
     form.innerHTML = `<div class="signed-in"><h3>تعذر تحميل الحساب</h3><p>${esc(error.message)}</p><button class="text-link" data-action="sign-out">تسجيل الخروج</button></div>`;
   }
-}function subscribeToCustomerOrderUpdates() {
+}
+
+async function renderAccountSettings() {
+  const form = document.querySelector('#auth-form');
+  if (!session?.user?.id || !profile) { showToast('سجّل الدخول أولًا لفتح إعدادات الحساب.', 'error'); return; }
+  document.querySelector('.social-auth-actions').hidden = true;
+  document.querySelector('.auth-tabs').hidden = true;
+  document.querySelector('.reset-link').hidden = true;
+  let avatarUrl = '';
+  if (profile.avatar_path) {
+    const { data } = await supabase.storage.from('profile-avatars').createSignedUrl(profile.avatar_path, 3600);
+    avatarUrl = data?.signedUrl || '';
+  }
+  form.innerHTML = `
+    <div class="account-settings-view">
+      <button type="button" class="text-link" data-action="account-settings-back">← الرجوع للحساب</button>
+      <div class="account-settings-heading"><span class="profile-avatar">${avatarUrl ? `<img src="${esc(avatarUrl)}" alt="الصورة الشخصية">` : 'م'}</span><div><h3>إعدادات الحساب</h3><p>${esc(session.user.email || profile.phone || '')}</p></div></div>
+      <div class="field"><label for="account-avatar">الصورة الشخصية</label><input id="account-avatar" type="file" accept="image/jpeg,image/png,image/webp"><small class="fine-print">JPG أو PNG أو WebP — حتى 4MB</small></div>
+      <div class="field"><label for="account-full-name">الاسم بالكامل</label><input id="account-full-name" maxlength="120" value="${esc(profile.full_name || '')}" required></div>
+      <div class="field"><label for="account-phone">رقم الهاتف</label><input id="account-phone" type="tel" inputmode="numeric" maxlength="30" value="${esc(profile.phone || '')}"></div>
+      <div class="field"><label for="account-organization-type">نوع المنشأة</label><select id="account-organization-type"><option value="" ${!profile.organization_type ? 'selected' : ''}>غير محدد</option><option value="pharmacy" ${profile.organization_type === 'pharmacy' ? 'selected' : ''}>صيدلية</option><option value="distributor" ${profile.organization_type === 'distributor' ? 'selected' : ''}>موزع</option></select></div>
+      <div class="field"><label for="account-organization-name">اسم المنشأة</label><input id="account-organization-name" maxlength="120" value="${esc(profile.organization_name || '')}"></div>
+      <button type="button" class="button button-primary full-button" data-action="account-settings-save">حفظ التغييرات</button>
+      <div class="account-password-panel"><h4>تغيير كلمة المرور</h4><div class="field"><label for="account-new-password">كلمة المرور الجديدة</label><input id="account-new-password" type="password" minlength="8" autocomplete="new-password"></div><div class="field"><label for="account-confirm-password">تأكيد كلمة المرور</label><input id="account-confirm-password" type="password" minlength="8" autocomplete="new-password"></div><button type="button" class="button button-soft full-button" data-action="account-password-change">تحديث كلمة المرور</button></div>
+      <p class="fine-print">لا يمكنك تغيير دور الحساب أو صلاحياته أو حالة اعتماده من هذه الصفحة.</p>
+    </div>`;
+  const avatarInput = form.querySelector('#account-avatar');
+  avatarInput?.addEventListener('change', () => {
+    const file = avatarInput.files?.[0];
+    if (!file) return;
+    const headingAvatar = form.querySelector('.account-settings-heading .profile-avatar');
+    if (headingAvatar) {
+      const url = URL.createObjectURL(file);
+      headingAvatar.innerHTML = '<img src="' + esc(url) + '" alt="معاينة الصورة الشخصية">';
+    }
+  });
+}
+
+function subscribeToCustomerOrderUpdates() {
   if (!session?.user?.id || customerOrdersChannel) return;
   customerOrdersChannel = supabase.channel('one-medical-customer-orders')
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `customer_id=eq.${session.user.id}` }, (payload) => {
       if (document.querySelector('.customer-orders')) void showCustomerOrders();
       const labels = {new:'جديد',reviewing:'قيد المراجعة',waiting_contact:'في انتظار التواصل',confirmed:'مؤكد',preparing:'قيد التجهيز',completed:'مكتمل',cancelled:'ملغي'};
-      if (payload.old?.status !== payload.new?.status && payload.new?.status) showToast(`تم تحديث حالة طلبك إلى: ${labels[payload.new.status] || payload.new.status}`);
+      if (payload.old?.status !== payload.new?.status && payload.new?.status) {
+        const statusLabel = labels[payload.new.status] || payload.new.status;
+        showToast(`تم تحديث حالة طلبك إلى: ${statusLabel}`);
+        sendBrowserNotification('تحديث حالة طلبك', `أصبحت حالة طلبك: ${statusLabel}`, `order-${payload.new.id}`);
+      }
     })
     .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { captureSafeLog('customer_order_realtime_unavailable'); console.warn('Live customer order updates unavailable:', status); } });
 }
@@ -902,19 +1061,20 @@ async function renderAdmin() {
 }
 function can(permission) { if (permission === 'users.manage') return profile?.role === 'owner'; if (permission === 'ai.access') return profile?.role === 'owner' || (profile?.role === 'staff' && (profile.staff_permissions || []).some((item) => ['products.manage','orders.manage','settings.manage'].includes(item))); return profile?.role === 'owner' || (profile?.staff_permissions || []).includes(permission); }
 function adminNav() {
-  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
+  const items = [['dashboard','ملخص الأداء','orders.manage'],['orders','الطلبات والتقارير','orders.manage'],['activity','سجل النشاط','orders.manage'],['products','المنتجات','products.manage'],['reviews','تقييمات المنتجات','products.manage'],['import','استيراد من PDF','products.manage'],['inventory','المخزون','products.manage'],['offers','العروض والخصومات','products.manage'],['categories','التصنيفات','products.manage'],['settings','إعدادات الشركة','settings.manage'],['team','الفريق والصلاحيات','users.manage']];
   return items.filter(([, , perm]) => can(perm)).map(([id,label]) => `<button class="admin-tab ${adminTab === id ? 'active' : ''}" data-action="admin-tab" data-tab="${id}">${label}${id === 'orders' && activeOrders.length ? `<i>${activeOrders.length}</i>` : ''}</button>`).join('');
 }
 async function renderAdminTab() {
   const content = document.querySelector('#admin-content');
   if (!content) return;
-  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage',ai:'ai.access'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
-  content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-welcome-side">${can('ai.access') ? '<button class="admin-ai-entry" type="button" data-action="admin-ai-open"><span class="admin-ai-entry-icon">✦</span><span><b>One Medical في خدمتك في الإدارة</b><small>مساعد الذكاء الاصطناعي للإدارة</small></span></button>' : ''}<div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
+  if (!can({dashboard:'orders.manage',orders:'orders.manage',activity:'orders.manage',products:'products.manage',reviews:'products.manage',import:'products.manage',inventory:'products.manage',offers:'products.manage',categories:'products.manage',settings:'settings.manage',team:'users.manage',ai:'ai.access'}[adminTab])) adminTab = can('orders.manage') ? 'orders' : can('products.manage') ? 'products' : can('settings.manage') ? 'settings' : 'team';
+  content.innerHTML = `<div class="admin-welcome"><div><span class="eyebrow">مساحة العمل</span><h1>مرحبًا، ${esc(profile.full_name || 'بك')}</h1><p>إدارة المحتوى والطلبات من مكان واحد.</p></div><div class="admin-welcome-side">${can('ai.access') ? '<button class="admin-ai-entry" type="button" data-action="admin-ai-open"><span class="admin-ai-entry-icon">✦</span><span><b>One Medical في خدمتك في الإدارة</b><small>مساعد الذكاء الاصطناعي للإدارة</small></span></button>' : ''}${notificationToggleMarkup()}<div class="admin-date">${new Intl.DateTimeFormat('ar-EG',{dateStyle:'full'}).format(new Date())}</div></div></div><nav class="admin-tabs">${adminNav()}</nav><div id="admin-panel"><div class="loading-state"><span class="loader"></span><p>جارٍ تحميل البيانات...</p></div></div>`;
   try {
     if (adminTab === 'dashboard') await renderDashboardPanel();
     if (adminTab === 'activity') await renderActivityPanel();
     if (adminTab === 'orders') await renderOrdersPanel();
     if (adminTab === 'products') await renderProductsPanel();
+    if (adminTab === 'reviews') await renderProductReviewsPanel();
     if (adminTab === 'import') await renderProductImportPanel();
     if (adminTab === 'inventory') await renderInventoryPanel();
     if (adminTab === 'offers') await renderOffersPanel();
@@ -930,20 +1090,50 @@ function installAssistantSubmitHandler() {
   assistantSubmitInstalled = true;
 }
 
+function renderAssistantAttachmentPreview(mode = 'admin', root = document) {
+  const preview = root.querySelector('#' + (mode === 'admin' ? 'admin-ai-attachment-preview' : 'customer-ai-attachment-preview'));
+  if (!preview) return;
+  const files = assistantAttachments[mode] || [];
+  preview.hidden = !files.length;
+  preview.innerHTML = files.map((file, index) => '<div class="ai-attachment-chip">' +
+    (file.kind === 'image' ? '<img src="' + esc(file.dataUrl) + '" alt="معاينة">' : '<span>📄</span>') +
+    '<span>' + esc(file.name) + '</span><button type="button" data-action="ai-attachment-remove" data-attachment-index="' + index + '" aria-label="إزالة المرفق">×</button></div>').join('');
+}
+function startAssistantVoice(input) {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) { showToast('الإملاء الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome.', 'error'); return; }
+  const recognition = new Recognition();
+  recognition.lang = 'ar-EG';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.onresult = (event) => {
+    const spoken = event.results?.[0]?.[0]?.transcript || '';
+    if (input && spoken) { input.value = [input.value, spoken].filter(Boolean).join(' ').trim(); input.focus(); }
+  };
+  recognition.onerror = () => showToast('لم نتمكن من التقاط الصوت. تحقق من إذن الميكروفون وحاول مرة أخرى.', 'error');
+  try { recognition.start(); showToast('اتكلم الآن…'); }
+  catch { showToast('تعذر تشغيل الميكروفون. حاول مرة أخرى.', 'error'); }
+}
+function speakAssistantText(value) {
+  if (!('speechSynthesis' in window)) { showToast('قراءة الرد صوتيًا غير مدعومة على هذا الجهاز.', 'error'); return; }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(String(value || '').slice(0, 5000));
+  utterance.lang = 'ar-EG';
+  window.speechSynthesis.speak(utterance);
+}
 function assistantPanelMarkup() {
   return `<section class="ai-chat" aria-label="مساعد الإدارة">
-    <div class="ai-chat-messages" id="admin-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بك في مساعد الإدارة. اطلب التعديل الذي تحتاجه، وسأعرضه عليك للمراجعة والموافقة قبل التنفيذ.</div></div>
+    <div class="ai-chat-head"><b>مساعد One Medical</b><div><button type="button" class="ai-tool-button" data-action="ai-collapse-toggle" aria-label="تصغير المحادثة">−</button><button type="button" class="ai-tool-button" data-action="ai-expand-toggle" aria-label="تكبير المحادثة">⛶</button></div></div>
+    <div class="ai-chat-messages" id="admin-ai-messages" aria-live="polite"><div class="ai-message ai-message-assistant">أهلًا بك في مساعد الإدارة. اطلب ما تحتاجه، وسأعرض أي تعديل إداري عليك للموافقة قبل التنفيذ.</div></div>
+    <div class="ai-attachment-preview" id="admin-ai-attachment-preview" hidden></div>
     <form class="ai-chat-form" data-ai-form data-ai-mode="admin">
-      <input name="message" type="text" maxlength="1200" required autocomplete="off" placeholder="اكتب طلبك الإداري هنا..." aria-label="رسالتك">
-      <button class="button button-primary" type="submit">إرسال</button>
+      <label class="ai-tool-button ai-attach-label" aria-label="إرفاق ملف"><input id="admin-ai-pdf" type="file" accept="${profile?.role === 'owner' ? 'application/pdf,.pdf,' : ''}image/jpeg,image/png,image/webp,.txt,.md,.csv,.json,.log" hidden>📎</label>
+      <input name="message" type="text" maxlength="1200" autocomplete="off" placeholder="اكتب رسالتك..." aria-label="رسالتك">
+      <button class="ai-tool-button" type="button" data-action="ai-voice" aria-label="إملاء صوتي">🎙</button>
+      <button class="ai-send-button" type="submit" aria-label="إرسال الرسالة">➤</button>
     </form>
-    ${profile?.role === 'owner' ? `<div class="ai-pdf-learning">
-      <label>رفع PDF للتعلّم والحفظ<input id="admin-ai-pdf" type="file" accept="application/pdf,.pdf"></label>
-      <small>سيُحفظ النص والمنتجات المستخرجة في ذاكرة الإدارة داخل Supabase. لا تتم إضافة منتجات أو تعديل أسعار أو مخزون من الملف.</small>
-      <progress id="admin-ai-pdf-progress" max="1" value="0" hidden></progress>
-      <p id="admin-ai-pdf-status" role="status"></p>
-    </div>` : ''}
-    <p class="ai-chat-note">كل إجراء يحتاج موافقتك أولًا، ويتم التحقق من صلاحيات حسابك عند التنفيذ.</p>
+    <progress id="admin-ai-pdf-progress" max="1" value="0" hidden></progress><p id="admin-ai-pdf-status" class="ai-chat-note" role="status"></p>
+    <p class="ai-chat-note">كل إجراء إداري يحتاج موافقتك. مساعد ذكاء اصطناعي، وقد يخطئ؛ يُرجى مراجعة المعلومات المهمة.</p>
   </section>`;
 }
 
@@ -961,8 +1151,11 @@ function renderAssistantThread(mode = 'admin') {
           '<li><a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(source.title || source.url) + '</a></li>'
         ).join('') + '</ul></div>'
       : '';
+    const attachments = Array.isArray(item.attachments) ? item.attachments : [];
+    const attachmentMarkup = attachments.map((file) => file.kind === 'image' ? '<img class="ai-message-image" src="' + esc(file.dataUrl) + '" alt="صورة مرفقة">' : '<span class="ai-message-file">📄 ' + esc(file.name) + '</span>').join('');
+    const tools = item.role === 'assistant' && !item.pending ? '<div class="ai-message-tools"><button type="button" data-action="ai-copy" data-message-index="' + index + '">نسخ</button><button type="button" data-action="ai-speak" data-message-index="' + index + '">استمع</button></div>' : '';
     return '<div class="ai-message ' + (item.role === 'user' ? 'ai-message-user' : 'ai-message-assistant') + '">' +
-      esc(String(item.content || '').replace(/\[([^\]]+)\]\(https?:\/\/[^)\s]+\)/g, '$1')) + sourceMarkup +
+      esc(String(item.content || '').replace(/\[([^\]]+)\]\(https?:\/\/[^)\s]+\)/g, '$1')) + attachmentMarkup + sourceMarkup + tools +
       (mode === 'admin' && item.action ? '<div class="ai-action-proposal"><b>الإجراء المقترح</b><p>' +
         esc(item.action.summary || 'تعديل في لوحة الإدارة') + '</p>' +
         '<details><summary>تفاصيل التعديل</summary><pre>' + esc(JSON.stringify(item.action.payload, null, 2)) +
@@ -983,13 +1176,18 @@ async function onAssistantSubmit(event) {
   const thread = assistantMessages[mode];
   const input = form.elements.message;
   const message = String(input.value || '').trim();
-  if (!message) return;
+  const attachments = assistantAttachments.admin.slice();
+  const contentParts = buildAssistantMessageContent(message, attachments);
+  if (!contentParts.length) return;
+  const apiContent = attachments.length ? contentParts : message;
   const button = form.querySelector('button[type="submit"]');
-  thread.push({ role: 'user', content: message });
+  thread.push({ role: 'user', content: message || (attachments.some((file) => file.kind === 'image') ? 'صورة مرفقة' : 'ملف مرفق'), apiContent, attachments });
+  assistantAttachments.admin = [];
+  renderAssistantAttachmentPreview('admin');
   assistantMessages[mode] = thread.slice(-8);
   input.value = '';
   button.disabled = true;
-  button.textContent = 'جاري التفكير...';
+  button.innerHTML = '<span class="ai-spinner" aria-hidden="true"></span>';
   assistantMessages[mode].push({ role: 'assistant', content: 'جاري التفكير...', pending: true });
   renderAssistantThread(mode);
   try {
@@ -1005,9 +1203,9 @@ async function onAssistantSubmit(event) {
         if (data.session?.access_token) headers.Authorization = 'Bearer ' + data.session.access_token;
       } catch { /* Public customer chat remains available without a session. */ }
     }
-    const requestMessages = assistantMessages[mode]
+    const requestMessages = limitAssistantHistoryImages(assistantMessages[mode]
       .filter((item) => !item.pending)
-      .map(({ role, content }) => ({ role, content }));
+      .map((item) => ({ role: item.role, content: item.apiContent || item.content })));
     const sendAssistantRequest = (streaming = true) => fetch('/api/ai/chat', {
       method: 'POST',
       headers,
@@ -1091,7 +1289,7 @@ async function onAssistantSubmit(event) {
     if (assistantMessages[mode].at(-1)?.pending) assistantMessages[mode].pop();
     renderAssistantThread(mode);
     button.disabled = false;
-    button.textContent = 'إرسال';
+    button.innerHTML = '➤';
     input.focus();
   }
 }
@@ -1105,6 +1303,13 @@ async function renderAdminAssistantPanel() {
   pdfInput?.addEventListener('change', async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      try { assistantAttachments.admin.push(...await prepareAssistantAttachments([file])); renderAssistantAttachmentPreview('admin', panel); }
+      catch (error) { showToast(error.message || 'تعذر تجهيز المرفق.', 'error'); }
+      finally { event.target.value = ''; }
+      return;
+    }
     const status = panel.querySelector('#admin-ai-pdf-status');
     const progress = panel.querySelector('#admin-ai-pdf-progress');
     event.target.disabled = true;
@@ -1194,6 +1399,21 @@ async function renderProductsPanel() {
   document.querySelector('#product-form')?.addEventListener('submit', saveProductForm);
   document.querySelector('#product-table-sort')?.addEventListener('change',(e)=>{const key=e.target.value;const rows=[...activeAdminProducts].sort((a,b)=>key==='name_ar'?String(a.name_ar).localeCompare(String(b.name_ar),'ar'):Number(a[key]||0)-Number(b[key]||0));document.querySelector('#admin-product-rows').innerHTML=rows.length?rows.map(adminProductRow).join(''):'<tr><td colspan="7" class="table-empty">لا توجد منتجات بعد.</td></tr>';});
 }
+ 
+async function renderProductReviewsPanel() {
+  const reviews = await listAdminProductReviews();
+  const pending = reviews.filter((review) => !review.is_published).length;
+  document.querySelector('#admin-panel').innerHTML = `
+    <div class="panel-heading"><div><h2>تقييمات المنتجات</h2><p>راجع آراء العملاء واعتمد التقييمات المناسبة للظهور في صفحات المنتجات.</p></div><span class="summary-chip">${pending} تقييم قيد المراجعة</span></div>
+    <div class="orders-list">${reviews.length ? reviews.map((review) => `
+      <article class="order-card product-review-moderation-card">
+        <div class="order-card-head"><div><b>${esc(review.products?.name_ar || 'منتج غير متاح')}</b><span class="status-badge ${review.is_published ? 'status-confirmed' : 'status-reviewing'}">${review.is_published ? 'منشور' : 'بانتظار المراجعة'}</span></div><small>${new Intl.DateTimeFormat('ar-EG',{dateStyle:'medium',timeStyle:'short'}).format(new Date(review.created_at))}</small></div>
+        <p class="product-review-stars" aria-label="${Number(review.rating)} من 5">${'★'.repeat(Number(review.rating))}${'☆'.repeat(5-Number(review.rating))}</p>
+        <p>${esc(review.comment || 'تقييم بدون تعليق')}</p>
+        <div class="order-actions">${review.is_published ? `<button class="button button-soft" data-action="review-moderate" data-id="${esc(review.id)}" data-published="false">إخفاء التقييم</button>` : `<button class="button button-primary" data-action="review-moderate" data-id="${esc(review.id)}" data-published="true">اعتماد ونشر</button>`}</div>
+      </article>`).join('') : '<div class="empty-state"><h3>لا توجد تقييمات حتى الآن</h3><p>ستظهر تقييمات العملاء هنا بعد تطبيق ترحيل التقييمات.</p></div>'}</div>`;
+}
+
 async function renderOffersPanel() {
   activeAdminProducts = await listAdminProducts();
   const productsWithOffer = activeAdminProducts.filter((p) => p.discount_price != null);
@@ -1543,6 +1763,31 @@ async function importSelectedProducts(button) {
 
 async function onAdminClick(e) {
   const b = e.target.closest('[data-action]'); if (!b) return;
+  if (b.dataset.action === 'notifications-toggle') { await toggleBrowserNotifications(b); return; }
+  if (b.dataset.action === 'ai-attachment-remove') {
+    assistantAttachments.admin.splice(Number(b.dataset.attachmentIndex), 1);
+    renderAssistantAttachmentPreview('admin');
+    return;
+  }
+  if (b.dataset.action === 'ai-voice') { startAssistantVoice(document.querySelector('[data-ai-mode="admin"] input[name="message"]')); return; }
+  if (b.dataset.action === 'ai-copy' || b.dataset.action === 'ai-speak') {
+    const item = assistantMessages.admin[Number(b.dataset.messageIndex)];
+    if (item?.content) {
+      if (b.dataset.action === 'ai-copy') {
+        try { await navigator.clipboard.writeText(item.content); showToast('تم نسخ الرد.'); }
+        catch { showToast('تعذر النسخ تلقائيًا.', 'error'); }
+      } else speakAssistantText(item.content);
+    }
+    return;
+  }
+  if (b.dataset.action === 'ai-expand-toggle') { document.querySelector('.ai-chat')?.classList.toggle('ai-chat-expanded'); return; }
+  if (b.dataset.action === 'ai-collapse-toggle') { document.querySelector('.ai-chat')?.classList.toggle('ai-chat-collapsed'); return; }
+  if (b.dataset.action === 'review-moderate') {
+    const published = b.dataset.published === 'true'; b.disabled = true;
+    try { await setProductReviewPublished(b.dataset.id, published); showToast(published ? 'تم اعتماد التقييم ونشره' : 'تم إخفاء التقييم'); await renderProductReviewsPanel(); }
+    catch (error) { showToast(error.message || 'تعذر تحديث التقييم', 'error'); b.disabled = false; }
+    return;
+  }
   if (b.dataset.action === 'ai-cancel') {
     const item = assistantMessages.admin[Number(b.dataset.messageIndex)];
     if (item?.action) {
@@ -1740,12 +1985,18 @@ function subscribeToAdminDataChanges() {
   if (!isConfigured || !session || adminDataChannel || location.hash !== '#admin') return;
   let channel = supabase.channel('one-medical-admin-data');
   if (can('orders.manage')) {
-    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => scheduleAdminDataRefresh('orders'));
+    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
+      scheduleAdminDataRefresh('orders');
+      if (payload.eventType === 'INSERT') sendBrowserNotification('طلب جديد', 'وصل طلب جديد إلى One Medical.', `new-order-${payload.new?.id || 'latest'}`);
+    });
   }
   if (can('users.manage')) {
     channel = channel
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => scheduleAdminDataRefresh('profiles'))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_access_requests' }, () => scheduleAdminDataRefresh('staff_access_requests'));
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_access_requests' }, (payload) => {
+        scheduleAdminDataRefresh('staff_access_requests');
+        if (payload.eventType === 'INSERT') sendBrowserNotification('طلب انضمام جديد', 'وصل طلب جديد للانضمام إلى فريق العمل.', 'new-staff-request');
+      });
   }
   if (can('products.manage')) {
     channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_movements' }, () => scheduleAdminDataRefresh('inventory_movements'));

@@ -5,7 +5,7 @@ create table public.product_reviews (
   user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
   rating smallint not null,
   comment text not null default '',
-  is_published boolean not null default true,
+  is_published boolean not null default false,
   created_at timestamptz not null default now(),
   constraint product_reviews_rating_valid check (rating between 1 and 5),
   constraint product_reviews_comment_len check (char_length(comment) <= 1000),

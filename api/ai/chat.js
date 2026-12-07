@@ -5,6 +5,7 @@ import { writeAdminAuditEvent } from './audit-store.js';
 
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
+const MAX_MULTIMODAL_TEXT_CHARS = 12000;
 // Keep the default route free; fallback candidates below are also explicitly free.
 const MODEL = process.env.AI_ADMIN_MODEL || 'openrouter/free';
 const CUSTOMER_MODEL = process.env.AI_CUSTOMER_MODEL || 'google/gemma-4-26b-a4b-it:free';
@@ -30,11 +31,30 @@ function send(res, status, payload) {
 function normalizeMessages(value) {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_MESSAGES) return null;
   const messages = [];
+  let totalImages = 0, totalImageChars = 0;
   for (const item of value) {
-    if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string') return null;
-    const content = item.content.trim();
-    if (!content || content.length > MAX_MESSAGE_CHARS) return null;
-    messages.push({ role: item.role, content });
+    if (!item || !['user', 'assistant'].includes(item.role)) return null;
+    if (typeof item.content === 'string') {
+      const content = item.content.trim();
+      if (!content || content.length > MAX_MESSAGE_CHARS) return null;
+      messages.push({ role: item.role, content, text: content });
+      continue;
+    }
+    if (!Array.isArray(item.content) || item.role !== 'user' || item.content.length > 5) return null;
+    const parts = [];
+    let text = '', imageCount = 0;
+    for (const part of item.content) {
+      if (part?.type === 'text' && typeof part.text === 'string') {
+        const value = part.text.trim();
+        if (value) { text += (text ? '\n' : '') + value; parts.push({ type: 'text', text: value }); }
+      } else if (part?.type === 'image_url' && typeof part.image_url?.url === 'string') {
+        const url = part.image_url.url;
+        if (++imageCount > 2 || ++totalImages > 2 || (totalImageChars += url.length) > 2800000 || url.length > 1400000 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(url)) return null;
+        parts.push({ type: 'image_url', image_url: { url, detail: 'auto' } });
+      } else return null;
+    }
+    if ((!text && !imageCount) || text.length > MAX_MULTIMODAL_TEXT_CHARS) return null;
+    messages.push({ role: item.role, content: parts, text });
   }
   return messages.at(-1)?.role === 'user' ? messages : null;
 }
@@ -63,7 +83,7 @@ function containsPersonalOrSecretData(messages) {
     /(?:عنواني|عنوان البيت|عنوان المنزل|رقم قومي|بطاقة الرقم القومي|جواز السفر|حساب بنكي|بطاقة بنكية|بيانات العميل|my address|home address|national id|passport|bank account|credit card)/i,
     /(?:اسمي|my name is)\s+[\p{L}][\p{L}\s'-]{1,40}/iu,
   ];
-  return messages.some((message) => looksLikePaymentCardNumber(message.content) || sensitivePatterns.some((pattern) => pattern.test(message.content)));
+  return messages.some((message) => looksLikePaymentCardNumber(message.text || '') || sensitivePatterns.some((pattern) => pattern.test(message.text || '')));
 }
 
 async function supabaseRequest(path, options = {}) {
@@ -670,6 +690,13 @@ const TRANSIENT_PROVIDER_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 export function providerCandidates(payload) {
   const isAdminRequest = !Array.isArray(payload.models);
   const primary = Array.isArray(payload.models) ? payload.models : [payload.model || MODEL];
+  const hasImageInput = (payload.messages || []).some((message) => Array.isArray(message.content) && message.content.some((part) => part?.type === 'image_url'));
+  if (hasImageInput) {
+    const visionFallbacks = ['openrouter/free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
+    return [...new Set([...primary, ...visionFallbacks])]
+      .filter((value) => value === 'openrouter/free' || value.endsWith(':free'))
+      .slice(0, 3);
+  }
   const configuredFallbacks = ((isAdminRequest ? process.env.AI_ADMIN_FALLBACK_MODELS : process.env.AI_FALLBACK_MODELS) || '')
     .split(',').map((value) => value.trim())
     .filter((value) => value === 'openrouter/free' || value.endsWith(':free'));
@@ -728,8 +755,9 @@ function extractText(result) {
 }
 
 async function repairAdminJson(rawAnswer, messages, context, needsPriceSearch) {
+  const hasImageInput = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part?.type === 'image_url'));
   const repairResponse = await requestOpenRouter({
-      model: MODEL,
+      model: hasImageInput ? 'openrouter/free' : MODEL,
       response_format: { type: 'json_object' },
       temperature: 0,
       max_tokens: 2000,
@@ -816,7 +844,7 @@ export default async function handler(request, response) {
         return send(response, 503, { error: 'مساعد العملاء غير متاح مؤقتًا لحماية الخدمة. حاول لاحقًا.' });
       }
     }
-    if (mode === 'customer' && isEmergencyMedicalMessage(messages.at(-1).content)) {
+    if (mode === 'customer' && isEmergencyMedicalMessage(messages.at(-1).text)) {
       return send(response, 200, { answer: EMERGENCY_RESPONSE, sources: [], safety: 'emergency' });
     }
     let context = [];
@@ -827,9 +855,9 @@ export default async function handler(request, response) {
       adminAccess = access;
       if (!access.ok) return send(response, access.status, { error: 'مش مسموح للحساب ده يستخدم مساعد الإدارة.' });
       adminActor = { id: access.id, role: access.role };
-      const conversationText = messages.filter((message) => message.role === 'user').slice(-4).map((message) => message.content).join('\n');
+      const conversationText = messages.filter((message) => message.role === 'user').slice(-4).map((message) => message.text).join('\n');
       const intent = parseAdminIntent(conversationText);
-      if (isSelfPromotionRequest(messages.at(-1).content)) {
+      if (isSelfPromotionRequest(messages.at(-1).text)) {
         const answer = access.role === 'owner'
           ? 'حسابك بالفعل بدور المالك، وهو أعلى دور في لوحة الإدارة. لا توجد ترقية أعلى.'
           : 'ترقية حسابك لا تتم ذاتيًا من المساعد. المالك وحده يراجع طلبات الفريق ويحدد الصلاحيات المناسبة، ولن أغيّر صلاحيات حسابك من داخل المحادثة.';
@@ -846,7 +874,7 @@ export default async function handler(request, response) {
         return send(response, 403, { error: 'الحساب ده مش مخوّل لإدارة الجزء المطلوب. مساعد الإدارة ملتزم بنفس صلاحيات أقسام لوحة التحكم.' });
       }
       const colorProposal = intent.domains.includes('settings')
-        ? detectSiteTitleColorAction(messages.at(-1).content)
+        ? detectSiteTitleColorAction(messages.at(-1).text)
         : null;
       if (colorProposal) {
         const action = validateAdminAction({ type: colorProposal.type, payload: colorProposal.payload });
@@ -862,7 +890,7 @@ export default async function handler(request, response) {
           sources: [],
         });
       }
-      const adminQuery = messages.at(-1).content;
+      const adminQuery = messages.at(-1).text;
       const intentContext = conversationText + '\n' + adminQuery;
       const shouldReadAdminData = /مخزون|المخزون|stock|inventory|كم|عدد|احصائيات|إحصائيات|إحصاء|اعرض|اظهر|أظهر|قائمة|اسم|الاسم|سعر|اسعار|أسعار|خصم|خصومات|عرض|عروض|منتج|المنتجات|المخفي|مخفية|مخفي|hidden|list|count|price|discount|offer|report|تقارير|تقرير|طلبات الانضمام|طلبات الدخول|رسائل الانتظار|رسائل الانظار|قاعدة|تصحيح|الذاكرة|memory|knowledge|احفظ|افتكر|كلهم|جميعهم|pending staff/i.test(intentContext);
       const readDomains = intent.domains.length ? intent.domains : (/(مخزون|المخزون|stock|inventory|منتج|المنتجات|product)/i.test(intentContext) ? ['products'] : allowedAdminDomains(access));
@@ -895,7 +923,7 @@ export default async function handler(request, response) {
       }
       context = { role: access.role, permissions: access.role === 'owner' ? ['owner'] : access.permissions, domains: allowedAdminDomains(access), live_data: liveData };
     } else {
-      const customerQuery = messages.at(-1).content;
+      const customerQuery = messages.at(-1).text;
       if (isCatalogCountQuestion(customerQuery)) {
         const availableOnly = /متاح|متوفر|موجود/.test(normalizeArabicIntent(customerQuery));
         const count = await loadPublicCatalogCount(availableOnly);
@@ -955,16 +983,17 @@ export default async function handler(request, response) {
       context = { catalog: catalog || [], customer_orders: customerOrders };
     }
 
-    const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).content);
-    const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).content));
+    const hasImageInput = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === 'image_url'));
+    const needsPriceSearch = mode === 'admin' && PRICE_INTENT.test(messages.at(-1).text);
+    const needsWebSearch = mode === 'admin' && (needsPriceSearch || /ابحث|بحث|دورلي|دور على|اخر|آخر|اليوم|حالي|مصدر|مصادر|معلومات حديثة|مقارنة|قارن|search|latest|today|current|research|source|sources/i.test(messages.at(-1).text));
     const providerResponse = await requestOpenRouter({
         ...(mode === 'customer'
           ? {
-              models: [CUSTOMER_MODEL, 'openrouter/free'],
+              models: hasImageInput ? ['openrouter/free'] : [CUSTOMER_MODEL, 'openrouter/free'],
               stream: streamCustomerResponse,
               ...(streamCustomerResponse ? { stream_options: { include_usage: true } } : {}),
             }
-          : { model: MODEL }),
+          : { model: hasImageInput ? 'openrouter/free' : MODEL }),
         messages: [
           { role: 'system', content: systemPrompt(mode, context, needsPriceSearch) },
           ...messages.map(({ role, content }) => ({ role, content })),

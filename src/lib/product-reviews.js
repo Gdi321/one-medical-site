@@ -7,6 +7,22 @@ function dateLabel(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(date);
 }
+export async function listAdminProductReviews() {
+  if (!supabase) throw new Error('اتصال قاعدة البيانات غير متاح.');
+  const { data, error } = await supabase.from('product_reviews')
+    .select('id,product_id,rating,comment,is_published,created_at,products(name_ar)')
+    .order('created_at', { ascending: false }).limit(200);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function setProductReviewPublished(reviewId, isPublished) {
+  if (!supabase) throw new Error('اتصال قاعدة البيانات غير متاح.');
+  const { error } = await supabase.from('product_reviews')
+    .update({ is_published: Boolean(isPublished) }).eq('id', reviewId);
+  if (error) throw error;
+}
+
 export async function mountProductReviews(productId, container) {
   if (!supabase || !container || !/^[0-9a-f-]{36}$/i.test(String(productId || ''))) return;
   const loadState = async () => {
@@ -73,7 +89,7 @@ export async function mountProductReviews(productId, container) {
         if (submit) submit.disabled = false;
         return;
       }
-      await render('تم إرسال تقييمك بنجاح.');
+      await render('تم استلام تقييمك، وسيظهر بعد مراجعة إدارة One Medical.');
     });
   } catch (error) {
     console.warn('Product reviews unavailable:', error?.code || error?.message || 'unknown');

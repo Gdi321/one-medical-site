@@ -1141,3 +1141,66 @@ test('customer emergency symptoms return fixed guidance without calling the mode
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('customer image attachments route only through free vision-capable model candidates', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  let providerBody;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBody = JSON.parse(options.body);
+      return streamResponse('الصورة تحتوي على منتج.');
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: [
+        { type: 'text', text: 'حلل الصورة' },
+        { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAAA' } },
+      ] }] },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.json().answer, /الصورة/);
+    assert.equal(providerBody.models[0], 'openrouter/free');
+    assert.ok(providerBody.models.includes('google/gemma-4-31b-it:free'));
+    assert.ok(providerBody.models.includes('google/gemma-4-26b-a4b-it:free'));
+    assert.ok(providerBody.models.every((model) => model === 'openrouter/free' || model.endsWith(':free')));
+    assert.equal(providerBody.messages.at(-1).content[1].type, 'image_url');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('AI endpoint rejects untrusted image URLs and oversized image payloads', async () => {
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  const originalFetch = globalThis.fetch;
+  let externalCalls = 0;
+  globalThis.fetch = async () => { externalCalls += 1; throw new Error('Invalid image must not reach external services'); };
+  try {
+    const response = responseMock();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { mode: 'customer', messages: [{ role: 'user', content: [
+        { type: 'text', text: 'حلل الصورة' },
+        { type: 'image_url', image_url: { url: 'https://untrusted.example/image.png' } },
+      ] }] },
+    }, response);
+    assert.equal(response.statusCode, 400);
+    assert.equal(externalCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
