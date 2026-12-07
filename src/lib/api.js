@@ -132,7 +132,7 @@ export async function signOut() {
 }
 
 export async function getProfile(userId) {
-  const { data, error } = await requireSupabase().from('profiles').select('id,full_name,organization_name,organization_type,phone,business_verified,role,staff_permissions').eq('id', userId).single();
+  const { data, error } = await requireSupabase().from('profiles').select('id,full_name,organization_name,organization_type,phone,avatar_path,business_verified,role,staff_permissions').eq('id', userId).single();
   if (error) throw error;
   return data;
 }
