@@ -589,7 +589,7 @@ async function onSiteClick(e) {
       }
       let profileUpdateError = null;
       if (profile?.role === 'customer' && !profile.business_verified) {
-        if (!/^01[0125]\\d{8}$/.test(phone) || !['pharmacy','distributor'].includes(organizationType)) throw new Error('الحساب غير المعتمد يحتاج رقم هاتف مصريًا من 11 رقمًا ونوع منشأة صحيحًا.');
+        if (!/^01[0125]\d{8}$/.test(phone) || !['pharmacy','distributor'].includes(organizationType)) throw new Error('الحساب غير المعتمد يحتاج رقم هاتف مصريًا من 11 رقمًا ونوع منشأة صحيحًا.');
         const { error: completionError } = await supabase.rpc('complete_customer_profile', {
           p_full_name: fullName, p_phone: phone, p_organization_name: organizationName, p_organization_type: organizationType,
         });
