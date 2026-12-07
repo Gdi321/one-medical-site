@@ -569,11 +569,11 @@ async function onSiteClick(e) {
     button.disabled = true;
     try {
       const fullName = document.querySelector('#account-full-name')?.value.trim() || '';
-      const phone = document.querySelector('#account-phone')?.value.replace(/\\D/g, '') || '';
+      const phone = document.querySelector('#account-phone')?.value.replace(/\D/g, '') || '';
       const organizationName = document.querySelector('#account-organization-name')?.value.trim() || '';
       const organizationType = document.querySelector('#account-organization-type')?.value || '';
       if (!fullName || fullName.length > 120) throw new Error('اكتب اسمًا صحيحًا لا يتجاوز 120 حرفًا.');
-      if (phone && !/^\\d{8,30}$/.test(phone)) throw new Error('رقم الهاتف غير صحيح.');
+      if (phone && !/^\d{8,30}$/.test(phone)) throw new Error('رقم الهاتف غير صحيح.');
       if (!['','pharmacy','distributor'].includes(organizationType)) throw new Error('نوع المنشأة غير صحيح.');
       let avatarPath = profile?.avatar_path || null;
       const file = document.querySelector('#account-avatar')?.files?.[0];
