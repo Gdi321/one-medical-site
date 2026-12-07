@@ -16,4 +16,6 @@ assert.match(sql, /p\.role = 'customer'[\s\S]*p\.business_verified = true/i);
 assert.match(sql, /user_id = \(select auth\.uid\(\)\)/i);
 assert.match(sql, /security_invoker = true/i);
 assert.match(sql, /grant update \(is_published\)/i);
+assert.match(sql, /is_published boolean not null default false/i, 'new customer reviews wait for moderation');
+assert.match(sql, /product_reviews_product_manager_moderate/i, 'product managers can moderate reviews');
 console.log('Product review utilities and migration security checks passed.');
