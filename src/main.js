@@ -1076,6 +1076,37 @@ function installAssistantSubmitHandler() {
   assistantSubmitInstalled = true;
 }
 
+function renderAssistantAttachmentPreview(mode = 'admin', root = document) {
+  const preview = root.querySelector('#' + (mode === 'admin' ? 'admin-ai-attachment-preview' : 'customer-ai-attachment-preview'));
+  if (!preview) return;
+  const files = assistantAttachments[mode] || [];
+  preview.hidden = !files.length;
+  preview.innerHTML = files.map((file, index) => '<div class="ai-attachment-chip">' +
+    (file.kind === 'image' ? '<img src="' + esc(file.dataUrl) + '" alt="معاينة">' : '<span>📄</span>') +
+    '<span>' + esc(file.name) + '</span><button type="button" data-action="ai-attachment-remove" data-attachment-index="' + index + '" aria-label="إزالة المرفق">×</button></div>').join('');
+}
+function startAssistantVoice(input) {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) { showToast('الإملاء الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome.', 'error'); return; }
+  const recognition = new Recognition();
+  recognition.lang = 'ar-EG';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.onresult = (event) => {
+    const spoken = event.results?.[0]?.[0]?.transcript || '';
+    if (input && spoken) { input.value = [input.value, spoken].filter(Boolean).join(' ').trim(); input.focus(); }
+  };
+  recognition.onerror = () => showToast('لم نتمكن من التقاط الصوت. تحقق من إذن الميكروفون وحاول مرة أخرى.', 'error');
+  try { recognition.start(); showToast('اتكلم الآن…'); }
+  catch { showToast('تعذر تشغيل الميكروفون. حاول مرة أخرى.', 'error'); }
+}
+function speakAssistantText(value) {
+  if (!('speechSynthesis' in window)) { showToast('قراءة الرد صوتيًا غير مدعومة على هذا الجهاز.', 'error'); return; }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(String(value || '').slice(0, 5000));
+  utterance.lang = 'ar-EG';
+  window.speechSynthesis.speak(utterance);
+}
 function assistantPanelMarkup() {
   return `<section class="ai-chat" aria-label="مساعد الإدارة">
     <div class="ai-chat-head"><b>مساعد One Medical</b><div><button type="button" class="ai-tool-button" data-action="ai-collapse-toggle" aria-label="تصغير المحادثة">−</button><button type="button" class="ai-tool-button" data-action="ai-expand-toggle" aria-label="تكبير المحادثة">⛶</button></div></div>
@@ -1719,6 +1750,24 @@ async function importSelectedProducts(button) {
 async function onAdminClick(e) {
   const b = e.target.closest('[data-action]'); if (!b) return;
   if (b.dataset.action === 'notifications-toggle') { await toggleBrowserNotifications(b); return; }
+  if (b.dataset.action === 'ai-attachment-remove') {
+    assistantAttachments.admin.splice(Number(b.dataset.attachmentIndex), 1);
+    renderAssistantAttachmentPreview('admin');
+    return;
+  }
+  if (b.dataset.action === 'ai-voice') { startAssistantVoice(document.querySelector('[data-ai-mode="admin"] input[name="message"]')); return; }
+  if (b.dataset.action === 'ai-copy' || b.dataset.action === 'ai-speak') {
+    const item = assistantMessages.admin[Number(b.dataset.messageIndex)];
+    if (item?.content) {
+      if (b.dataset.action === 'ai-copy') {
+        try { await navigator.clipboard.writeText(item.content); showToast('تم نسخ الرد.'); }
+        catch { showToast('تعذر النسخ تلقائيًا.', 'error'); }
+      } else speakAssistantText(item.content);
+    }
+    return;
+  }
+  if (b.dataset.action === 'ai-expand-toggle') { document.querySelector('.ai-chat')?.classList.toggle('ai-chat-expanded'); return; }
+  if (b.dataset.action === 'ai-collapse-toggle') { document.querySelector('.ai-chat')?.classList.toggle('ai-chat-collapsed'); return; }
   if (b.dataset.action === 'review-moderate') {
     const published = b.dataset.published === 'true'; b.disabled = true;
     try { await setProductReviewPublished(b.dataset.id, published); showToast(published ? 'تم اعتماد التقييم ونشره' : 'تم إخفاء التقييم'); await renderProductReviewsPanel(); }
