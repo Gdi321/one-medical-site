@@ -47,6 +47,7 @@ export function startAssistantVoice(input, button) {
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
   let finalText = '';
+  const baseText = String(input.value || '').trim();
 
   button?.classList.add('is-recording');
   button?.setAttribute('aria-pressed', 'true');
@@ -62,7 +63,7 @@ export function startAssistantVoice(input, button) {
     }
     const preview = [finalText, interim].filter(Boolean).join(' ').trim();
     if (preview) {
-      input.value = [input.value, preview].filter(Boolean).join(' ').trim();
+      input.value = [baseText, preview].filter(Boolean).join(' ').trim();
       if (interim) input.dataset.voiceInterim = preview;
       else delete input.dataset.voiceInterim;
     }
