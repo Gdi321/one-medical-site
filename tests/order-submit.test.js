@@ -110,7 +110,7 @@ test('authenticated order sends the verified customer id through the server-only
     const rpc = calls.find((call) =>
       call.url.includes('/rest/v1/rpc/submit_customer_order_from_server'),
     );
-    assert.equal(rpc.options.headers.Authorization, 'Bearer server-only-test-secret');
+    assert.equal(rpc.options.headers.Authorization, undefined);
     assert.equal(rpc.options.headers.apikey, 'server-only-test-secret');
     assert.equal(JSON.parse(rpc.options.body).p_customer_id, 'customer-1');
     assert.equal(
