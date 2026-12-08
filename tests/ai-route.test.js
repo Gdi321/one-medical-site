@@ -675,6 +675,69 @@ test('staff without settings permission cannot use the deterministic color propo
 });
 
 
+
+test('customer AI retries an unavailable model with the next free fallback', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const providerBodies = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target === 'https://redis.example') return { ok: true, json: async () => ({ result: [1, 0, 1, 0] }) };
+    if (target.includes('/rpc/search_products')) return { ok: true, status: 200, json: async () => [] };
+    if (target.includes('/api/v1/chat/completions')) {
+      providerBodies.push(JSON.parse(options.body));
+      if (providerBodies.length === 1) return { ok: false, status: 404, headers: { get: () => '0' }, body: { cancel: async () => {} }, json: async () => ({ error: { message: 'model not found' } }) };
+      return streamResponse('اشتغل البديل المجاني بنجاح.');
+    }
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: {}, body: { mode: 'customer', messages: [{ role: 'user', content: 'أهلًا' }] } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().answer, 'اشتغل البديل المجاني بنجاح.');
+    assert.equal(providerBodies.length, 2);
+    assert.equal(providerBodies[1].models[0], 'openrouter/free');
+    assert.ok(providerBodies.every((body) => body.models.length <= 3));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('AI returns a safe actionable message for exhausted provider credits without retrying or executing actions', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
+  process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push(target);
+    if (target === 'https://redis.example/pipeline') return { ok: true, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
+    if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
+    if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/')) return { ok: true, status: 200, headers: { get: () => '0-0/0' }, json: async () => [] };
+    if (target.includes('/api/v1/chat/completions')) return { ok: false, status: 402, json: async () => ({ error: { message: 'payment required' } }) };
+    throw new Error('Unexpected request: ' + target);
+  };
+  try {
+    const response = responseMock();
+    await handler({ method: 'POST', headers: { authorization: 'Bearer owner-token' }, body: { mode: 'admin', messages: [{ role: 'user', content: 'أضف منتجًا للمخزون' }] } }, response);
+    assert.equal(response.statusCode, 503);
+    assert.match(response.json().error, /حد الرصيد أو الاستخدام/);
+    assert.equal(calls.filter((url) => url.includes('/api/v1/chat/completions')).length, 1);
+    assert.equal(response.json().action, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('customer AI retries a busy primary provider with the configured free fallback', async () => {
   const originalFetch = globalThis.fetch;
   process.env.OPENROUTER_API_KEY = 'test-only';

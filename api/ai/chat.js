@@ -685,7 +685,8 @@ function detectSiteTitleColorAction(query) {
   };
 }
 
-const TRANSIENT_PROVIDER_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+// Retry model availability failures and transient capacity/network errors on free fallbacks.
+const TRANSIENT_PROVIDER_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
 
 export function providerCandidates(payload) {
   const isAdminRequest = !Array.isArray(payload.models);
@@ -708,7 +709,7 @@ export function providerCandidates(payload) {
     .slice(0, 3);
 }
 
-async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs = 52000 } = {}) {
+export async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs = 52000 } = {}) {
   const candidates = providerCandidates(payload);
   const deadline = Date.now() + Math.min(Math.max(1000, budgetMs), 54000);
   let lastResponse = null;
@@ -1067,7 +1068,9 @@ export default async function handler(request, response) {
     if (!providerResponse.ok) {
       const providerMessage = String(result?.error?.message || '').toLowerCase();
       console.error('One Medical assistant provider error', providerResponse.status, providerMessage.slice(0, 400));
-      if (providerResponse.status === 429) { response.setHeader('Retry-After', '60'); return send(response, 429, { error: 'النماذج المتاحة مشغولة حاليًا بعد تجربة البدائل. جرّب بعد دقيقة.' }); }
+      if (providerResponse.status === 429) { response.setHeader('Retry-After', '60'); return send(response, 429, { error: 'النماذج المجانية المتاحة مشغولة حاليًا بعد تجربة البدائل. جرّب بعد دقيقة.' }); }
+      if ([400, 413].includes(providerResponse.status) && /context|token|prompt.{0,20}long|too many/i.test(providerMessage)) return send(response, 413, { error: 'وصل السؤال أو سياق المحادثة لحد التوكنز المسموح به. اختصر الرسائل أو ابدأ محادثة جديدة؛ لم يتم تنفيذ أي إجراء إداري.' });
+      if (providerResponse.status === 402) return send(response, 503, { error: 'وصلت خدمة الذكاء الاصطناعي لحد الرصيد أو الاستخدام المتاح حاليًا. لم يتم تنفيذ أي إجراء إداري. راجع حدود OpenRouter أو جرّب لاحقًا.' });
       if (providerResponse.status === 401 || providerResponse.status === 403) return send(response, 503, { error: 'مفتاح المساعد مش صحيح أو مش متفعل. راجع إعداد OPENROUTER_API_KEY.' });
       return send(response, 502, { error: 'حصل عطل مؤقت في خدمة المساعد. جرّب تاني بعد لحظة.' });
     }
