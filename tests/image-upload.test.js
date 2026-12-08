@@ -38,7 +38,7 @@ function requestMock(buffer, bucket = 'product-assets') {
 function mockEnv() {
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
-  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-test-service-role';
+  process.env.SUPABASE_SECRET_KEY = 'server-only-test-secret';
 }
 
 async function pngFixture() {
@@ -90,8 +90,8 @@ test('a valid image is decoded, re-encoded to WebP and stored with the server ke
     assert.match(response.json().path, /\.webp$/);
     assert.equal(response.json().content_type, 'image/webp');
     const storage = calls.find((call) => call.url.includes('/storage/v1/object/'));
-    assert.equal(storage.options.headers.Authorization, 'Bearer server-only-test-service-role');
-    assert.equal(storage.options.headers.apikey, 'server-only-test-service-role');
+    assert.equal(storage.options.headers.Authorization, undefined);
+    assert.equal(storage.options.headers.apikey, 'server-only-test-secret');
     assert.equal(storage.options.headers['Content-Type'], 'image/webp');
     assert.equal(storage.options.body.toString('ascii', 0, 4), 'RIFF');
     assert.equal(storage.options.body.toString('ascii', 8, 12), 'WEBP');
