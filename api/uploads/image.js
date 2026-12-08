@@ -169,8 +169,8 @@ export default async function handler(request, response) {
 
   const base = process.env.VITE_SUPABASE_URL;
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!base || !anonKey || !serviceRoleKey)
+  const secretKey = process.env.SUPABASE_SECRET_KEY;
+  if (!base || !anonKey || !secretKey)
     return send(response, 503, { error: 'خدمة رفع الصور غير مهيأة مؤقتًا.' });
 
   const url = new URL(request.url || '/', 'https://one-medical.invalid');
@@ -227,8 +227,7 @@ export default async function handler(request, response) {
       {
         method: 'POST',
         headers: {
-          apikey: serviceRoleKey,
-          Authorization: 'Bearer ' + serviceRoleKey,
+          apikey: secretKey,
           'Content-Type': 'image/webp',
           'Cache-Control': 'max-age=3600',
           'x-upsert': 'false',
