@@ -6,7 +6,7 @@ import { writeAdminAuditEvent } from './audit-store.js';
 const MAX_MESSAGES = 8;
 const MAX_MESSAGE_CHARS = 1200;
 const MAX_MULTIMODAL_TEXT_CHARS = 12000;
-// Keep the default route free; fallback candidates below are also explicitly free.
+// Keep routes on free models and cap OpenRouter's models array at its 3-model limit.
 const MODEL = process.env.AI_ADMIN_MODEL || 'openrouter/free';
 const CUSTOMER_MODEL = process.env.AI_CUSTOMER_MODEL || 'google/gemma-4-26b-a4b-it:free';
 const PRICE_INTENT = /price|prices|compare|comparison|سعر|اسعار|أسعار|قارن|مطابق|مطابقة|متاجر|المتاجر|السوق|ارخص|أرخص|تكلف|بكام/i;
@@ -705,7 +705,7 @@ export function providerCandidates(payload) {
     : [CUSTOMER_MODEL, 'google/gemma-4-31b-it:free', 'baidu/ernie-5.5-flash-preview:free', 'openrouter/free'];
   return [...new Set([...primary, ...configuredFallbacks, ...defaultFallbacks])]
     .filter((value) => value === 'openrouter/free' || value.endsWith(':free'))
-    .slice(0, 6);
+    .slice(0, 3);
 }
 
 async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs = 52000 } = {}) {
@@ -1092,7 +1092,7 @@ export default async function handler(request, response) {
           }
         } catch (repairError) {
           console.error('One Medical admin JSON repair failed', repairError?.name || 'Error');
-          return send(response, 502, { error: 'تعذر تجهيز رد إداري منسق بشكل آمن. أعد صياغة الطلب وحاول مرة أخرى.' });
+          return send(response, 200, { answer: 'واجهت خدمة الذكاء الاصطناعي مشكلة مؤقتة في تنسيق الرد. لم يتم تجهيز أي إجراء أو تغيير بيانات. أعد المحاولة بعد لحظة.', action: null, sources: [] });
         }
       }
       let safeAnswer = typeof parsed.answer === 'string' && parsed.answer.trim() ? parsed.answer.trim().slice(0, 1800) : 'محتاج توضيح إضافي قبل اقتراح الإجراء.';
