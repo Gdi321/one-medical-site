@@ -137,7 +137,9 @@ test('orders are submitted through the server-side pricing function', async () =
 });
 
 test('staff access request SECURITY DEFINER RPC is limited to authenticated users', async () => {
-  const migration = await text('../supabase/migrations/20261208214000_restrict_staff_access_request_rpc.sql');
+  const migration = await text(
+    '../supabase/migrations/20261208214000_restrict_staff_access_request_rpc.sql',
+  );
   assert.ok(
     migration.includes(
       'revoke execute on function public.submit_staff_access_request(text) from public, anon;',
