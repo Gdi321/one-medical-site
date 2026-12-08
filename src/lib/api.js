@@ -274,15 +274,33 @@ export async function applyBulkDiscount(productIds, percentage, startsAt, endsAt
   return Number(data || 0);
 }
 
+export async function deleteStoredImage(bucket, path) {
+  if (!path) return;
+  const client = requireSupabase();
+  const { data, error } = await client.auth.getSession();
+  if (error) throw error;
+  const token = data.session?.access_token;
+  if (!token) throw new Error('سجّل الدخول قبل حذف الصور.');
+  const response = await fetch('/api/uploads/delete', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bucket, path }),
+    credentials: 'same-origin',
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.error || 'تعذر حذف الصورة.');
+}
+
 export async function deleteProduct(product) {
   const client = requireSupabase();
   const { error } = await client.from('products').delete().eq('id', product.id);
   if (error) throw error;
   if (product.image_path) {
-    const { error: imageError } = await client.storage
-      .from('product-assets')
-      .remove([product.image_path]);
-    if (imageError) throw new Error(`تم حذف المنتج، لكن تعذّر حذف صورته: ${imageError.message}`);
+    try {
+      await deleteStoredImage('product-assets', product.image_path);
+    } catch (imageError) {
+      console.warn('Product image cleanup failed after product deletion:', imageError?.message || 'unknown');
+    }
   }
 }
 
