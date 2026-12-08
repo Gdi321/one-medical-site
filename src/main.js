@@ -876,7 +876,8 @@ async function onSiteClick(e) {
         profileUpdateError = error;
       }
       if (profileUpdateError) {
-        if (file && avatarPath) await deleteStoredImage('profile-avatars', avatarPath).catch(() => {});
+        if (file && avatarPath)
+          await deleteStoredImage('profile-avatars', avatarPath).catch(() => {});
         throw profileUpdateError;
       }
       const oldAvatar = profile?.avatar_path;

@@ -46,7 +46,9 @@ test('authorized product manager deletes an image using the server secret key', 
       return {
         ok: true,
         status: 200,
-        json: async () => [{ id: 'staff-1', role: 'staff', staff_permissions: ['products.manage'] }],
+        json: async () => [
+          { id: 'staff-1', role: 'staff', staff_permissions: ['products.manage'] },
+        ],
       };
     if (String(url).endsWith('/storage/v1/object/product-assets'))
       return { ok: true, status: 200, json: async () => ({}) };
@@ -79,7 +81,9 @@ test('staff without the required permission cannot delete product images', async
       return {
         ok: true,
         status: 200,
-        json: async () => [{ id: 'staff-2', role: 'staff', staff_permissions: ['settings.manage'] }],
+        json: async () => [
+          { id: 'staff-2', role: 'staff', staff_permissions: ['settings.manage'] },
+        ],
       };
     throw new Error('Storage must not be called for a denied request.');
   };
@@ -87,7 +91,10 @@ test('staff without the required permission cannot delete product images', async
     const response = responseMock();
     await handler(requestMock('abc123.webp'), response);
     assert.equal(response.statusCode, 403);
-    assert.equal(calls.some((url) => url.includes('/storage/v1/object/')), false);
+    assert.equal(
+      calls.some((url) => url.includes('/storage/v1/object/')),
+      false,
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -113,7 +120,10 @@ test('users can only delete their own avatar paths', async () => {
     const response = responseMock();
     await handler(requestMock('customer-2/avatar.webp', 'profile-avatars'), response);
     assert.equal(response.statusCode, 403);
-    assert.equal(calls.some((url) => url.includes('/storage/v1/object/')), false);
+    assert.equal(
+      calls.some((url) => url.includes('/storage/v1/object/')),
+      false,
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

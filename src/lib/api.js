@@ -299,7 +299,10 @@ export async function deleteProduct(product) {
     try {
       await deleteStoredImage('product-assets', product.image_path);
     } catch (imageError) {
-      console.warn('Product image cleanup failed after product deletion:', imageError?.message || 'unknown');
+      console.warn(
+        'Product image cleanup failed after product deletion:',
+        imageError?.message || 'unknown',
+      );
     }
   }
 }
