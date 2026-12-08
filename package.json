@@ -12,8 +12,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "test": "node tests/html.test.js && node tests/assistant-pdf-knowledge.test.js && node tests/ai-knowledge.test.js && node tests/signup-validation.test.js && node tests/realtime-recovery.test.js && node tests/business-rules.test.js && node tests/security-config.test.js && node tests/auth-route.test.js && node tests/enhancements.test.js && node tests/assistant-ui.test.js && node tests/ai-route.test.js && node tests/ai-permissions.test.js && node tests/ai-admin-action.test.js && node tests/ai-audit-store.test.js && node tests/order-submit.test.js && node tests/observability.test.js && node tests/product-reviews.test.js && node tests/ui-motion.test.js && node tests/browser-notifications.test.js && node tests/account-profile-settings.test.js && node tests/assistant-attachments.test.js",
     "test:e2e": "playwright test",
-    "format": "npx --yes prettier@3.6.2 --write \"src/**/*.{js,css}\" \"api/**/*.js\" \"tests/**/*.js\" \"scripts/**/*.mjs\" \"*.js\" \"*.json\" \"*.md\" \".github/**/*.{yml,yaml}\" \"docs/**/*.md\"",
-    "format:check": "npx --yes prettier@3.6.2 --check \"src/**/*.{js,css}\" \"api/**/*.js\" \"tests/**/*.js\" \"scripts/**/*.mjs\" \"*.js\" \"*.json\" \"*.md\" \".github/**/*.{yml,yaml}\" \"docs/**/*.md\""
+    "format": "npx --yes prettier@3.6.2 --write \"src/**/*.{js,css}\" \"api/**/*.js\" \"tests/**/*.js\" \"scripts/**/*.mjs\" \"*.js\" \"*.html\" \"*.json\" \"*.md\" \".github/**/*.{yml,yaml}\" \"docs/**/*.md\"",
+    "format:check": "npx --yes prettier@3.6.2 --check \"src/**/*.{js,css}\" \"api/**/*.js\" \"tests/**/*.js\" \"scripts/**/*.mjs\" \"*.js\" \"*.html\" \"*.json\" \"*.md\" \".github/**/*.{yml,yaml}\" \"docs/**/*.md\""
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
