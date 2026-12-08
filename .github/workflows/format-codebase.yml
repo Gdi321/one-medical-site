@@ -35,6 +35,15 @@ jobs:
       - name: Verify tests and production build
         run: npm run build
 
+      - name: Install browser test runner
+        run: npm install --no-save --package-lock=false @playwright/test@1.55.0
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser regression tests
+        run: npm run test:e2e
+
       - name: Commit formatting-only changes
         env:
           GH_TOKEN: ${{ github.token }}
