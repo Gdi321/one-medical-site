@@ -32,15 +32,24 @@ test('admin login is not inside the three-dot menu', () => {
 
 test('assistant submit selects mode from its own form and only admin mode requests a session token', () => {
   assert.match(main, /const mode = form\.dataset\.aiMode === 'customer' \? 'customer' : 'admin'/);
-  assert.match(main, /if \(mode === 'customer'\)\s*\{\s*await customerChat\.submit\(form\);\s*return;\s*\}/);
-  assert.match(main, /if \(mode === 'admin'\) \{\s*const \{ data \} = await supabase\.auth\.getSession\(\)/);
+  assert.match(
+    main,
+    /if \(mode === 'customer'\)\s*\{\s*await customerChat\.submit\(form\);\s*return;\s*\}/,
+  );
+  assert.match(
+    main,
+    /if \(mode === 'admin'\) \{\s*const \{ data \} = await supabase\.auth\.getSession\(\)/,
+  );
   assert.match(main, /JSON\.stringify\(\{\s*mode,\s*messages:/);
 });
 
 test('customer and admin chat layouts have narrow-screen responsive rules', () => {
   assert.match(styles, /\.customer-ai-widget/);
   assert.match(styles, /@media \(max-width: 700px\)[\s\S]*\.customer-ai-widget/);
-  assert.match(styles, /#admin-panel \.ai-chat-form input\s*\{\s*min-height:\s*42px;\s*font-size:\s*16px;\s*\}/);
+  assert.match(
+    styles,
+    /#admin-panel \.ai-chat-form input\s*\{\s*min-height:\s*42px;\s*font-size:\s*16px;\s*\}/,
+  );
   assert.match(styles, /Global responsive safety rails/);
   assert.match(styles, /\.table-wrap\s*,\s*\.table-scroll/);
   assert.match(chatStyles, /\.cc-products/);
@@ -51,7 +60,10 @@ test('product and category SEO pages also show customer chat and keep admin outs
   assert.match(seo, /id="customer-ai-widget"/);
   assert.doesNotMatch(seo, /<details class="site-more">[\s\S]*?دخول الإدارة/);
   assert.match(seo, /admin-login-shortcut/);
-  assert.match(main, /if \(routeParts\.length === 2 && \['product',\s*'category'\]\.includes\(routeParts\[0\]\)\) \{\s*setupSiteEvents\(\);\s*customerChat\.init\(\);/);
+  assert.match(
+    main,
+    /if \(routeParts\.length === 2 && \['product',\s*'category'\]\.includes\(routeParts\[0\]\)\) \{\s*setupSiteEvents\(\);\s*customerChat\.init\(\);/,
+  );
 });
 
 test('AI assistant branding, WhatsApp handoff, cart cards, privacy storage and admin welcome entry', () => {
@@ -77,10 +89,12 @@ test('customer assistant handles JSON fast paths and recovers interrupted stream
   assert.match(customerChat, /الاتصال اتقطع، والرد المعروض هو الجزء الذي وصل فقط/);
 });
 
-
 test('both assistants use reliable Arabic speech input and accessible expand controls', async () => {
   const voice = readFileSync(new URL('../src/lib/assistant-voice.js', import.meta.url), 'utf8');
-  assert.match(customerChat, /startAssistantVoice\(document\.getElementById\('customer-ai-input'\),\s*b\)/);
+  assert.match(
+    customerChat,
+    /startAssistantVoice\(document\.getElementById\('customer-ai-input'\),\s*b\)/,
+  );
   assert.match(voice, /SpeechRecognition \|\| window\.webkitSpeechRecognition/);
   assert.match(voice, /recognition\.lang = 'ar-EG'/);
   assert.match(voice, /recognition\.onerror/);
@@ -103,7 +117,10 @@ test('legacy customer chat history is not reused and admin voice handlers are ce
 test('assistant mobile viewport controls and Google/Facebook identity styling are present', () => {
   assert.match(chatStyles, /safe-area-inset-top/);
   assert.match(chatStyles, /100dvh|76dvh/);
-  assert.match(chatStyles, /customer-ai-widget\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
+  assert.match(
+    chatStyles,
+    /customer-ai-widget\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/,
+  );
   assert.match(chatStyles, /social-auth-button\[data-provider=['"]google['"]\]/);
   assert.match(chatStyles, /conic-gradient/);
   assert.match(chatStyles, /social-auth-button\[data-provider=['"]facebook['"]\]/);

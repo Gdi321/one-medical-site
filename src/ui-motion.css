@@ -2,75 +2,167 @@
 :root {
   --om-motion-fast: 160ms;
   --om-motion-base: 240ms;
-  --om-motion-ease: cubic-bezier(.2,.75,.25,1);
+  --om-motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 @keyframes om-toast-in {
-  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(.97); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 @keyframes om-soft-in {
-  from { opacity: 0; transform: translateY(7px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 @keyframes om-error-nudge {
-  0%, 100% { transform: translateX(0); }
-  30% { transform: translateX(3px); }
-  65% { transform: translateX(-2px); }
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  30% {
+    transform: translateX(3px);
+  }
+  65% {
+    transform: translateX(-2px);
+  }
 }
 @keyframes om-progress-glow {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
 }
 @keyframes om-badge-pop {
-  0% { transform: scale(.82); }
-  65% { transform: scale(1.16); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(0.82);
+  }
+  65% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* Feedback messages and loading/error states. */
-.toast.show { animation: om-toast-in var(--om-motion-base) var(--om-motion-ease) both; }
-.toast[data-tone="error"].show { border-inline-start: 3px solid var(--red); }
-.loading-state, .loading-state.compact { animation: om-soft-in var(--om-motion-base) var(--om-motion-ease) both; }
-.loading-state .loader, .loading-state.compact .loader { transform-origin: center; }
-.error-state { animation: om-soft-in var(--om-motion-base) var(--om-motion-ease) both; }
-.import-pdf-progress-wrap progress { accent-color: var(--blue); }
-.import-pdf-progress-wrap progress:indeterminate { background-size: 200% 100%; animation: om-progress-glow 1.4s linear infinite; }
-
-/* Existing controls receive tactile feedback without changing their dimensions. */
-.button, .cart-button, .menu-toggle, .admin-tab, .text-link, .contact-copy-button {
-  transition-timing-function: var(--om-motion-ease);
+.toast.show {
+  animation: om-toast-in var(--om-motion-base) var(--om-motion-ease) both;
 }
-.button:active:not(:disabled), .cart-button:active, .menu-toggle:active, .admin-tab:active {
-  transform: scale(.975);
+.toast[data-tone='error'].show {
+  border-inline-start: 3px solid var(--red);
 }
-.button:focus-visible, .cart-button:focus-visible, .admin-tab:focus-visible {
-  outline: 2px solid #5B8FC9;
-  outline-offset: 3px;
-}
-.button:disabled { transition: opacity var(--om-motion-fast) ease; }
-.cart-button i { animation: om-badge-pop var(--om-motion-base) var(--om-motion-ease) both; }
-
-/* Product, review, and admin content enters softly as existing views render. */
-.product-card, .offer-card, .product-review-card, .customer-order, .admin-panel-card {
+.loading-state,
+.loading-state.compact {
   animation: om-soft-in var(--om-motion-base) var(--om-motion-ease) both;
 }
-.product-card:nth-child(2), .product-review-card:nth-child(2) { animation-delay: 25ms; }
-.product-card:nth-child(3), .product-review-card:nth-child(3) { animation-delay: 50ms; }
-.product-card:nth-child(4), .product-review-card:nth-child(4) { animation-delay: 75ms; }
-.product-review-choice { transition: transform var(--om-motion-fast) var(--om-motion-ease), opacity var(--om-motion-fast) ease; }
-.product-review-choice:has(input:checked) { transform: translateY(-2px) scale(1.04); }
-.product-review-choice:focus-within { outline: 2px solid #5B8FC9; outline-offset: 3px; border-radius: 6px; }
+.loading-state .loader,
+.loading-state.compact .loader {
+  transform-origin: center;
+}
+.error-state {
+  animation: om-soft-in var(--om-motion-base) var(--om-motion-ease) both;
+}
+.import-pdf-progress-wrap progress {
+  accent-color: var(--blue);
+}
+.import-pdf-progress-wrap progress:indeterminate {
+  background-size: 200% 100%;
+  animation: om-progress-glow 1.4s linear infinite;
+}
+
+/* Existing controls receive tactile feedback without changing their dimensions. */
+.button,
+.cart-button,
+.menu-toggle,
+.admin-tab,
+.text-link,
+.contact-copy-button {
+  transition-timing-function: var(--om-motion-ease);
+}
+.button:active:not(:disabled),
+.cart-button:active,
+.menu-toggle:active,
+.admin-tab:active {
+  transform: scale(0.975);
+}
+.button:focus-visible,
+.cart-button:focus-visible,
+.admin-tab:focus-visible {
+  outline: 2px solid #5b8fc9;
+  outline-offset: 3px;
+}
+.button:disabled {
+  transition: opacity var(--om-motion-fast) ease;
+}
+.cart-button i {
+  animation: om-badge-pop var(--om-motion-base) var(--om-motion-ease) both;
+}
+
+/* Product, review, and admin content enters softly as existing views render. */
+.product-card,
+.offer-card,
+.product-review-card,
+.customer-order,
+.admin-panel-card {
+  animation: om-soft-in var(--om-motion-base) var(--om-motion-ease) both;
+}
+.product-card:nth-child(2),
+.product-review-card:nth-child(2) {
+  animation-delay: 25ms;
+}
+.product-card:nth-child(3),
+.product-review-card:nth-child(3) {
+  animation-delay: 50ms;
+}
+.product-card:nth-child(4),
+.product-review-card:nth-child(4) {
+  animation-delay: 75ms;
+}
+.product-review-choice {
+  transition:
+    transform var(--om-motion-fast) var(--om-motion-ease),
+    opacity var(--om-motion-fast) ease;
+}
+.product-review-choice:has(input:checked) {
+  transform: translateY(-2px) scale(1.04);
+}
+.product-review-choice:focus-within {
+  outline: 2px solid #5b8fc9;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
 
 /* Native dialog transitions are progressive-enhancement only. */
-dialog[open] { animation: om-soft-in var(--om-motion-base) var(--om-motion-ease) both; }
-.import-pdf-file-label, .import-image-picker { transition: border-color var(--om-motion-fast) ease, background var(--om-motion-fast) ease; }
+dialog[open] {
+  animation: om-soft-in var(--om-motion-base) var(--om-motion-ease) both;
+}
+.import-pdf-file-label,
+.import-image-picker {
+  transition:
+    border-color var(--om-motion-fast) ease,
+    background var(--om-motion-fast) ease;
+}
 
 /* Respect the operating-system accessibility preference everywhere. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     scroll-behavior: auto !important;
-    animation-duration: .01ms !important;
+    animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -6,13 +6,13 @@
 
 The live Supabase migration history previously inspected for this project contains entries that do not have a same-version, same-name migration file in this repository:
 
-| Live migration version | Live migration name | Repository status |
-| --- | --- | --- |
-| `20261128115103` | `realtime_catalog_and_fk_indexes` | No matching migration filename found |
-| `20261128115922` | `staff_access_requests` | No matching migration filename found |
-| `20261128122020` | `flexible_order_status_updates` | No matching migration filename found |
-| `20261207002429` | `product_reviews_moderation` | Related repository file is `20261206000200_product_reviews.sql`; version/name differ |
-| `20261207002430` | `account_profile_settings` | Related repository file is `20261207020700_account_profile_settings.sql`; version differs |
+| Live migration version | Live migration name               | Repository status                                                                         |
+| ---------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
+| `20261128115103`       | `realtime_catalog_and_fk_indexes` | No matching migration filename found                                                      |
+| `20261128115922`       | `staff_access_requests`           | No matching migration filename found                                                      |
+| `20261128122020`       | `flexible_order_status_updates`   | No matching migration filename found                                                      |
+| `20261207002429`       | `product_reviews_moderation`      | Related repository file is `20261206000200_product_reviews.sql`; version/name differ      |
+| `20261207002430`       | `account_profile_settings`        | Related repository file is `20261207020700_account_profile_settings.sql`; version differs |
 
 The repository currently tracks the related files under their existing names. A filename similarity is not proof that the SQL is equivalent to the live migration.
 

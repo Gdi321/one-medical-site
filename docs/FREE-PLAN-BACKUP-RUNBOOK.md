@@ -46,6 +46,7 @@ Keep the three SQL files private. They may contain customer and business informa
 ## Storage export
 
 The current read-only inventory showed:
+
 - `company-assets`: public bucket, 2 objects, 56,924 bytes.
 - `product-assets`: public bucket, no objects in the metadata count at audit time.
 - Both buckets allow JPEG, PNG, and WebP up to 4 MiB.
@@ -73,6 +74,7 @@ Get-ChildItem $Backup -Recurse -File | Get-FileHash -Algorithm SHA256 |
 ```
 
 Do not mark the backup complete until:
+
 - all three SQL files exist and are non-empty;
 - Storage copy completes for both buckets;
 - the object count and total size match the source inventory;

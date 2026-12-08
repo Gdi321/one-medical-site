@@ -61,6 +61,7 @@
 ## 7. Release gates
 
 A knowledge or code update is not ready for production until:
+
 1. Automated unit/API tests pass.
 2. Production build passes.
 3. Browser E2E tests pass.

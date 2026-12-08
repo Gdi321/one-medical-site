@@ -43,17 +43,24 @@ test('existing monthly CSV reporting remains available', async () => {
   assert.match(main, /data-action="orders-export"/);
 });
 
- 
 test('obsolete October preview is removed while PDF import remains available', async () => {
   const main = await read('../src/main.js');
-  assert.doesNotMatch(main, /أكتوبر|October|catalog-import-preview\.json|import-reset-sample|ensureImportCatalogRows/);
+  assert.doesNotMatch(
+    main,
+    /أكتوبر|October|catalog-import-preview\.json|import-reset-sample|ensureImportCatalogRows/,
+  );
   assert.match(main, /async function renderProductImportPanel\(\)/);
   assert.match(main, /extractProductRowsFromPdf/);
   assert.match(main, /data-action="import-save"/);
 });
 
 test('optimized WebP social image and vector favicon are configured without changing site presentation', async () => {
-  const [html, api, main, seo] = await Promise.all([read('../index.html'), read('../src/lib/api.js'), read('../src/main.js'), read('../src/lib/seo.js')]);
+  const [html, api, main, seo] = await Promise.all([
+    read('../index.html'),
+    read('../src/lib/api.js'),
+    read('../src/main.js'),
+    read('../src/lib/seo.js'),
+  ]);
   assert.match(html, /one-medical-social\.webp/);
   assert.match(html, /favicon\.svg/);
   assert.match(api, /one-medical-social\.webp/);

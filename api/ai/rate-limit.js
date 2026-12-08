@@ -28,7 +28,11 @@ function digest(value) {
 }
 
 export function getClientIp(request) {
-  const forwarded = request.headers?.['x-vercel-forwarded-for'] || request.headers?.['x-forwarded-for'] || request.headers?.['x-real-ip'] || '';
+  const forwarded =
+    request.headers?.['x-vercel-forwarded-for'] ||
+    request.headers?.['x-forwarded-for'] ||
+    request.headers?.['x-real-ip'] ||
+    '';
   return String(forwarded).split(',')[0].trim().slice(0, 100) || 'unknown';
 }
 
@@ -72,9 +76,18 @@ export async function enforceAiRateLimit(request) {
     'one-medical:ai:identity:day:' + day + ':' + identityHash,
   ];
   const command = [
-    'EVAL', RATE_LIMIT_SCRIPT, keys.length, ...keys,
-    WINDOW_LIMIT, DAILY_IP_LIMIT, WINDOW_LIMIT, DAILY_USER_LIMIT,
-    WINDOW_SECONDS, 86400, WINDOW_SECONDS, 86400,
+    'EVAL',
+    RATE_LIMIT_SCRIPT,
+    keys.length,
+    ...keys,
+    WINDOW_LIMIT,
+    DAILY_IP_LIMIT,
+    WINDOW_LIMIT,
+    DAILY_USER_LIMIT,
+    WINDOW_SECONDS,
+    86400,
+    WINDOW_SECONDS,
+    86400,
   ];
   const response = await fetch(url.replace(/\/$/, ''), {
     method: 'POST',
@@ -99,7 +112,6 @@ export async function enforceAiRateLimit(request) {
   return { userId, dailyRequestLimit: userId ? DAILY_USER_LIMIT : DAILY_IP_LIMIT };
 }
 
- 
 const ORDER_RATE_LIMIT_SCRIPT = `
 local counts = {}
 local limits = {}
@@ -137,7 +149,9 @@ export async function enforceOrderRateLimit(request, phoneDigits, userId = null)
   const salt = process.env.AI_RATE_LIMIT_SALT || token;
   const ipHash = digest(salt + ':order-ip:' + ip);
   const phoneHash = digest(salt + ':order-phone:' + phoneDigits);
-  const identityHash = digest(salt + ':' + (userId ? 'order-user:' + userId : 'order-guest:' + phoneHash));
+  const identityHash = digest(
+    salt + ':' + (userId ? 'order-user:' + userId : 'order-guest:' + phoneHash),
+  );
   const day = new Date().toISOString().slice(0, 10);
   const keys = [
     'one-medical:orders:ip:10m:' + ipHash,

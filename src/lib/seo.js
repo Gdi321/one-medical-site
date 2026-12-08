@@ -2,7 +2,11 @@
 export function applySearchMetadata() {
   const routeParts = window.location.pathname.split('/').filter(Boolean);
   if (routeParts.length === 2 && ['product', 'category'].includes(routeParts[0])) {
-    document.querySelector('[data-route-menu]')?.addEventListener('click', () => document.querySelector('.main-nav')?.classList.toggle('nav-open'));
+    document
+      .querySelector('[data-route-menu]')
+      ?.addEventListener('click', () =>
+        document.querySelector('.main-nav')?.classList.toggle('nav-open'),
+      );
     return;
   }
   const siteUrl = new URL('/', window.location.origin).href;
@@ -11,7 +15,8 @@ export function applySearchMetadata() {
   const openGraphImage = document.querySelector('meta[property="og:image"]');
   if (canonical) canonical.href = siteUrl;
   if (openGraphUrl) openGraphUrl.content = siteUrl;
-  if (openGraphImage) openGraphImage.content = new URL('/images/one-medical-social.webp', siteUrl).href;
+  if (openGraphImage)
+    openGraphImage.content = new URL('/images/one-medical-social.webp', siteUrl).href;
 
   const structuredData = document.createElement('script');
   structuredData.type = 'application/ld+json';
@@ -23,7 +28,8 @@ export function applySearchMetadata() {
         '@id': `${siteUrl}#organization`,
         name: 'One Medical',
         alternateName: 'وان ميديكال',
-        description: 'متجر إلكتروني لعرض منتجات ومستلزمات الصيدليات والعناية والتجميل، بإدارة دكتور هشام الشطوري.',
+        description:
+          'متجر إلكتروني لعرض منتجات ومستلزمات الصيدليات والعناية والتجميل، بإدارة دكتور هشام الشطوري.',
         employee: { '@type': 'Person', name: 'دكتور هشام الشطوري', jobTitle: 'مدير One Medical' },
         knowsAbout: ['منتجات الصيدليات', 'منتجات العناية بالبشرة والشعر', 'مستحضرات التجميل'],
 

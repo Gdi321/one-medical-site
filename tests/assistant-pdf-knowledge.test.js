@@ -8,7 +8,17 @@ test('PDF knowledge records keep page provenance, owner approval, and OCR uncert
     createdBy: 'owner-uuid',
     approvedAt: '2026-12-07T12:30:00.000Z',
     pageTexts: [{ page: 2, mode: 'OCR', text: 'اسم المنتج كريم مرطب السعر 150' }],
-    rows: [{ source_page: 2, name_ar: 'كريم مرطب', price: 150, category_name: 'العناية', stock: 0, confidence: 81, price_needs_review: true }],
+    rows: [
+      {
+        source_page: 2,
+        name_ar: 'كريم مرطب',
+        price: 150,
+        category_name: 'العناية',
+        stock: 0,
+        confidence: 81,
+        price_needs_review: true,
+      },
+    ],
   });
   assert.equal(result.records.length, 1);
   assert.equal(result.records[0].domain, 'products');
@@ -30,11 +40,19 @@ test('PDF knowledge is chunked below the database limit and capped to bound stor
   });
   assert.equal(result.truncated, true);
   assert.ok(result.records.length > 1);
-  assert.ok(result.records.every((record) => record.content.length <= 3000 && record.title.length <= 120));
+  assert.ok(
+    result.records.every((record) => record.content.length <= 3000 && record.title.length <= 120),
+  );
   assert.ok(result.savedCharacters <= 80000);
 });
 
 test('PDF knowledge refuses to save without an authenticated owner identity', () => {
-  assert.throws(() => buildPdfKnowledgeRecords({ fileName: 'x.pdf', pageTexts: [{ page: 1, text: 'text' }] }), /حساب مالك/);
-  assert.throws(() => buildPdfKnowledgeRecords({ fileName: 'empty.pdf', createdBy: 'owner', pageTexts: [] }), /لا يحتوي/);
+  assert.throws(
+    () => buildPdfKnowledgeRecords({ fileName: 'x.pdf', pageTexts: [{ page: 1, text: 'text' }] }),
+    /حساب مالك/,
+  );
+  assert.throws(
+    () => buildPdfKnowledgeRecords({ fileName: 'empty.pdf', createdBy: 'owner', pageTexts: [] }),
+    /لا يحتوي/,
+  );
 });

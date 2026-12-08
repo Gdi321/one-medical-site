@@ -22,6 +22,7 @@ This runbook applies to the One Medical Vite + Supabase application deployed on 
 ## Production smoke checks
 
 After a release, verify:
+
 - The canonical production URL loads over HTTPS.
 - Public product catalog and categories load.
 - Customer and admin login entry points render.
@@ -55,7 +56,6 @@ Vercel logs are a diagnostic source; their availability alone does not mean aler
 ## Load testing
 
 The previous 1,000-client check covered static HTML/JavaScript/CSS requests only. It did not validate authenticated browser sessions, Supabase reads/writes, Realtime fan-out, or order/database contention. Run those scenarios only against staging with synthetic users and isolated test data. Report concurrency, duration, request mix, p50/p95/p99 latency, error rate, and database resource usage.
-
 
 ## Customer AI protection (Phase 1)
 
