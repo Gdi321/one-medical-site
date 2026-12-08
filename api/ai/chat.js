@@ -1069,6 +1069,7 @@ export default async function handler(request, response) {
       const providerMessage = String(result?.error?.message || '').toLowerCase();
       console.error('One Medical assistant provider error', providerResponse.status, providerMessage.slice(0, 400));
       if (providerResponse.status === 429) { response.setHeader('Retry-After', '60'); return send(response, 429, { error: 'النماذج المجانية المتاحة مشغولة حاليًا بعد تجربة البدائل. جرّب بعد دقيقة.' }); }
+      if ([400, 413].includes(providerResponse.status) && /context|token|prompt.{0,20}long|too many/i.test(providerMessage)) return send(response, 413, { error: 'وصل السؤال أو سياق المحادثة لحد التوكنز المسموح به. اختصر الرسائل أو ابدأ محادثة جديدة؛ لم يتم تنفيذ أي إجراء إداري.' });
       if (providerResponse.status === 402) return send(response, 503, { error: 'وصلت خدمة الذكاء الاصطناعي لحد الرصيد أو الاستخدام المتاح حاليًا. لم يتم تنفيذ أي إجراء إداري. راجع حدود OpenRouter أو جرّب لاحقًا.' });
       if (providerResponse.status === 401 || providerResponse.status === 403) return send(response, 503, { error: 'مفتاح المساعد مش صحيح أو مش متفعل. راجع إعداد OPENROUTER_API_KEY.' });
       return send(response, 502, { error: 'حصل عطل مؤقت في خدمة المساعد. جرّب تاني بعد لحظة.' });
