@@ -42,7 +42,7 @@ test('customer and admin chat layouts have narrow-screen responsive rules', () =
   assert.match(styles, /@media \(max-width: 700px\)[\s\S]*\.customer-ai-widget/);
   assert.match(styles, /#admin-panel \.ai-chat-form input\s*\{\s*min-height:\s*42px;\s*font-size:\s*16px;\s*\}/);
   assert.match(styles, /Global responsive safety rails/);
-  assert.match(styles, /\.table-wrap, \.table-scroll/);
+  assert.match(styles, /\.table-wrap\s*,\s*\.table-scroll/);
   assert.match(chatStyles, /\.cc-products/);
 });
 
@@ -104,9 +104,9 @@ test('assistant mobile viewport controls and Google/Facebook identity styling ar
   assert.match(chatStyles, /safe-area-inset-top/);
   assert.match(chatStyles, /100dvh|76dvh/);
   assert.match(chatStyles, /customer-ai-widget\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
-  assert.match(chatStyles, /social-auth-button\[data-provider="google"\]/);
+  assert.match(chatStyles, /social-auth-button\[data-provider=['"]google['"]\]/);
   assert.match(chatStyles, /conic-gradient/);
-  assert.match(chatStyles, /social-auth-button\[data-provider="facebook"\]/);
+  assert.match(chatStyles, /social-auth-button\[data-provider=['"]facebook['"]\]/);
   assert.match(chatStyles, /#1877f2/);
   assert.match(chatStyles, /ai-attach-label::before/);
   assert.match(chatStyles, /ai-spinner/);
