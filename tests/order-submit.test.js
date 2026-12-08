@@ -30,7 +30,7 @@ function validOrder(extra = {}) {
 function mockEnv() {
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY = 'public-test-key';
-  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-test-service-role';
+  process.env.SUPABASE_SECRET_KEY = 'server-only-test-secret';
   process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.com';
   process.env.UPSTASH_REDIS_REST_TOKEN = 'redis-test-token';
   delete process.env.VITE_TURNSTILE_SITE_KEY;
@@ -68,8 +68,8 @@ test('guest order is rate-limited by IP and phone before server-side Supabase pr
     const rpc = calls.find((call) =>
       call.url.includes('/rest/v1/rpc/submit_customer_order_from_server'),
     );
-    assert.equal(rpc.options.headers.Authorization, 'Bearer server-only-test-service-role');
-    assert.equal(rpc.options.headers.apikey, 'server-only-test-service-role');
+    assert.equal(rpc.options.headers.Authorization, undefined);
+    assert.equal(rpc.options.headers.apikey, 'server-only-test-secret');
     assert.equal(JSON.parse(rpc.options.body).p_customer_id, null);
     assert.deepEqual(JSON.parse(rpc.options.body).p_order.lines, [
       { product_id: 'product-1', quantity: 2 },
@@ -110,8 +110,8 @@ test('authenticated order sends the verified customer id through the server-only
     const rpc = calls.find((call) =>
       call.url.includes('/rest/v1/rpc/submit_customer_order_from_server'),
     );
-    assert.equal(rpc.options.headers.Authorization, 'Bearer server-only-test-service-role');
-    assert.equal(rpc.options.headers.apikey, 'server-only-test-service-role');
+    assert.equal(rpc.options.headers.Authorization, 'Bearer server-only-test-secret');
+    assert.equal(rpc.options.headers.apikey, 'server-only-test-secret');
     assert.equal(JSON.parse(rpc.options.body).p_customer_id, 'customer-1');
     assert.equal(
       calls.some((call) => call.url.includes('service_role')),
@@ -125,7 +125,7 @@ test('authenticated order sends the verified customer id through the server-only
 test('server-only Supabase key is required before any order request is processed', async () => {
   const originalFetch = globalThis.fetch;
   mockEnv();
-  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.SUPABASE_SECRET_KEY;
   let called = false;
   globalThis.fetch = async () => {
     called = true;
