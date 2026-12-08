@@ -29,7 +29,9 @@ export default async function handler(request, response) {
   }
   const base = process.env.VITE_SUPABASE_URL;
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
-  if (!base || !anonKey) return send(response, 503, { error: 'خدمة الطلبات غير مهيأة مؤقتًا.' });
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!base || !anonKey || !serviceRoleKey)
+    return send(response, 503, { error: 'خدمة الطلبات غير مهيأة مؤقتًا.' });
   let body;
   try {
     body = typeof request.body === 'string' ? JSON.parse(request.body) : request.body;
@@ -43,7 +45,7 @@ export default async function handler(request, response) {
     Array.isArray(submittedOrder) ||
     !Array.isArray(submittedOrder.lines) ||
     submittedOrder.lines.length < 1 ||
-    submittedOrder.lines.length > 50
+    submittedOrder.lines.length > 40
   ) {
     return send(response, 400, { error: 'الطلب غير مكتمل أو عدد المنتجات غير صالح.' });
   }
@@ -97,17 +99,20 @@ export default async function handler(request, response) {
   delete order.company_website;
   delete order.turnstile_token;
   const headers = {
-    apikey: anonKey,
-    Authorization: 'Bearer ' + (bearerToken || anonKey),
+    apikey: serviceRoleKey,
+    Authorization: 'Bearer ' + serviceRoleKey,
     'Content-Type': 'application/json',
   };
   try {
-    const rpc = await fetch(base.replace(/\/$/, '') + '/rest/v1/rpc/submit_customer_order', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ p_order: order }),
-      signal: AbortSignal.timeout(12000),
-    });
+    const rpc = await fetch(
+      base.replace(/\/$/, '') + '/rest/v1/rpc/submit_customer_order_from_server',
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ p_order: order, p_customer_id: userId }),
+        signal: AbortSignal.timeout(12000),
+      },
+    );
     const result = await rpc.json().catch(() => null);
     if (!rpc.ok || result?.error) {
       console.warn('One Medical order RPC rejected request', rpc.status);
