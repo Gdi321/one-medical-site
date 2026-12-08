@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from '../api/ai/chat.js';
+import handler, { providerCandidates } from '../api/ai/chat.js';
+
+
+test('provider candidate lists never exceed OpenRouter\'s three-model limit', () => {
+  process.env.AI_ADMIN_FALLBACK_MODELS = 'google/gemma-4-31b-it:free,baidu/ernie-5.5-flash-preview:free,openrouter/free,google/gemma-4-26b-a4b-it:free';
+  process.env.AI_FALLBACK_MODELS = 'google/gemma-4-31b-it:free,baidu/ernie-5.5-flash-preview:free,openrouter/free,google/gemma-4-26b-a4b-it:free';
+  const admin = providerCandidates({ model: 'openrouter/free', messages: [] });
+  const customer = providerCandidates({ models: ['google/gemma-4-26b-a4b-it:free', 'openrouter/free'], messages: [] });
+  assert.ok(admin.length <= 3, 'admin model list must not exceed provider limit');
+  assert.ok(customer.length <= 3, 'customer model list must not exceed provider limit');
+  assert.equal(admin[0], 'openrouter/free');
+  assert.equal(customer[0], 'google/gemma-4-26b-a4b-it:free');
+  assert.ok([...admin, ...customer].every((model) => model === 'openrouter/free' || model.endsWith(':free')));
+});
 
 function streamResponse(text, unterminated = false) {
   const encoder = new TextEncoder();
