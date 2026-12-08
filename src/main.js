@@ -25,6 +25,7 @@ import {
   uploadProductImage,
   uploadCompanyLogo,
   uploadProfileAvatar,
+  deleteStoredImage,
   listAdminProducts,
   saveProduct,
   listOrders,
@@ -875,16 +876,13 @@ async function onSiteClick(e) {
         profileUpdateError = error;
       }
       if (profileUpdateError) {
-        if (file && avatarPath) await supabase.storage.from('profile-avatars').remove([avatarPath]);
+        if (file && avatarPath) await deleteStoredImage('profile-avatars', avatarPath).catch(() => {});
         throw profileUpdateError;
       }
       const oldAvatar = profile?.avatar_path;
       profile = await getProfile(session.user.id);
       if (file && oldAvatar && oldAvatar !== profile.avatar_path)
-        await supabase.storage
-          .from('profile-avatars')
-          .remove([oldAvatar])
-          .catch(() => {});
+        await deleteStoredImage('profile-avatars', oldAvatar).catch(() => {});
       showToast('تم حفظ إعدادات الحساب بنجاح.');
       await openAuth();
     } catch (error) {
