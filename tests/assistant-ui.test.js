@@ -103,7 +103,7 @@ test('legacy customer chat history is not reused and admin voice handlers are ce
 test('assistant mobile viewport controls and Google/Facebook identity styling are present', () => {
   assert.match(chatStyles, /safe-area-inset-top/);
   assert.match(chatStyles, /100dvh|76dvh/);
-  assert.match(chatStyles, /customer-ai-widget\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  assert.match(chatStyles, /customer-ai-widget\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
   assert.match(chatStyles, /social-auth-button\[data-provider="google"\]/);
   assert.match(chatStyles, /conic-gradient/);
   assert.match(chatStyles, /social-auth-button\[data-provider="facebook"\]/);
