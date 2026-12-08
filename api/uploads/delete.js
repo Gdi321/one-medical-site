@@ -16,7 +16,7 @@ async function loadProfile(base, anonKey, token, userId) {
     id: 'eq.' + userId,
     limit: '1',
   });
-  const response = await fetch(base.replace(/\\/$/, '') + '/rest/v1/profiles?' + query.toString(), {
+  const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/profiles?' + query.toString(), {
     headers: { apikey: anonKey, Authorization: 'Bearer ' + token },
     signal: AbortSignal.timeout(6000),
   });
@@ -43,8 +43,8 @@ function validObjectPath(path) {
     path.length > 0 &&
     path.length <= 512 &&
     !path.startsWith('/') &&
-    !path.includes('\\\\') &&
-    !/[\\u0000-\\u001f\\u007f]/.test(path) &&
+    !path.includes('\\') &&
+    !/[\u0000-\u001f\u007f]/.test(path) &&
     path.split('/').every((part) => part && part !== '.' && part !== '..')
   );
 }
@@ -61,7 +61,7 @@ export default async function handler(request, response) {
   if (!base || !anonKey || !secretKey)
     return send(response, 503, { error: 'خدمة حذف الصور غير مهيأة مؤقتًا.' });
 
-  const token = String(request.headers?.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = String(request.headers?.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return send(response, 401, { error: 'سجّل الدخول قبل حذف الصور.' });
 
   const userId = await getUserId(request, base, anonKey);
@@ -84,7 +84,7 @@ export default async function handler(request, response) {
     if (!canDeleteFromBucket(profile, bucket, path, userId))
       return send(response, 403, { error: 'لا تملك صلاحية حذف هذه الصورة.' });
 
-    const storage = await fetch(base.replace(/\\/$/, '') + '/storage/v1/object/' + bucket, {
+    const storage = await fetch(base.replace(/\/$/, '') + '/storage/v1/object/' + bucket, {
       method: 'DELETE',
       headers: {
         apikey: secretKey,
