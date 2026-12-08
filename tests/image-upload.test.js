@@ -56,7 +56,7 @@ test('image inspection uses the encoded signature and actual dimensions, not bro
     width: 2,
     height: 2,
   });
-  assert.throws(() => inspectImageBuffer(Buffer.from('image/png')), /صيغة الصورة/);
+  assert.throws(() => inspectImageBuffer(Buffer.alloc(24, 0x42)), /صيغة الصورة/);
 });
 
 test('image inspection rejects images above the pixel limit before decoding', async () => {

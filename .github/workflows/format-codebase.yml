@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   format:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/codebase-cleanup-security-baseline-2026-12-08'
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'chore/codebase-cleanup-security-baseline-2026-12-08' || github.event.pull_request.head.ref == 'security/guest-order-and-image-hardening-2026-12-08')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
