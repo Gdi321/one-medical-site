@@ -18,6 +18,8 @@ import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from './
 import { mountProductReviews, listAdminProductReviews, setProductReviewPublished } from './lib/product-reviews.js';
 import { buildPdfKnowledgeRecords } from './lib/assistant-pdf-knowledge.js';
 import { prepareAssistantAttachments, buildAssistantMessageContent, limitAssistantHistoryImages } from './lib/assistant-attachments.js';
+import { esc } from './lib/html.js';
+import { applySearchMetadata } from './lib/seo.js';
 
 const BROWSER_NOTIFICATION_PREF = 'one-medical-browser-notifications';
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
@@ -27,54 +29,10 @@ let turnstileScriptPromise = null;
 const app = document.querySelector('#app');
 const toastEl = document.querySelector('#toast');
 const currency = new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 2 });
-const esc = (value = '') => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => currency.format(Number(n || 0));
 const placeholder = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420"><rect width="600" height="420" fill="#eff6fa"/><circle cx="300" cy="185" r="70" fill="#dcecf2"/><path d="M280 150h40v70h-40zM265 165h70v40h-70z" fill="#06b6d4"/><text x="300" y="315" text-anchor="middle" font-family="Arial" font-size="22" fill="#688394">صورة المنتج</text></svg>');
 
-function applySearchMetadata() {
-  const routeParts = window.location.pathname.split('/').filter(Boolean);
-  if (routeParts.length === 2 && ['product', 'category'].includes(routeParts[0])) {
-    document.querySelector('[data-route-menu]')?.addEventListener('click', () => document.querySelector('.main-nav')?.classList.toggle('nav-open'));
-    return;
-  }
-  const siteUrl = new URL('/', window.location.origin).href;
-  const canonical = document.querySelector('link[rel="canonical"]');
-  const openGraphUrl = document.querySelector('meta[property="og:url"]');
-  const openGraphImage = document.querySelector('meta[property="og:image"]');
-  if (canonical) canonical.href = siteUrl;
-  if (openGraphUrl) openGraphUrl.content = siteUrl;
-  if (openGraphImage) openGraphImage.content = new URL('/images/one-medical-social.webp', siteUrl).href;
 
-  const structuredData = document.createElement('script');
-  structuredData.type = 'application/ld+json';
-  structuredData.textContent = JSON.stringify({
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'Organization',
-        '@id': `${siteUrl}#organization`,
-        name: 'One Medical',
-        alternateName: 'وان ميديكال',
-        description: 'متجر إلكتروني لعرض منتجات ومستلزمات الصيدليات والعناية والتجميل، بإدارة دكتور هشام الشطوري.',
-        employee: { '@type': 'Person', name: 'دكتور هشام الشطوري', jobTitle: 'مدير One Medical' },
-        knowsAbout: ['منتجات الصيدليات', 'منتجات العناية بالبشرة والشعر', 'مستحضرات التجميل'],
-
-        url: siteUrl,
-        logo: new URL('/images/one-medical-logo.jpg', siteUrl).href,
-      },
-      {
-        '@type': 'WebSite',
-        '@id': `${siteUrl}#website`,
-        url: siteUrl,
-        name: 'One Medical',
-        alternateName: 'وان ميديكال',
-        inLanguage: 'ar-EG',
-        publisher: { '@id': `${siteUrl}#organization` },
-      },
-    ],
-  });
-  document.head.append(structuredData);
-}
 
 applySearchMetadata();
 
