@@ -722,6 +722,7 @@ test('AI returns a safe actionable message for exhausted provider credits withou
     if (target === 'https://redis.example/pipeline') return { ok: true, json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }] };
     if (target.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'owner-user' }) };
     if (target.includes('/rest/v1/profiles')) return { ok: true, status: 200, json: async () => [{ role: 'owner', staff_permissions: [] }] };
+    if (target.includes('/rest/v1/')) return { ok: true, status: 200, headers: { get: () => '0-0/0' }, json: async () => [] };
     if (target.includes('/api/v1/chat/completions')) return { ok: false, status: 402, json: async () => ({ error: { message: 'payment required' } }) };
     throw new Error('Unexpected request: ' + target);
   };
