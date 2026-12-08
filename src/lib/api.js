@@ -184,18 +184,36 @@ export function companyLogoUrl(path) {
   return data.publicUrl;
 }
 
-export async function uploadProductImage(file) {
+async function uploadValidatedImage(file, bucket) {
+  if (!file || !Number.isFinite(file.size) || file.size < 1 || file.size > 4 * 1024 * 1024)
+    throw new Error('حجم الصورة يجب أن يكون أكبر من صفر وبحد أقصى 4MB.');
   const client = requireSupabase();
-  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-  if (!allowed.includes(file.type)) throw new Error('صيغة الصورة يجب أن تكون JPG أو PNG أو WebP.');
-  if (file.size > 4 * 1024 * 1024) throw new Error('حجم الصورة يتجاوز 4MB.');
-  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type];
-  const path = `${crypto.randomUUID()}.${ext}`;
-  const { error } = await client.storage
-    .from('product-assets')
-    .upload(path, file, { contentType: file.type, upsert: false, cacheControl: '3600' });
+  const { data, error } = await client.auth.getSession();
   if (error) throw error;
-  return path;
+  const token = data.session?.access_token;
+  if (!token) throw new Error('سجّل الدخول قبل رفع الصور.');
+  const response = await fetch('/api/uploads/image?bucket=' + encodeURIComponent(bucket), {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/octet-stream' },
+    body: file,
+    credentials: 'same-origin',
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.path)
+    throw new Error(result?.error || 'تعذر التحقق من الصورة أو حفظها.');
+  return result.path;
+}
+
+export async function uploadProductImage(file) {
+  return uploadValidatedImage(file, 'product-assets');
+}
+
+export async function uploadCompanyLogo(file) {
+  return uploadValidatedImage(file, 'company-assets');
+}
+
+export async function uploadProfileAvatar(file) {
+  return uploadValidatedImage(file, 'profile-avatars');
 }
 
 function withCategory(row) {
@@ -203,19 +221,6 @@ function withCategory(row) {
   return { ...rest, category_name: categories?.name_ar || null };
 }
 
-export async function uploadCompanyLogo(file) {
-  const client = requireSupabase();
-  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-  if (!allowed.includes(file.type)) throw new Error('صيغة الشعار يجب أن تكون JPG أو PNG أو WebP.');
-  if (file.size > 4 * 1024 * 1024) throw new Error('حجم الشعار يتجاوز 4MB.');
-  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type];
-  const path = 'logo/' + crypto.randomUUID() + '.' + ext;
-  const { error } = await client.storage
-    .from('company-assets')
-    .upload(path, file, { contentType: file.type, upsert: false, cacheControl: '3600' });
-  if (error) throw error;
-  return path;
-}
 
 export async function listFavoriteProducts(ids = []) {
   const safeIds = [...new Set(ids)].filter((id) => typeof id === 'string').slice(0, 500);

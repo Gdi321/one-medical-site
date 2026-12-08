@@ -131,9 +131,11 @@ test('orders are submitted through the server-side pricing function', async () =
   );
   assert.match(migration, /v_order_attempts > 6/i);
   assert.match(api, /fetch\('\/api\/orders\/submit'/i);
-  assert.match(route, /rest\/v1\/rpc\/submit_customer_order/i);
-  assert.match(route, /Authorization: 'Bearer ' \+ \(bearerToken \|\| anonKey\)/);
-  assert.doesNotMatch(route, /SERVICE_ROLE|service_role/i);
+  assert.match(route, /rest\/v1\/rpc\/submit_customer_order_from_server/i);
+  assert.match(route, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(route, /Authorization: 'Bearer ' \+ serviceRoleKey/);
+  assert.match(route, /p_customer_id: userId/);
+  assert.doesNotMatch(route, /Authorization: 'Bearer ' \+ \(bearerToken \|\| anonKey\)/);
 });
 
 test('staff access request SECURITY DEFINER RPC is limited to authenticated users', async () => {
@@ -150,4 +152,37 @@ test('staff access request SECURITY DEFINER RPC is limited to authenticated user
       'grant execute on function public.submit_staff_access_request(text) to authenticated;',
     ),
   );
+});
+
+
+test('server-only migration closes direct order RPC execution and image Storage writes', async () => {
+  const migration = await text(
+    '../supabase/migrations/20261208230000_secure_order_and_image_uploads.sql',
+  );
+  assert.match(
+    migration,
+    /revoke execute on function public\.submit_customer_order\(jsonb\)\s+from public, anon, authenticated, service_role/i,
+  );
+  assert.match(
+    migration,
+    /grant execute on function public\.submit_customer_order_from_server\(jsonb, uuid\)\s+to service_role/i,
+  );
+  assert.match(migration, /request\.jwt\.claim\.role/);
+  assert.match(migration, /request\.jwt\.claim\.sub/);
+  assert.match(migration, /drop policy if exists product_images_staff_upload/i);
+  assert.match(migration, /drop policy if exists company_images_manager_upload/i);
+  assert.match(migration, /drop policy if exists profile_avatars_insert_own/i);
+});
+
+test('browser image uploads are routed through a server-side decoder and WebP re-encoder', async () => {
+  const api = await text('../src/lib/api.js');
+  const main = await text('../src/main.js');
+  const route = await text('../api/uploads/image.js');
+  assert.match(api, /fetch\('\/api\/uploads\/image\?bucket='/);
+  assert.match(api, /uploadProfileAvatar/);
+  assert.match(main, /uploadProfileAvatar\(file\)/);
+  assert.match(route, /loadImage\(input\)/);
+  assert.match(route, /canvas\.encode\('webp', 82\)/);
+  assert.match(route, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.doesNotMatch(main, /from\('profile-avatars'\)[\s\S]*?\.upload\(/);
 });

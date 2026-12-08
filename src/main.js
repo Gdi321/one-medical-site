@@ -24,6 +24,7 @@ import {
   companyLogoUrl,
   uploadProductImage,
   uploadCompanyLogo,
+  uploadProfileAvatar,
   listAdminProducts,
   saveProduct,
   listOrders,
@@ -835,13 +836,7 @@ async function onSiteClick(e) {
           file.size > 4 * 1024 * 1024
         )
           throw new Error('اختر صورة JPG أو PNG أو WebP بحجم أقصى 4MB.');
-        const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type];
-        const nextPath = session.user.id + '/' + crypto.randomUUID() + '.' + ext;
-        const { error: uploadError } = await supabase.storage
-          .from('profile-avatars')
-          .upload(nextPath, file, { contentType: file.type, upsert: false, cacheControl: '3600' });
-        if (uploadError) throw uploadError;
-        avatarPath = nextPath;
+        avatarPath = await uploadProfileAvatar(file);
       }
       let profileUpdateError = null;
       if (profile?.role === 'customer' && !profile.business_verified) {
