@@ -31,6 +31,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Check code formatting
+        # GitHub workflow files are excluded from automated Prettier writes.
         run: npm run format:check
       - name: Run tests and production build
         run: npm run build
