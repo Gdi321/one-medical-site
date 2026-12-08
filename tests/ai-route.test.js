@@ -4,15 +4,24 @@ import handler, { providerCandidates } from '../api/ai/chat.js';
 
 
 test('provider candidate lists never exceed OpenRouter\'s three-model limit', () => {
-  process.env.AI_ADMIN_FALLBACK_MODELS = 'google/gemma-4-31b-it:free,baidu/ernie-5.5-flash-preview:free,openrouter/free,google/gemma-4-26b-a4b-it:free';
-  process.env.AI_FALLBACK_MODELS = 'google/gemma-4-31b-it:free,baidu/ernie-5.5-flash-preview:free,openrouter/free,google/gemma-4-26b-a4b-it:free';
-  const admin = providerCandidates({ model: 'openrouter/free', messages: [] });
-  const customer = providerCandidates({ models: ['google/gemma-4-26b-a4b-it:free', 'openrouter/free'], messages: [] });
-  assert.ok(admin.length <= 3, 'admin model list must not exceed provider limit');
-  assert.ok(customer.length <= 3, 'customer model list must not exceed provider limit');
-  assert.equal(admin[0], 'openrouter/free');
-  assert.equal(customer[0], 'google/gemma-4-26b-a4b-it:free');
-  assert.ok([...admin, ...customer].every((model) => model === 'openrouter/free' || model.endsWith(':free')));
+  const previousAdmin = process.env.AI_ADMIN_FALLBACK_MODELS;
+  const previousCustomer = process.env.AI_FALLBACK_MODELS;
+  try {
+    process.env.AI_ADMIN_FALLBACK_MODELS = 'google/gemma-4-31b-it:free,baidu/ernie-5.5-flash-preview:free,openrouter/free,google/gemma-4-26b-a4b-it:free';
+    process.env.AI_FALLBACK_MODELS = 'google/gemma-4-31b-it:free,baidu/ernie-5.5-flash-preview:free,openrouter/free,google/gemma-4-26b-a4b-it:free';
+    const admin = providerCandidates({ model: 'openrouter/free', messages: [] });
+    const customer = providerCandidates({ models: ['google/gemma-4-26b-a4b-it:free', 'openrouter/free'], messages: [] });
+    assert.ok(admin.length <= 3, 'admin model list must not exceed provider limit');
+    assert.ok(customer.length <= 3, 'customer model list must not exceed provider limit');
+    assert.equal(admin[0], 'openrouter/free');
+    assert.equal(customer[0], 'google/gemma-4-26b-a4b-it:free');
+    assert.ok([...admin, ...customer].every((model) => model === 'openrouter/free' || model.endsWith(':free')));
+  } finally {
+    if (previousAdmin === undefined) delete process.env.AI_ADMIN_FALLBACK_MODELS;
+    else process.env.AI_ADMIN_FALLBACK_MODELS = previousAdmin;
+    if (previousCustomer === undefined) delete process.env.AI_FALLBACK_MODELS;
+    else process.env.AI_FALLBACK_MODELS = previousCustomer;
+  }
 });
 
 function streamResponse(text, unterminated = false) {
@@ -111,7 +120,7 @@ test('customer assistant uses only public catalog context and calls OpenRouter s
     const providerBody = JSON.parse(calls[2].options.body);
     assert.deepEqual(providerBody.models.slice(0, 2), ['google/gemma-4-26b-a4b-it:free', 'openrouter/free']);
     assert.ok(providerBody.models.includes('google/gemma-4-31b-it:free'));
-    assert.ok(providerBody.models.includes('baidu/ernie-5.5-flash-preview:free'));
+    assert.ok(providerBody.models.length <= 3, 'OpenRouter requests must contain no more than three models');
     assert.ok(providerBody.models.every((model) => model === 'openrouter/free' || model.endsWith(':free')));
     assert.ok(providerBody.models.every((model) => model === 'openrouter/free' || model.endsWith(':free')), 'customer fallbacks must remain free');
     assert.match(providerBody.messages[0].content, /خدمة غير متاحة/);
@@ -876,6 +885,7 @@ test('admin AI repairs token-limited JSON but never proposes an action from a tr
     assert.equal(providerBodies.length, 2);
     assert.equal(providerBodies[0].max_tokens, 3000);
     assert.equal(providerBodies[1].max_tokens, 2000);
+    assert.ok(providerBodies.every((body) => body.models.length <= 3), 'initial and repair requests must respect the provider model limit');
     assert.equal(response.json().answer, 'الشرح اكتمل بشكل آمن.');
     assert.equal(response.json().action, null);
   } finally {
