@@ -29,8 +29,8 @@ export default async function handler(request, response) {
   }
   const base = process.env.VITE_SUPABASE_URL;
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!base || !anonKey || !serviceRoleKey)
+  const secretKey = process.env.SUPABASE_SECRET_KEY;
+  if (!base || !anonKey || !secretKey)
     return send(response, 503, { error: 'خدمة الطلبات غير مهيأة مؤقتًا.' });
   let body;
   try {
@@ -99,8 +99,7 @@ export default async function handler(request, response) {
   delete order.company_website;
   delete order.turnstile_token;
   const headers = {
-    apikey: serviceRoleKey,
-    Authorization: 'Bearer ' + serviceRoleKey,
+    apikey: secretKey,
     'Content-Type': 'application/json',
   };
   try {
