@@ -76,10 +76,7 @@ test('browser source does not define or embed a Supabase service role secret', a
     text('../src/main.js'),
   ]);
   const browserCode = sources.join('\n');
-  assert.doesNotMatch(
-    browserCode,
-    /VITE_SUPABASE_SECRET_KEY\s*=|service_role\s*[:=]\s*['"]eyJ/i,
-  );
+  assert.doesNotMatch(browserCode, /VITE_SUPABASE_SECRET_KEY\s*=|service_role\s*[:=]\s*['"]eyJ/i);
   assert.match(browserCode, /VITE_SUPABASE_ANON_KEY/);
 });
 
