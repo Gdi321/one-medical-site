@@ -53,9 +53,9 @@ test('obsolete October preview is removed while PDF import remains available', a
 });
 
 test('optimized WebP social image and vector favicon are configured without changing site presentation', async () => {
-  const [html, api, main] = await Promise.all([read('../index.html'), read('../src/lib/api.js'), read('../src/main.js')]);
+  const [html, api, main, seo] = await Promise.all([read('../index.html'), read('../src/lib/api.js'), read('../src/main.js'), read('../src/lib/seo.js')]);
   assert.match(html, /one-medical-social\.webp/);
   assert.match(html, /favicon\.svg/);
   assert.match(api, /one-medical-social\.webp/);
-  assert.match(main, /one-medical-social\.webp/);
+  assert.match(seo, /one-medical-social\.webp/);
 });
