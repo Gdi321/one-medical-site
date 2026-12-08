@@ -65,7 +65,9 @@ test('guest order is rate-limited by IP and phone before server-side Supabase pr
     assert.equal(command[0], 'EVAL');
     assert.equal(command[2], 6);
     assert.ok(command.some((value) => String(value).includes('one-medical:orders:ip:10m:')));
-    const rpc = calls.find((call) => call.url.includes('/rest/v1/rpc/submit_customer_order_from_server'));
+    const rpc = calls.find((call) =>
+      call.url.includes('/rest/v1/rpc/submit_customer_order_from_server'),
+    );
     assert.equal(rpc.options.headers.Authorization, 'Bearer server-only-test-service-role');
     assert.equal(rpc.options.headers.apikey, 'server-only-test-service-role');
     assert.equal(JSON.parse(rpc.options.body).p_customer_id, null);
@@ -105,7 +107,9 @@ test('authenticated order sends the verified customer id through the server-only
       response,
     );
     assert.equal(response.statusCode, 200);
-    const rpc = calls.find((call) => call.url.includes('/rest/v1/rpc/submit_customer_order_from_server'));
+    const rpc = calls.find((call) =>
+      call.url.includes('/rest/v1/rpc/submit_customer_order_from_server'),
+    );
     assert.equal(rpc.options.headers.Authorization, 'Bearer server-only-test-service-role');
     assert.equal(rpc.options.headers.apikey, 'server-only-test-service-role');
     assert.equal(JSON.parse(rpc.options.body).p_customer_id, 'customer-1');

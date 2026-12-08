@@ -221,7 +221,6 @@ function withCategory(row) {
   return { ...rest, category_name: categories?.name_ar || null };
 }
 
-
 export async function listFavoriteProducts(ids = []) {
   const safeIds = [...new Set(ids)].filter((id) => typeof id === 'string').slice(0, 500);
   if (!safeIds.length) return [];

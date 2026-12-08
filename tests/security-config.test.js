@@ -154,7 +154,6 @@ test('staff access request SECURITY DEFINER RPC is limited to authenticated user
   );
 });
 
-
 test('server-only migration closes direct order RPC execution and image Storage writes', async () => {
   const migration = await text(
     '../supabase/migrations/20261208230000_secure_order_and_image_uploads.sql',

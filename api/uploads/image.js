@@ -33,12 +33,7 @@ function jpegDimensions(buffer) {
     }
     while (buffer[offset] === 0xff) offset += 1;
     const marker = buffer[offset++];
-    if (
-      marker === 0xd8 ||
-      marker === 0xd9 ||
-      marker === 0x01 ||
-      (marker >= 0xd0 && marker <= 0xd7)
-    )
+    if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7))
       continue;
     if (offset + 2 > buffer.length) return null;
     const segmentLength = buffer.readUInt16BE(offset);
@@ -61,9 +56,7 @@ export function inspectImageBuffer(value) {
   let mimeType;
   let dimensions;
 
-  if (
-    buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-  ) {
+  if (buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
     mimeType = 'image/png';
     dimensions = {
       width: buffer.readUInt32BE(16),
@@ -138,13 +131,10 @@ async function loadProfile(base, anonKey, token, userId) {
     id: 'eq.' + userId,
     limit: '1',
   });
-  const response = await fetch(
-    base.replace(/\/$/, '') + '/rest/v1/profiles?' + query.toString(),
-    {
-      headers: { apikey: anonKey, Authorization: 'Bearer ' + token },
-      signal: AbortSignal.timeout(6000),
-    },
-  );
+  const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/profiles?' + query.toString(), {
+    headers: { apikey: anonKey, Authorization: 'Bearer ' + token },
+    signal: AbortSignal.timeout(6000),
+  });
   const rows = await response.json().catch(() => null);
   if (!response.ok || !Array.isArray(rows) || !rows[0])
     throw invalidImage('تعذر التحقق من صلاحيات الحساب.', 403);
@@ -155,8 +145,7 @@ function canUploadToBucket(profile, bucket) {
   if (bucket === 'profile-avatars') return true;
   if (profile.role === 'owner') return true;
   if (profile.role !== 'staff' || !Array.isArray(profile.staff_permissions)) return false;
-  const requiredPermission =
-    bucket === 'product-assets' ? 'products.manage' : 'settings.manage';
+  const requiredPermission = bucket === 'product-assets' ? 'products.manage' : 'settings.manage';
   return profile.staff_permissions.includes(requiredPermission);
 }
 
