@@ -78,7 +78,7 @@ test('browser source does not define or embed a Supabase service role secret', a
   const browserCode = sources.join('\n');
   assert.doesNotMatch(
     browserCode,
-    /VITE_SUPABASE_SERVICE_ROLE_KEY\s*=|service_role\s*[:=]\s*['"]eyJ/i,
+    /VITE_SUPABASE_SECRET_KEY\s*=|service_role\s*[:=]\s*['"]eyJ/i,
   );
   assert.match(browserCode, /VITE_SUPABASE_ANON_KEY/);
 });
@@ -132,8 +132,9 @@ test('orders are submitted through the server-side pricing function', async () =
   assert.match(migration, /v_order_attempts > 6/i);
   assert.match(api, /fetch\('\/api\/orders\/submit'/i);
   assert.match(route, /rest\/v1\/rpc\/submit_customer_order_from_server/i);
-  assert.match(route, /SUPABASE_SERVICE_ROLE_KEY/);
-  assert.match(route, /Authorization: 'Bearer ' \+ serviceRoleKey/);
+  assert.match(route, /SUPABASE_SECRET_KEY/);
+  assert.match(route, /apikey: secretKey/);
+  assert.doesNotMatch(route, /Authorization: 'Bearer ' \+ secretKey/);
   assert.match(route, /p_customer_id: userId/);
   assert.doesNotMatch(route, /Authorization: 'Bearer ' \+ \(bearerToken \|\| anonKey\)/);
 });
@@ -182,6 +183,6 @@ test('browser image uploads are routed through a server-side decoder and WebP re
   assert.match(main, /uploadProfileAvatar\(file\)/);
   assert.match(route, /loadImage\(input\)/);
   assert.match(route, /canvas\.encode\('webp', 82\)/);
-  assert.match(route, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(route, /SUPABASE_SECRET_KEY/);
   assert.doesNotMatch(main, /from\('profile-avatars'\)[\s\S]*?\.upload\(/);
 });
