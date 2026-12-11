@@ -1320,7 +1320,10 @@ async function showCustomerOrders() {
         order.status === 'completed'
           ? `<div class="customer-order-review-actions">${reviewButtons}</div>`
           : '';
-      return `<article class="customer-order"><div><b>#${esc(order.id.slice(0, 8).toUpperCase())}</b><span class="status-badge status-${esc(order.status)}">${labels[order.status] || esc(order.status)}</span></div><small>${new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(new Date(order.created_at))}</small><p>${(order.order_items || []).map((item) => `${esc(item.product_name)} × ${item.quantity}`).join('، ')}</p>${reviewActions}<small>${order.delivery_mode === 'delivery' ? `توصيل صيدلية: ${fmt(order.delivery_fee)}` : 'استلام من مقر الشركة'}</small><strong>${fmt(order.total_amount)}</strong><button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(order.id)}">إعادة الطلب</button></article>`;
+      const orderProducts = (order.order_items || [])
+        .map((item) => `${esc(item.product_name)} × ${item.quantity}`)
+        .join('، ');
+      return `<article class="customer-order"><div><b>#${esc(order.id.slice(0, 8).toUpperCase())}</b><span class="status-badge status-${esc(order.status)}">${labels[order.status] || esc(order.status)}</span></div><small>${new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(new Date(order.created_at))}</small><p>${orderProducts}</p>${reviewActions}<small>${order.delivery_mode === 'delivery' ? `توصيل صيدلية: ${fmt(order.delivery_fee)}` : 'استلام من مقر الشركة'}</small><strong>${fmt(order.total_amount)}</strong><button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(order.id)}">إعادة الطلب</button></article>`;
     });
     form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>طلباتي</h3>${orderCards.length ? orderCards.join('') : '<p class="suggestion-empty">لا توجد طلبات مرتبطة بهذا الحساب بعد.</p>'}</div>`;
   } catch (error) {
