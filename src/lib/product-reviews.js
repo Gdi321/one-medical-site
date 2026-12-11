@@ -54,9 +54,10 @@ export async function mountProductReviews(productId, container) {
     if (reviewsResult.error) throw reviewsResult.error;
     const session = sessionResult.data?.session || null;
     let profile = null,
-      hasReviewed = false;
+      hasReviewed = false,
+      hasPurchased = false;
     if (session?.user?.id) {
-      const [profileResult, ownReviewResult] = await Promise.all([
+      const [profileResult, ownReviewResult, purchaseResult] = await Promise.all([
         supabase
           .from('profiles')
           .select('role,business_verified')
@@ -68,11 +69,21 @@ export async function mountProductReviews(productId, container) {
           .eq('product_id', productId)
           .eq('user_id', session.user.id)
           .maybeSingle(),
+        supabase
+          .from('order_items')
+          .select('id,orders!inner(status,customer_id)')
+          .eq('product_id', productId)
+          .eq('orders.customer_id', session.user.id)
+          .eq('orders.status', 'completed')
+          .limit(1)
+          .maybeSingle(),
       ]);
       if (profileResult.error) throw profileResult.error;
       if (ownReviewResult.error) throw ownReviewResult.error;
+      if (purchaseResult.error) throw purchaseResult.error;
       profile = profileResult.data;
       hasReviewed = Boolean(ownReviewResult.data?.id);
+      hasPurchased = Boolean(purchaseResult.data?.id);
     }
     return {
       summary: summaryResult.data || { review_count: 0, average_rating: 0 },
@@ -80,6 +91,7 @@ export async function mountProductReviews(productId, container) {
       session,
       profile,
       hasReviewed,
+      hasPurchased,
     };
   };
   const render = async (notice = '') => {
@@ -104,6 +116,9 @@ export async function mountProductReviews(productId, container) {
     else if (!eligible)
       participation =
         '<p class="product-review-login">إضافة التقييمات متاحة لحسابات العملاء بعد اعتمادها من إدارة One Medical.</p>';
+    else if (!state.hasPurchased)
+      participation =
+        '<p class="product-review-login">يمكنك تقييم المنتج بعد إتمام طلب يحتوي عليه واعتماد حالته «مكتمل» من إدارة One Medical.</p>';
     else if (state.hasReviewed)
       participation =
         '<p class="product-review-login">شكرًا لمشاركتك. تم تسجيل تقييمك لهذا المنتج.</p>';

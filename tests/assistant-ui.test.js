@@ -128,3 +128,21 @@ test('assistant mobile viewport controls and Google/Facebook identity styling ar
   assert.match(chatStyles, /ai-attach-label::before/);
   assert.match(chatStyles, /ai-spinner/);
 });
+
+test('completed customer orders prompt customers to rate purchased products', () => {
+  assert.ok(main.includes('data-action="review-product"'));
+  assert.ok(main.includes('طلبك اكتمل. افتح «طلباتي»'));
+  assert.ok(main.includes("payload.new.status === 'completed'"));
+});
+
+test('owner PDF import refreshes profile before checking the role', () => {
+  assert.ok(main.includes('profile = await getProfile(session.user.id)'));
+  assert.ok(main.includes("profile?.role !== 'owner'"));
+});
+
+test('customer order subscriptions follow the session', () => {
+  assert.ok(main.includes('profile = await getProfile(session.user.id);'));
+  assert.ok(main.includes('profile = await getProfile(nextSession.user.id);'));
+  assert.ok(main.includes('subscribeToCustomerOrderUpdates();'));
+  assert.ok(main.includes('unsubscribeFromCustomerOrderUpdates();'));
+});
