@@ -1956,7 +1956,10 @@ test('successful but empty model responses retry the remaining free candidates',
     const content = calls === 1 ? '' : 'تم استكمال الرد من النموذج البديل.';
     return new Response(
       JSON.stringify({ choices: [{ message: { content } }] }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      },
     );
   };
   try {
