@@ -135,15 +135,12 @@ test('completed customer orders prompt customers to rate purchased products', ()
   assert.ok(main.includes("payload.new.status === 'completed'"));
 });
 
-test(
-  'owner PDF import refreshes the authenticated profile before enforcing owner-only access',
-  () => {
-    assert.ok(main.includes('profile = await getProfile(session.user.id)'));
-    assert.ok(main.includes("profile?.role !== 'owner'"));
-  },
-);
+test('owner PDF import refreshes profile before checking the role', () => {
+  assert.ok(main.includes('profile = await getProfile(session.user.id)'));
+  assert.ok(main.includes("profile?.role !== 'owner'"));
+});
 
-test('customer order subscriptions start and stop with the session', () => {
+test('customer order subscriptions follow the session', () => {
   assert.ok(main.includes('profile = await getProfile(session.user.id);'));
   assert.ok(main.includes('profile = await getProfile(nextSession.user.id);'));
   assert.ok(main.includes('subscribeToCustomerOrderUpdates();'));
