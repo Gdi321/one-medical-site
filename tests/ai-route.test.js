@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler, { providerCandidates } from '../api/ai/chat.js';
+import handler, { providerCandidates, requestOpenRouter } from '../api/ai/chat.js';
 
 test("provider candidate lists never exceed OpenRouter's three-model limit", () => {
   const previousAdmin = process.env.AI_ADMIN_FALLBACK_MODELS;
@@ -1943,5 +1943,33 @@ test('AI endpoint rejects untrusted image URLs and oversized image payloads', as
     assert.equal(externalCalls, 0);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('successful but empty model responses retry the remaining free candidates', async () => {
+  const originalFetch = globalThis.fetch;
+  const previousKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = 'test-only';
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    const content = calls === 1 ? '' : 'تم استكمال الرد من النموذج البديل.';
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content } }] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+  try {
+    const response = await requestOpenRouter(
+      { models: ['first:free', 'second:free'], messages: [], stream: false },
+      { timeoutMs: 1000, budgetMs: 3000 },
+    );
+    const result = await response.json();
+    assert.equal(calls, 2);
+    assert.equal(result.choices[0].message.content, 'تم استكمال الرد من النموذج البديل.');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = previousKey;
   }
 });
