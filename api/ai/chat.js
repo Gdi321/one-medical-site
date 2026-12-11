@@ -1129,7 +1129,10 @@ export async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs =
       const preview = await providerResponse.clone().json().catch(() => null);
       const content = preview?.choices?.[0]?.message?.content;
       if (!String(content || '').trim() && attempt < Math.min(candidates.length, 4) - 1) {
-        console.warn('One Medical AI provider returned an empty answer; trying fallback', attempt + 1);
+        console.warn(
+          'One Medical AI provider returned an empty answer; trying fallback',
+          attempt + 1,
+        );
         try {
           await providerResponse.body?.cancel();
         } catch {
