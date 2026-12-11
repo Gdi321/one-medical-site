@@ -20,7 +20,7 @@ assert.match(
 );
 assert.match(
   source,
-  /sendBrowserNotification\s*\(\s*'تحديث حالة طلبك'/,
+  /sendBrowserNotification\s*\(\s*completed \? 'اكتمل طلبك — شاركنا رأيك' : 'تحديث حالة طلبك'/,
   'customers receive browser notices for order status changes',
 );
 assert.match(
