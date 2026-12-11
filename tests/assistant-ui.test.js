@@ -128,3 +128,14 @@ test('assistant mobile viewport controls and Google/Facebook identity styling ar
   assert.match(chatStyles, /ai-attach-label::before/);
   assert.match(chatStyles, /ai-spinner/);
 });
+
+test('completed customer orders prompt customers to rate purchased products', () => {
+  assert.match(main, /data-action="review-product"/);
+  assert.match(main, /طلبك اكتمل\\. افتح «طلباتي» وشاركنا تقييمك/);
+  assert.match(main, /payload\\.new\\.status === 'completed'/);
+});
+
+test('owner PDF import refreshes the authenticated profile before enforcing owner-only access', () => {
+  assert.match(main, /profile = await getProfile\\(session\\.user\\.id\\)/);
+  assert.match(main, /profile\\?\\.role !== 'owner'/);
+});
