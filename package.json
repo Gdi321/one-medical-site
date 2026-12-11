@@ -16,12 +16,12 @@
     "format:check": "npx --yes prettier@3.6.2 --check \"src/**/*.{js,css}\" \"api/**/*.js\" \"tests/**/*.js\" \"scripts/**/*.mjs\" \"*.js\" \"*.html\" \"*.json\" \"*.md\" \"docs/**/*.md\""
   },
   "dependencies": {
-    "@napi-rs/canvas": "1.1.1",
-    "@supabase/supabase-js": "^2.57.0",
+    "@napi-rs/canvas": "1.2.1",
+    "@supabase/supabase-js": "^2.120.0",
     "leaflet": "1.9.4",
     "pdfjs-dist": "6.5.438",
-    "posthog-js": "^1.457.5",
-    "tesseract.js": "6.0.1"
+    "posthog-js": "^1.457.14",
+    "tesseract.js": "7.0.0"
   },
   "devDependencies": {
     "vite": "^8.3.4"
