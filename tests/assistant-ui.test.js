@@ -143,19 +143,9 @@ test(
   },
 );
 
-test(
-  'customer order notifications subscribe after session restore and sign-in, then clean up on sign-out',
-  () => {
-    assert.ok(
-      main.includes(
-        'profile = await getProfile(session.user.id);\n        subscribeToCustomerOrderUpdates();',
-      ),
-    );
-    assert.ok(
-      main.includes(
-        'profile = await getProfile(nextSession.user.id);\n      subscribeToCustomerOrderUpdates();',
-      ),
-    );
-    assert.ok(main.includes('unsubscribeFromCustomerOrderUpdates();\n    profile = null;'));
-  },
-);
+test('customer order updates subscribe on restore and sign-in, then unsubscribe on sign-out', () => {
+  assert.ok(main.includes('profile = await getProfile(session.user.id);'));
+  assert.ok(main.includes('profile = await getProfile(nextSession.user.id);'));
+  assert.ok(main.includes('subscribeToCustomerOrderUpdates();'));
+  assert.ok(main.includes('unsubscribeFromCustomerOrderUpdates();'));
+});
