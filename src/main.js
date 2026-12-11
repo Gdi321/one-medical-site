@@ -1033,7 +1033,9 @@ async function onSiteClick(e) {
     if (action === 'suggestion') document.querySelector('#suggestions').hidden = true;
   }
   if (action === 'review-product') {
-    const product = products.find((item) => item.id === button.dataset.id) || await fetchProduct(button.dataset.id);
+    const product =
+      products.find((item) => item.id === button.dataset.id) ||
+      (await fetchProduct(button.dataset.id));
     if (product) showQuickView(product);
     else showToast('المنتج لم يعد متاحًا في الكتالوج.', 'error');
   }
@@ -1306,7 +1308,21 @@ async function showCustomerOrders() {
       completed: 'مكتمل',
       cancelled: 'ملغي',
     };
-    form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>طلباتي</h3>${orders.length ? orders.map((o) => `<article class="customer-order"><div><b>#${esc(o.id.slice(0, 8).toUpperCase())}</b><span class="status-badge status-${esc(o.status)}">${labels[o.status] || esc(o.status)}</span></div><small>${new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(new Date(o.created_at))}</small><p>${(o.order_items || []).map((i) => `${esc(i.product_name)} × ${i.quantity}`).join('، ')}</p>${o.status === 'completed' ? `<div class="customer-order-review-actions">${(o.order_items || []).filter((i) => i.product_id).map((i) => `<button type="button" class="button button-soft" data-action="review-product" data-id="${esc(i.product_id)}">قيّم ${esc(i.product_name)}</button>`).join('')}</div>` : ''}<small>${o.delivery_mode === 'delivery' ? `توصيل صيدلية: ${fmt(o.delivery_fee)}` : 'استلام من مقر الشركة'}</small><strong>${fmt(o.total_amount)}</strong><button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(o.id)}">إعادة الطلب</button></article>`).join('') : '<p class="suggestion-empty">لا توجد طلبات مرتبطة بهذا الحساب بعد.</p>'}</div>`;
+    const orderCards = orders.map((order) => {
+      const reviewButtons = (order.order_items || [])
+        .filter((item) => item.product_id)
+        .map(
+          (item) =>
+            `<button type="button" class="button button-soft" data-action="review-product" data-id="${esc(item.product_id)}">قيّم ${esc(item.product_name)}</button>`,
+        )
+        .join('');
+      const reviewActions =
+        order.status === 'completed'
+          ? `<div class="customer-order-review-actions">${reviewButtons}</div>`
+          : '';
+      return `<article class="customer-order"><div><b>#${esc(order.id.slice(0, 8).toUpperCase())}</b><span class="status-badge status-${esc(order.status)}">${labels[order.status] || esc(order.status)}</span></div><small>${new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(new Date(order.created_at))}</small><p>${(order.order_items || []).map((item) => `${esc(item.product_name)} × ${item.quantity}`).join('، ')}</p>${reviewActions}<small>${order.delivery_mode === 'delivery' ? `توصيل صيدلية: ${fmt(order.delivery_fee)}` : 'استلام من مقر الشركة'}</small><strong>${fmt(order.total_amount)}</strong><button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(order.id)}">إعادة الطلب</button></article>`;
+    });
+    form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>طلباتي</h3>${orderCards.length ? orderCards.join('') : '<p class="suggestion-empty">لا توجد طلبات مرتبطة بهذا الحساب بعد.</p>'}</div>`;
   } catch (error) {
     form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>تعذر تحميل الطلبات</h3><p>${esc(error.message)}</p></div>`;
   }
