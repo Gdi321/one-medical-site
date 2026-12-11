@@ -1946,7 +1946,7 @@ test('AI endpoint rejects untrusted image URLs and oversized image payloads', as
   }
 });
 
-test('successful but empty model responses retry the remaining free candidates', async () => {
+test('empty model responses retry the remaining free candidates', async () => {
   const originalFetch = globalThis.fetch;
   const previousKey = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = 'test-only';
