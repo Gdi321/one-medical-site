@@ -3616,7 +3616,10 @@ async function initialize() {
     try {
       const { data } = await supabase.auth.getSession();
       session = data.session;
-      if (session) profile = await getProfile(session.user.id);
+      if (session) {
+        profile = await getProfile(session.user.id);
+        subscribeToCustomerOrderUpdates();
+      }
     } catch (error) {
       captureSafeLog('auth_session_restore_failed');
       console.error('Auth session:', error);
@@ -3671,6 +3674,7 @@ function handleAuthStateChange(event, nextSession) {
 
   if (!nextSession) {
     customerChat.reset();
+    unsubscribeFromCustomerOrderUpdates();
     profile = null;
     assistantMessages.admin = [];
     unsubscribeFromAdminDataChanges();
@@ -3703,6 +3707,7 @@ function handleAuthStateChange(event, nextSession) {
     if (revision !== authRevision || session?.user?.id !== nextSession.user.id) return;
     try {
       profile = await getProfile(nextSession.user.id);
+      subscribeToCustomerOrderUpdates();
     } catch {
       profile = null;
     }
