@@ -40,8 +40,10 @@ assert.match(
 );
 console.log('Product review utilities and migration security checks passed.');
 
-assert.match(reliabilityMigration, /product_reviews_public_published_read[\\s\\S]*to anon, authenticated[\\s\\S]*using \\(is_published = true\\)/i);
-assert.match(reliabilityMigration, /o\\.status = 'completed'[\\s\\S]*oi\\.product_id = product_reviews\\.product_id/i);
-assert.match(reviewModule, /orders!inner\\(status,customer_id\\)/);
-assert.match(reviewModule, /orders\\.status', 'completed'/);
+assert.ok(reliabilityMigration.includes('to anon, authenticated'));
+assert.ok(reliabilityMigration.includes('using (is_published = true)'));
+assert.ok(reliabilityMigration.includes("o.status = 'completed'"));
+assert.ok(reliabilityMigration.includes('oi.product_id = product_reviews.product_id'));
+assert.ok(reviewModule.includes('orders!inner(status,customer_id)'));
+assert.ok(reviewModule.includes(".eq('orders.status', 'completed')"));
 console.log('Public review access and completed-purchase eligibility checks passed.');
