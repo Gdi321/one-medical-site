@@ -1125,21 +1125,17 @@ export async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs =
       }
       throw error;
     }
-    if (
+    const canCheckEmptyResponse =
       providerResponse.ok &&
       !payload.stream &&
-      typeof providerResponse.clone === 'function'
-    ) {
+      typeof providerResponse.clone === 'function';
+    if (canCheckEmptyResponse) {
       const preview = await providerResponse.clone().json().catch(() => null);
       const content = preview?.choices?.[0]?.message?.content;
-      if (
-        !String(content || '').trim() &&
-        attempt < Math.min(candidates.length, 4) - 1
-      ) {
-        console.warn(
-          'One Medical AI provider returned an empty answer; trying fallback',
-          attempt + 1,
-        );
+      const hasEmptyAnswer = !String(content || '').trim();
+      const hasFallbackCandidate = attempt < Math.min(candidates.length, 4) - 1;
+      if (hasEmptyAnswer && hasFallbackCandidate) {
+        console.warn('One Medical AI provider returned an empty answer; trying fallback');
         try {
           await providerResponse.body?.cancel();
         } catch {
