@@ -18,10 +18,16 @@ const sql = readFileSync(
   'utf8',
 );
 const reliabilityMigration = readFileSync(
-  new URL('../supabase/migrations/20261211150000_product_reviews_public_purchase_gate.sql', import.meta.url),
+  new URL(
+    '../supabase/migrations/20261211150000_product_reviews_public_purchase_gate.sql',
+    import.meta.url,
+  ),
   'utf8',
 );
-const reviewModule = readFileSync(new URL('../src/lib/product-reviews.js', import.meta.url), 'utf8');
+const reviewModule = readFileSync(
+  new URL('../src/lib/product-reviews.js', import.meta.url),
+  'utf8',
+);
 assert.match(sql, /alter table public\.product_reviews enable row level security/i);
 assert.match(sql, /unique \(product_id, user_id\)/i);
 assert.match(sql, /p\.role = 'customer'[\s\S]*p\.business_verified = true/i);
