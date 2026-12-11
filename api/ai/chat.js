@@ -1126,11 +1126,12 @@ export async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs =
       throw error;
     }
     const canCheckEmptyResponse =
-      providerResponse.ok &&
-      !payload.stream &&
-      typeof providerResponse.clone === 'function';
+      providerResponse.ok && !payload.stream && typeof providerResponse.clone === 'function';
     if (canCheckEmptyResponse) {
-      const preview = await providerResponse.clone().json().catch(() => null);
+      const preview = await providerResponse
+        .clone()
+        .json()
+        .catch(() => null);
       const content = preview?.choices?.[0]?.message?.content;
       const hasEmptyAnswer = !String(content || '').trim();
       const hasFallbackCandidate = attempt < Math.min(candidates.length, 4) - 1;
