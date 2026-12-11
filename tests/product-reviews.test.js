@@ -19,7 +19,7 @@ const sql = readFileSync(
 );
 const reliabilityMigration = readFileSync(
   new URL(
-    '../supabase/migrations/20261211150000_product_reviews_public_purchase_gate.sql',
+    '../supabase/migrations/20261211142723_product_reviews_public_purchase_gate.sql',
     import.meta.url,
   ),
   'utf8',
