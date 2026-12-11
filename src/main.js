@@ -1321,10 +1321,21 @@ async function showCustomerOrders() {
       const reviewActions = reviewButtons.length
         ? `<div class="customer-order-review-actions">${reviewButtons.join('')}</div>`
         : '';
+      const orderNumber = esc(order.id.slice(0, 8).toUpperCase());
+      const orderStatus = labels[order.status] || esc(order.status);
+      const createdAt = new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(
+        new Date(order.created_at),
+      );
       const orderProducts = (order.order_items || [])
         .map((item) => `${esc(item.product_name)} × ${item.quantity}`)
         .join('، ');
-      return `<article class="customer-order"><div><b>#${esc(order.id.slice(0, 8).toUpperCase())}</b><span class="status-badge status-${esc(order.status)}">${labels[order.status] || esc(order.status)}</span></div><small>${new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(new Date(order.created_at))}</small><p>${orderProducts}</p>${reviewActions}<small>${order.delivery_mode === 'delivery' ? `توصيل صيدلية: ${fmt(order.delivery_fee)}` : 'استلام من مقر الشركة'}</small><strong>${fmt(order.total_amount)}</strong><button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(order.id)}">إعادة الطلب</button></article>`;
+      const deliveryLabel =
+        order.delivery_mode === 'delivery'
+          ? `توصيل صيدلية: ${fmt(order.delivery_fee)}`
+          : 'استلام من مقر الشركة';
+      const total = fmt(order.total_amount);
+      const repeatButton = `<button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(order.id)}">إعادة الطلب</button>`;
+      return `<article class="customer-order"><div><b>#${orderNumber}</b><span class="status-badge status-${esc(order.status)}">${orderStatus}</span></div><small>${createdAt}</small><p>${orderProducts}</p>${reviewActions}<small>${deliveryLabel}</small><strong>${total}</strong>${repeatButton}</article>`;
     });
     const orderContent = orderCards.length
       ? orderCards.join('')
