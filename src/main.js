@@ -2069,8 +2069,7 @@ async function renderAdminAssistantPanel() {
     }
     if (status) status.textContent = 'جارٍ قراءة الملف محليًا داخل المتصفح…';
     try {
-      if (!session?.user?.id)
-        throw new Error('سجّل الدخول بحساب المالك قبل رفع ملفات التعلّم.');
+      if (!session?.user?.id) throw new Error('سجّل الدخول بحساب المالك قبل رفع ملفات التعلّم.');
       profile = await getProfile(session.user.id);
       if (profile?.role !== 'owner')
         throw new Error('رفع ملفات التعلّم متاح لحساب المالك فقط.');
