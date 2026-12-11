@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deliveryMode, isActiveDiscount, pharmacyDeliveryFee, priceFor } from '../src/lib/business-rules.js';
+import {
+  deliveryMode,
+  isActiveDiscount,
+  pharmacyDeliveryFee,
+  priceFor,
+} from '../src/lib/business-rules.js';
 
 test('only pharmacies receive the configured delivery fee', () => {
   assert.equal(pharmacyDeliveryFee('pharmacy', 45.5), 45.5);
@@ -18,7 +23,12 @@ test('invalid delivery fees fail closed to zero', () => {
 });
 
 test('discount is active only inside its time window and below list price', () => {
-  const product = { price: 100, discount_price: 75, discount_starts_at: '2026-01-01T00:00:00Z', discount_ends_at: '2026-12-31T23:59:59Z' };
+  const product = {
+    price: 100,
+    discount_price: 75,
+    discount_starts_at: '2026-01-01T00:00:00Z',
+    discount_ends_at: '2026-12-31T23:59:59Z',
+  };
   const inside = Date.parse('2026-06-01T00:00:00Z');
   assert.equal(isActiveDiscount(product, inside), true);
   assert.equal(priceFor(product, inside), 75);

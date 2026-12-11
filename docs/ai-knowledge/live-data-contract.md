@@ -11,18 +11,18 @@
 
 ## 2. Data domains and permitted use
 
-| Domain | Source | Customer assistant | Admin assistant |
-|---|---|---|---|
-| Products | `products` + `categories` / `search_products` | Active public products only; name, category, manufacturer, code, price, public stock/availability, active discount | According to products permission |
-| Categories | `categories` | Active categories only | Full category management if permitted |
-| Offers | Product discount fields and date window | Only active, currently valid offers | Admin view if products permission |
-| Orders | `orders`, `order_items` | Only authenticated customer's own limited order summary | According to orders permission |
-| Order events | `order_events` | Do not expose internal event details | Authorized admin workflow only |
-| Internal order notes | `order_staff_notes` | Never expose | Authorized admin workflow only |
-| Profiles | `profiles` | Only the signed-in user's own approval/account state where supported | Limited, permission-checked admin operations |
-| Staff requests | `staff_access_requests` | Never expose | Owner-only team review |
-| Inventory movements | `inventory_movements` | Never expose | Authorized admin inventory view |
-| Company settings | `site_public_settings` for public data | Public fields only | Full settings only with `settings.manage` |
+| Domain               | Source                                        | Customer assistant                                                                                                 | Admin assistant                              |
+| -------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| Products             | `products` + `categories` / `search_products` | Active public products only; name, category, manufacturer, code, price, public stock/availability, active discount | According to products permission             |
+| Categories           | `categories`                                  | Active categories only                                                                                             | Full category management if permitted        |
+| Offers               | Product discount fields and date window       | Only active, currently valid offers                                                                                | Admin view if products permission            |
+| Orders               | `orders`, `order_items`                       | Only authenticated customer's own limited order summary                                                            | According to orders permission               |
+| Order events         | `order_events`                                | Do not expose internal event details                                                                               | Authorized admin workflow only               |
+| Internal order notes | `order_staff_notes`                           | Never expose                                                                                                       | Authorized admin workflow only               |
+| Profiles             | `profiles`                                    | Only the signed-in user's own approval/account state where supported                                               | Limited, permission-checked admin operations |
+| Staff requests       | `staff_access_requests`                       | Never expose                                                                                                       | Owner-only team review                       |
+| Inventory movements  | `inventory_movements`                         | Never expose                                                                                                       | Authorized admin inventory view              |
+| Company settings     | `site_public_settings` for public data        | Public fields only                                                                                                 | Full settings only with `settings.manage`    |
 
 ## 3. Product retrieval rules
 
@@ -74,10 +74,10 @@ These values will become stale. They are included to document the baseline and e
 
 The current public database schema inspected contains no dedicated customer-chat transcript table. The frontend maintains assistant message arrays in application memory, but this is not a durable archive. The current examples are therefore not verified real customer transcripts. Before collecting real conversations, define notice/consent, retention, redaction, access controls, and a privacy-safe storage process. Never store passwords, tokens, full payment data, or unnecessary personal data for model improvement.
 
-
 ## 8. Additional source material reviewed
 
 The project Library contains:
+
 - `CL-036_One_Medical_Updated.docx` and its PDF version.
 - `One_Medical_Professional_Presentation.pptx` and PDF.
 - `One_Medical_CodeLaunch_Brochure_Filled.docx` and PDF.

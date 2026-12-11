@@ -46,7 +46,11 @@ function scrubStack(value) {
 }
 
 if (!projectKey && import.meta.env.DEV) {
-  console.error(new Error('VITE_POSTHOG_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_POSTHOG_KEY is configured'));
+  console.error(
+    new Error(
+      'VITE_POSTHOG_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_POSTHOG_KEY is configured',
+    ),
+  );
 }
 
 if (projectKey) {
@@ -77,9 +81,15 @@ if (projectKey) {
       const properties = { ...(event.properties || {}) };
       // Strip browsing context and sensitive exception details, but preserve PostHog's required anonymous distinct_id.
       for (const key of [
-        '$current_url', '$pathname', '$referrer', '$initial_current_url',
-        '$initial_referrer', '$host', '$screen_name',
-      ]) delete properties[key];
+        '$current_url',
+        '$pathname',
+        '$referrer',
+        '$initial_current_url',
+        '$initial_referrer',
+        '$host',
+        '$screen_name',
+      ])
+        delete properties[key];
 
       const exceptions = properties.$exception_list;
       if (Array.isArray(exceptions)) {
@@ -94,7 +104,6 @@ if (projectKey) {
   });
 }
 
- 
 function captureSafeException(error, source) {
   if (!projectKey || typeof posthog.captureException !== 'function') return;
   try {

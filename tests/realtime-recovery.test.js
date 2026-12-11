@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRealtimeRecoveryState, shouldResyncAfterRealtimeStatus } from '../src/lib/realtime-recovery.js';
+import {
+  createRealtimeRecoveryState,
+  shouldResyncAfterRealtimeStatus,
+} from '../src/lib/realtime-recovery.js';
 
 test('initial Realtime subscription does not trigger a duplicate resync', () => {
   const state = createRealtimeRecoveryState();
