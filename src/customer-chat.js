@@ -343,6 +343,11 @@ export function createCustomerChat({
       failed = true;
     }
     if (!failed && answer.trim()) return { answer: answer.trim(), products: cards };
+    if (failed && answer.trim())
+      return {
+        answer: answer.trim() + '\n\nالاتصال اتقطع، والرد المعروض هو الجزء الذي وصل فقط.',
+        products: cards,
+      };
     r = await post(false);
     if (!r.ok) {
       const e = await r.json().catch(() => ({}));
