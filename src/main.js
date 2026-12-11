@@ -1032,6 +1032,13 @@ async function onSiteClick(e) {
     if (p) showQuickView(p);
     if (action === 'suggestion') document.querySelector('#suggestions').hidden = true;
   }
+  if (action === 'review-product') {
+    const product =
+      products.find((item) => item.id === button.dataset.id) ||
+      (await fetchProduct(button.dataset.id));
+    if (product) showQuickView(product);
+    else showToast('المنتج لم يعد متاحًا في الكتالوج.', 'error');
+  }
   if (action === 'quick-close') document.querySelector('#quick-dialog').close();
   if (action === 'admin-open') location.hash = 'admin';
   if (action === 'sign-out' && !document.querySelector('.admin-shell')) {
@@ -1259,10 +1266,14 @@ function subscribeToCustomerOrderUpdates() {
         };
         if (payload.old?.status !== payload.new?.status && payload.new?.status) {
           const statusLabel = labels[payload.new.status] || payload.new.status;
-          showToast(`تم تحديث حالة طلبك إلى: ${statusLabel}`);
+          const completed = payload.new.status === 'completed';
+          const message = completed
+            ? 'طلبك اكتمل. افتح «طلباتي» وشاركنا تقييمك للمنتجات التي اشتريتها.'
+            : `أصبحت حالة طلبك: ${statusLabel}`;
+          showToast(completed ? message : `تم تحديث حالة طلبك إلى: ${statusLabel}`);
           sendBrowserNotification(
-            'تحديث حالة طلبك',
-            `أصبحت حالة طلبك: ${statusLabel}`,
+            completed ? 'اكتمل طلبك — شاركنا رأيك' : 'تحديث حالة طلبك',
+            message,
             `order-${payload.new.id}`,
           );
         }
@@ -1297,7 +1308,40 @@ async function showCustomerOrders() {
       completed: 'مكتمل',
       cancelled: 'ملغي',
     };
-    form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>طلباتي</h3>${orders.length ? orders.map((o) => `<article class="customer-order"><div><b>#${esc(o.id.slice(0, 8).toUpperCase())}</b><span class="status-badge status-${esc(o.status)}">${labels[o.status] || esc(o.status)}</span></div><small>${new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(new Date(o.created_at))}</small><p>${(o.order_items || []).map((i) => `${esc(i.product_name)} × ${i.quantity}`).join('، ')}</p><small>${o.delivery_mode === 'delivery' ? `توصيل صيدلية: ${fmt(o.delivery_fee)}` : 'استلام من مقر الشركة'}</small><strong>${fmt(o.total_amount)}</strong><button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(o.id)}">إعادة الطلب</button></article>`).join('') : '<p class="suggestion-empty">لا توجد طلبات مرتبطة بهذا الحساب بعد.</p>'}</div>`;
+    const orderCards = orders.map((order) => {
+      const reviewButtons = [];
+      if (order.status === 'completed') {
+        for (const item of order.order_items || []) {
+          if (!item.product_id) continue;
+          reviewButtons.push(
+            `<button type="button" class="button button-soft" data-action="review-product" data-id="${esc(item.product_id)}">قيّم ${esc(item.product_name)}</button>`,
+          );
+        }
+      }
+      const reviewActions = reviewButtons.length
+        ? `<div class="customer-order-review-actions">${reviewButtons.join('')}</div>`
+        : '';
+      const orderNumber = esc(order.id.slice(0, 8).toUpperCase());
+      const orderStatusClass = esc(order.status);
+      const orderStatus = labels[order.status] || orderStatusClass;
+      const createdAt = new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(
+        new Date(order.created_at),
+      );
+      const orderProducts = (order.order_items || [])
+        .map((item) => `${esc(item.product_name)} × ${item.quantity}`)
+        .join('، ');
+      const deliveryLabel =
+        order.delivery_mode === 'delivery'
+          ? `توصيل صيدلية: ${fmt(order.delivery_fee)}`
+          : 'استلام من مقر الشركة';
+      const total = fmt(order.total_amount);
+      const repeatButton = `<button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(order.id)}">إعادة الطلب</button>`;
+      return `<article class="customer-order"><div><b>#${orderNumber}</b><span class="status-badge status-${orderStatusClass}">${orderStatus}</span></div><small>${createdAt}</small><p>${orderProducts}</p>${reviewActions}<small>${deliveryLabel}</small><strong>${total}</strong>${repeatButton}</article>`;
+    });
+    const orderContent = orderCards.length
+      ? orderCards.join('')
+      : '<p class="suggestion-empty">لا توجد طلبات مرتبطة بهذا الحساب بعد.</p>';
+    form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>طلباتي</h3>${orderContent}</div>`;
   } catch (error) {
     form.innerHTML = `<div class="customer-orders"><button type="button" class="text-link" data-action="account-home">← العودة للحساب</button><h3>تعذر تحميل الطلبات</h3><p>${esc(error.message)}</p></div>`;
   }
@@ -2025,8 +2069,9 @@ async function renderAdminAssistantPanel() {
     }
     if (status) status.textContent = 'جارٍ قراءة الملف محليًا داخل المتصفح…';
     try {
-      if (profile?.role !== 'owner' || !session?.user?.id)
-        throw new Error('رفع ملفات التعلّم متاح لحساب المالك فقط.');
+      if (!session?.user?.id) throw new Error('سجّل الدخول بحساب المالك قبل رفع ملفات التعلّم.');
+      profile = await getProfile(session.user.id);
+      if (profile?.role !== 'owner') throw new Error('رفع ملفات التعلّم متاح لحساب المالك فقط.');
       if (
         file.size > 35 * 1024 * 1024 ||
         !(file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))
@@ -3604,7 +3649,10 @@ async function initialize() {
     try {
       const { data } = await supabase.auth.getSession();
       session = data.session;
-      if (session) profile = await getProfile(session.user.id);
+      if (session) {
+        profile = await getProfile(session.user.id);
+        subscribeToCustomerOrderUpdates();
+      }
     } catch (error) {
       captureSafeLog('auth_session_restore_failed');
       console.error('Auth session:', error);
@@ -3659,6 +3707,7 @@ function handleAuthStateChange(event, nextSession) {
 
   if (!nextSession) {
     customerChat.reset();
+    unsubscribeFromCustomerOrderUpdates();
     profile = null;
     assistantMessages.admin = [];
     unsubscribeFromAdminDataChanges();
@@ -3691,6 +3740,7 @@ function handleAuthStateChange(event, nextSession) {
     if (revision !== authRevision || session?.user?.id !== nextSession.user.id) return;
     try {
       profile = await getProfile(nextSession.user.id);
+      subscribeToCustomerOrderUpdates();
     } catch {
       profile = null;
     }

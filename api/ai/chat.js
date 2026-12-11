@@ -1125,6 +1125,26 @@ export async function requestOpenRouter(payload, { timeoutMs = 24000, budgetMs =
       }
       throw error;
     }
+    const canCheckEmptyResponse =
+      providerResponse.ok && !payload.stream && typeof providerResponse.clone === 'function';
+    if (canCheckEmptyResponse) {
+      const preview = await providerResponse
+        .clone()
+        .json()
+        .catch(() => null);
+      const content = preview?.choices?.[0]?.message?.content;
+      const hasEmptyAnswer = !String(content || '').trim();
+      const hasFallbackCandidate = attempt < Math.min(candidates.length, 4) - 1;
+      if (hasEmptyAnswer && hasFallbackCandidate) {
+        console.warn('One Medical AI provider returned an empty answer; trying fallback');
+        try {
+          await providerResponse.body?.cancel();
+        } catch {
+          /* Release the empty response before retrying. */
+        }
+        continue;
+      }
+    }
     if (
       providerResponse.ok ||
       !TRANSIENT_PROVIDER_STATUSES.has(providerResponse.status) ||
@@ -1578,7 +1598,7 @@ export default async function handler(request, response) {
           : {}),
       },
       {
-        timeoutMs: mode === 'customer' ? 38000 : 12000,
+        timeoutMs: mode === 'customer' ? 22000 : 12000,
         budgetMs: mode === 'customer' ? 40000 : 32000,
       },
     );
