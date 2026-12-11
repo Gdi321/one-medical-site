@@ -1322,7 +1322,8 @@ async function showCustomerOrders() {
         ? `<div class="customer-order-review-actions">${reviewButtons.join('')}</div>`
         : '';
       const orderNumber = esc(order.id.slice(0, 8).toUpperCase());
-      const orderStatus = labels[order.status] || esc(order.status);
+      const orderStatusClass = esc(order.status);
+      const orderStatus = labels[order.status] || orderStatusClass;
       const createdAt = new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(
         new Date(order.created_at),
       );
@@ -1335,7 +1336,7 @@ async function showCustomerOrders() {
           : 'استلام من مقر الشركة';
       const total = fmt(order.total_amount);
       const repeatButton = `<button type="button" class="button button-soft" data-action="repeat-order" data-order-id="${esc(order.id)}">إعادة الطلب</button>`;
-      return `<article class="customer-order"><div><b>#${orderNumber}</b><span class="status-badge status-${esc(order.status)}">${orderStatus}</span></div><small>${createdAt}</small><p>${orderProducts}</p>${reviewActions}<small>${deliveryLabel}</small><strong>${total}</strong>${repeatButton}</article>`;
+      return `<article class="customer-order"><div><b>#${orderNumber}</b><span class="status-badge status-${orderStatusClass}">${orderStatus}</span></div><small>${createdAt}</small><p>${orderProducts}</p>${reviewActions}<small>${deliveryLabel}</small><strong>${total}</strong>${repeatButton}</article>`;
     });
     const orderContent = orderCards.length
       ? orderCards.join('')
