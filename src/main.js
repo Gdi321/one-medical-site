@@ -2071,8 +2071,7 @@ async function renderAdminAssistantPanel() {
     try {
       if (!session?.user?.id) throw new Error('سجّل الدخول بحساب المالك قبل رفع ملفات التعلّم.');
       profile = await getProfile(session.user.id);
-      if (profile?.role !== 'owner')
-        throw new Error('رفع ملفات التعلّم متاح لحساب المالك فقط.');
+      if (profile?.role !== 'owner') throw new Error('رفع ملفات التعلّم متاح لحساب المالك فقط.');
       if (
         file.size > 35 * 1024 * 1024 ||
         !(file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))
