@@ -143,7 +143,7 @@ test(
   },
 );
 
-test('customer order updates subscribe on restore and sign-in, then unsubscribe on sign-out', () => {
+test('customer order subscriptions start and stop with the session', () => {
   assert.ok(main.includes('profile = await getProfile(session.user.id);'));
   assert.ok(main.includes('profile = await getProfile(nextSession.user.id);'));
   assert.ok(main.includes('subscribeToCustomerOrderUpdates();'));
