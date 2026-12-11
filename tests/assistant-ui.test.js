@@ -139,3 +139,9 @@ test('owner PDF import refreshes the authenticated profile before enforcing owne
   assert.ok(main.includes('profile = await getProfile(session.user.id)'));
   assert.ok(main.includes("profile?.role !== 'owner'"));
 });
+
+test('customer order notifications subscribe after session restore and sign-in, then clean up on sign-out', () => {
+  assert.ok(main.includes('profile = await getProfile(session.user.id);\n        subscribeToCustomerOrderUpdates();'));
+  assert.ok(main.includes('profile = await getProfile(nextSession.user.id);\n      subscribeToCustomerOrderUpdates();'));
+  assert.ok(main.includes('unsubscribeFromCustomerOrderUpdates();\n    profile = null;'));
+});
