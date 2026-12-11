@@ -18,16 +18,23 @@ function finishVoice() {
 export function startAssistantVoice(input, button) {
   if (activeRecognition) {
     if (activeButton === button) {
-      try { activeRecognition.stop(); } catch {}
+      try {
+        activeRecognition.stop();
+      } catch {}
       return;
     }
-    try { activeRecognition.abort(); } catch {}
+    try {
+      activeRecognition.abort();
+    } catch {}
     finishVoice();
   }
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
-    voiceStatus(button, 'الإملاء الصوتي غير مدعوم في هذا المتصفح. افتح الموقع في Chrome أو Edge واسمح باستخدام الميكروفون.');
+    voiceStatus(
+      button,
+      'الإملاء الصوتي غير مدعوم في هذا المتصفح. افتح الموقع في Chrome أو Edge واسمح باستخدام الميكروفون.',
+    );
     return;
   }
   if (!window.isSecureContext && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
@@ -77,11 +84,15 @@ export function startAssistantVoice(input, button) {
       network: 'تعذر الاتصال بخدمة التعرف على الصوت. تحقق من الإنترنت وحاول مجددًا.',
       aborted: 'تم إيقاف التسجيل.',
     };
-    voiceStatus(button, messages[event.error] || 'تعذر تشغيل الميكروفون. تحقق من إذن المتصفح ثم حاول مرة أخرى.');
+    voiceStatus(
+      button,
+      messages[event.error] || 'تعذر تشغيل الميكروفون. تحقق من إذن المتصفح ثم حاول مرة أخرى.',
+    );
   };
   recognition.onend = () => {
     if (activeRecognition === recognition) finishVoice();
-    if (finalText.trim()) voiceStatus(button, 'تم إدراج الكلام في خانة الرسالة. راجعه ثم اضغط إرسال.');
+    if (finalText.trim())
+      voiceStatus(button, 'تم إدراج الكلام في خانة الرسالة. راجعه ثم اضغط إرسال.');
   };
   try {
     recognition.start();
@@ -92,30 +103,38 @@ export function startAssistantVoice(input, button) {
 }
 
 // Handle the admin assistant controls before the older delegated handler.
-document.addEventListener('click', (event) => {
-  const button = event.target.closest?.('[data-action="ai-voice"], [data-action="ai-expand-toggle"], [data-action="ai-collapse-toggle"]');
-  if (!button) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
+document.addEventListener(
+  'click',
+  (event) => {
+    const button = event.target.closest?.(
+      '[data-action="ai-voice"], [data-action="ai-expand-toggle"], [data-action="ai-collapse-toggle"]',
+    );
+    if (!button) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
 
-  if (button.dataset.action === 'ai-voice') {
-    const input = button.closest('.ai-chat')?.querySelector('input[name="message"], textarea[name="message"]');
-    startAssistantVoice(input, button);
-    return;
-  }
+    if (button.dataset.action === 'ai-voice') {
+      const input = button
+        .closest('.ai-chat')
+        ?.querySelector('input[name="message"], textarea[name="message"]');
+      startAssistantVoice(input, button);
+      return;
+    }
 
-  const panel = button.closest('.ai-chat');
-  if (!panel) return;
-  if (button.dataset.action === 'ai-expand-toggle') {
-    const expanded = panel.classList.toggle('ai-chat-expanded');
-    panel.classList.remove('ai-chat-collapsed');
-    button.setAttribute('aria-label', expanded ? 'تصغير المحادثة' : 'تكبير المحادثة');
-    button.setAttribute('aria-pressed', String(expanded));
-    const collapse = panel.querySelector('[data-action="ai-collapse-toggle"]');
-    if (collapse) collapse.setAttribute('aria-label', 'تصغير محتوى المحادثة');
-  } else {
-    const collapsed = panel.classList.toggle('ai-chat-collapsed');
-    button.setAttribute('aria-label', collapsed ? 'استعادة المحادثة' : 'تصغير المحادثة');
-    button.setAttribute('aria-pressed', String(collapsed));
-  }
-}, true);
+    const panel = button.closest('.ai-chat');
+    if (!panel) return;
+    if (button.dataset.action === 'ai-expand-toggle') {
+      const expanded = panel.classList.toggle('ai-chat-expanded');
+      panel.classList.remove('ai-chat-collapsed');
+      button.setAttribute('aria-label', expanded ? 'تصغير المحادثة' : 'تكبير المحادثة');
+      button.setAttribute('aria-pressed', String(expanded));
+      const collapse = panel.querySelector('[data-action="ai-collapse-toggle"]');
+      if (collapse) collapse.setAttribute('aria-label', 'تصغير محتوى المحادثة');
+    } else {
+      const collapsed = panel.classList.toggle('ai-chat-collapsed');
+      button.setAttribute('aria-label', collapsed ? 'استعادة المحادثة' : 'تصغير المحادثة');
+      button.setAttribute('aria-pressed', String(collapsed));
+    }
+  },
+  true,
+);

@@ -29,23 +29,41 @@ export default async function handler(request, response) {
   }
   const base = process.env.VITE_SUPABASE_URL;
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
-  if (!base || !anonKey) return send(response, 503, { error: 'خدمة الطلبات غير مهيأة مؤقتًا.' });
+  const secretKey = process.env.SUPABASE_SECRET_KEY;
+  if (!base || !anonKey || !secretKey)
+    return send(response, 503, { error: 'خدمة الطلبات غير مهيأة مؤقتًا.' });
   let body;
-  try { body = typeof request.body === 'string' ? JSON.parse(request.body) : request.body; }
-  catch { return send(response, 400, { error: 'بيانات الطلب غير صحيحة.' }); }
+  try {
+    body = typeof request.body === 'string' ? JSON.parse(request.body) : request.body;
+  } catch {
+    return send(response, 400, { error: 'بيانات الطلب غير صحيحة.' });
+  }
   const submittedOrder = body?.order;
-  if (!submittedOrder || typeof submittedOrder !== 'object' || Array.isArray(submittedOrder) || !Array.isArray(submittedOrder.lines) || submittedOrder.lines.length < 1 || submittedOrder.lines.length > 50) {
+  if (
+    !submittedOrder ||
+    typeof submittedOrder !== 'object' ||
+    Array.isArray(submittedOrder) ||
+    !Array.isArray(submittedOrder.lines) ||
+    submittedOrder.lines.length < 1 ||
+    submittedOrder.lines.length > 40
+  ) {
     return send(response, 400, { error: 'الطلب غير مكتمل أو عدد المنتجات غير صالح.' });
   }
-  if (String(submittedOrder.company_website || '').trim()) return send(response, 200, { accepted: true, id: null, total_amount: 0 });
-  const phoneDigits = String(submittedOrder.phone || '').replace(/\D/g, '').slice(0, 20);
-  if (phoneDigits.length < 8) return send(response, 400, { error: 'اكتب رقم هاتف صحيحًا لإرسال الطلب.' });
+  if (String(submittedOrder.company_website || '').trim())
+    return send(response, 200, { accepted: true, id: null, total_amount: 0 });
+  const phoneDigits = String(submittedOrder.phone || '')
+    .replace(/\D/g, '')
+    .slice(0, 20);
+  if (phoneDigits.length < 8)
+    return send(response, 400, { error: 'اكتب رقم هاتف صحيحًا لإرسال الطلب.' });
 
-  const bearerToken = String(request.headers?.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
+  const bearerToken =
+    String(request.headers?.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
   let userId = null;
   if (bearerToken) {
     userId = await getUserId(request, base, anonKey);
-    if (!userId) return send(response, 401, { error: 'جلسة الحساب غير صالحة. سجّل الدخول مرة أخرى.' });
+    if (!userId)
+      return send(response, 401, { error: 'جلسة الحساب غير صالحة. سجّل الدخول مرة أخرى.' });
   }
 
   try {
@@ -53,15 +71,21 @@ export default async function handler(request, response) {
   } catch (limitError) {
     if (limitError.status === 429) {
       response.setHeader('Retry-After', String(limitError.retryAfter || 60));
-      return send(response, 429, { error: 'تم إرسال عدد كبير من الطلبات من هذا الاتصال أو الرقم. انتظر قليلًا ثم حاول مرة أخرى.' });
+      return send(response, 429, {
+        error:
+          'تم إرسال عدد كبير من الطلبات من هذا الاتصال أو الرقم. انتظر قليلًا ثم حاول مرة أخرى.',
+      });
     }
     console.error('One Medical order rate limiter unavailable', limitError?.message || 'unknown');
-    return send(response, 503, { error: 'حماية الطلبات غير متاحة مؤقتًا. لم يتم تسجيل الطلب؛ حاول لاحقًا.' });
+    return send(response, 503, {
+      error: 'حماية الطلبات غير متاحة مؤقتًا. لم يتم تسجيل الطلب؛ حاول لاحقًا.',
+    });
   }
 
   const siteKey = process.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim() || '';
-  if (Boolean(siteKey) !== Boolean(secret)) return send(response, 503, { error: 'إعداد اختبار حماية الطلبات غير مكتمل.' });
+  if (Boolean(siteKey) !== Boolean(secret))
+    return send(response, 503, { error: 'إعداد اختبار حماية الطلبات غير مكتمل.' });
   if (secret) {
     try {
       const verified = await verifyTurnstile(body?.turnstile_token, secret, getClientIp(request));
@@ -74,15 +98,26 @@ export default async function handler(request, response) {
   const order = { ...submittedOrder };
   delete order.company_website;
   delete order.turnstile_token;
-  const headers = { apikey: anonKey, Authorization: 'Bearer ' + (bearerToken || anonKey), 'Content-Type': 'application/json' };
+  const headers = {
+    apikey: secretKey,
+    'Content-Type': 'application/json',
+  };
   try {
-    const rpc = await fetch(base.replace(/\/$/, '') + '/rest/v1/rpc/submit_customer_order', {
-      method: 'POST', headers, body: JSON.stringify({ p_order: order }), signal: AbortSignal.timeout(12000),
-    });
+    const rpc = await fetch(
+      base.replace(/\/$/, '') + '/rest/v1/rpc/submit_customer_order_from_server',
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ p_order: order, p_customer_id: userId }),
+        signal: AbortSignal.timeout(12000),
+      },
+    );
     const result = await rpc.json().catch(() => null);
     if (!rpc.ok || result?.error) {
       console.warn('One Medical order RPC rejected request', rpc.status);
-      return send(response, rpc.status >= 500 ? 503 : 400, { error: 'تعذر تسجيل الطلب بالبيانات الحالية. راجع رقم الهاتف والمنتجات وحاول مرة أخرى.' });
+      return send(response, rpc.status >= 500 ? 503 : 400, {
+        error: 'تعذر تسجيل الطلب بالبيانات الحالية. راجع رقم الهاتف والمنتجات وحاول مرة أخرى.',
+      });
     }
     return send(response, 200, result);
   } catch {

@@ -5,6 +5,7 @@ Working branch: `feat/infrastructure-ui-facebook-review-2026-12-06`.
 Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 
 ## Non-negotiable safety rules
+
 - Preserve current UI, routes, Arabic RTL behavior, and existing customer/admin workflows.
 - Never change production customer, order, stock, product, role, or permission data as part of this work.
 - Never bypass Supabase RLS or weaken authorization checks.
@@ -13,6 +14,7 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 - Batch all changes and run the full test suite before proposing a single release.
 
 ## Phase 0 — Baseline and backups
+
 - [x] Record current main SHA.
 - [x] Create a GitHub backup branch before work.
 - [x] Create an isolated implementation branch.
@@ -20,6 +22,7 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 - [ ] Back up Storage objects and verify a sample restore.
 
 ## Phase 1 — Security review (highest priority)
+
 - [ ] Review all exposed SECURITY DEFINER RPCs and their internal role/ownership checks.
 - [ ] Specifically audit `submit_customer_order(jsonb)`; it is callable by anon and may be intentionally required for guest checkout.
 - [ ] Audit authenticated-callable admin RPCs; do not revoke grants until each caller and authorization path is confirmed.
@@ -28,6 +31,7 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 - [ ] Add regression tests for authorization boundaries.
 
 ## Phase 2 — Infrastructure and performance
+
 - [ ] Reuse Vercel CDN and platform routing; do not add duplicate paid infrastructure.
 - [ ] Audit cache headers for immutable assets and product images.
 - [ ] Review Upstash Redis configuration and existing rate-limit coverage.
@@ -38,6 +42,7 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 - [ ] Complete privacy-safe monitoring and alerting.
 
 ## Phase 3 — Facebook OAuth diagnosis
+
 - [x] Confirm frontend exposes Facebook sign-in and calls Supabase `signInWithOAuth({ provider: 'facebook' })`.
 - [x] Confirm redirect target is the current origin root.
 - [ ] Check Supabase Facebook provider enabled state and configured client ID/secret without exposing secrets.
@@ -48,6 +53,7 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 - Note: source code already includes the Facebook OAuth button and provider call. A provider configuration/credential/redirect/permission issue is a leading possibility; root cause is not yet proven.
 
 ## Phase 4 — UI Moments
+
 - [x] Received five UI Moments source pages: Forms, Core, Gestures, Actions, Actions.
 - [x] Confirmed the examples declare MIT licensing; bundled font declares SIL OFL 1.1.
 - [ ] Confirm which product-confirmation interaction to use: Hold to Confirm or Swipe to Confirm (separate from the general micro-interactions below).
@@ -59,6 +65,7 @@ Backup branch: `backup/pre-infra-ui-facebook-2026-12-06`.
 - [x] Changed new review submissions to unpublished by default and added a product-manager moderation panel on the audit branch (guarded by existing products.manage access).
 
 ## Phase 5 — Verification and release
+
 - [ ] Run unit tests, build, browser E2E, security checks, and performance smoke tests. UI motion test added to `npm test`.
 - [x] Read-only schema verification confirmed the review migration's referenced `profiles`/`products` columns, customer role, UUID function, and permission function exist. Migration remains unapplied to production.
 - [ ] Verify cart, order submission, guest flow, sign-up, password login, Google, Facebook, and admin permissions.

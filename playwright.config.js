@@ -13,6 +13,11 @@ export default defineConfig({
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-    env: { VITE_SUPABASE_URL: 'https://example.supabase.co', VITE_SUPABASE_ANON_KEY: 'public-test-key', VITE_POSTHOG_KEY: '', VITE_TURNSTILE_SITE_KEY: '' },
+    env: {
+      VITE_SUPABASE_URL: 'https://example.supabase.co',
+      VITE_SUPABASE_ANON_KEY: 'public-test-key',
+      VITE_POSTHOG_KEY: '',
+      VITE_TURNSTILE_SITE_KEY: '',
+    },
   },
 });

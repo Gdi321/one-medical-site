@@ -14,12 +14,19 @@ async function runPipeline(commands) {
     signal: AbortSignal.timeout(5000),
   });
   const result = await response.json().catch(() => null);
-  if (!response.ok || !Array.isArray(result) || result.some((item) => item?.error)) throw new Error('ADMIN_AUDIT_UNAVAILABLE');
+  if (!response.ok || !Array.isArray(result) || result.some((item) => item?.error))
+    throw new Error('ADMIN_AUDIT_UNAVAILABLE');
   return result;
 }
 
 export async function writeAdminAuditEvent({ actorId, actorRole, event, action }) {
-  if (!actorId || !['owner', 'staff'].includes(actorRole) || !['proposed', 'approved', 'cancelled', 'executed', 'failed'].includes(event) || !action?.type) throw new Error('ADMIN_AUDIT_EVENT_INVALID');
+  if (
+    !actorId ||
+    !['owner', 'staff'].includes(actorRole) ||
+    !['proposed', 'approved', 'cancelled', 'executed', 'failed'].includes(event) ||
+    !action?.type
+  )
+    throw new Error('ADMIN_AUDIT_EVENT_INVALID');
   const record = {
     id: randomUUID(),
     created_at: new Date().toISOString(),
@@ -27,7 +34,9 @@ export async function writeAdminAuditEvent({ actorId, actorRole, event, action }
     actor_role: actorRole,
     event,
     action_type: String(action.type).slice(0, 80),
-    action_hash: createHash('sha256').update(JSON.stringify({ type: action.type, payload: action.payload ?? null })).digest('hex'),
+    action_hash: createHash('sha256')
+      .update(JSON.stringify({ type: action.type, payload: action.payload ?? null }))
+      .digest('hex'),
   };
   await runPipeline([
     ['LPUSH', AUDIT_KEY, JSON.stringify(record)],
@@ -42,5 +51,13 @@ export async function readAdminAuditEvents(limit = 100) {
   const result = await runPipeline([['LRANGE', AUDIT_KEY, '0', String(safeLimit - 1)]]);
   const rows = result[0]?.result;
   if (!Array.isArray(rows)) throw new Error('ADMIN_AUDIT_RESPONSE_INVALID');
-  return rows.map((row) => { try { return JSON.parse(row); } catch { return null; } }).filter(Boolean);
+  return rows
+    .map((row) => {
+      try {
+        return JSON.parse(row);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
 }

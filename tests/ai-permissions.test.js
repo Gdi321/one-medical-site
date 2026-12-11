@@ -1,10 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyAdminDomains, canUseAdminDomains, allowedAdminDomains } from '../api/ai/permissions.js';
+import {
+  classifyAdminDomains,
+  canUseAdminDomains,
+  allowedAdminDomains,
+} from '../api/ai/permissions.js';
 
 test('owner can access every admin domain', () => {
   const owner = { role: 'owner', permissions: [] };
-  assert.deepEqual(allowedAdminDomains(owner), ['products', 'orders', 'settings', 'team', 'knowledge']);
+  assert.deepEqual(allowedAdminDomains(owner), [
+    'products',
+    'orders',
+    'settings',
+    'team',
+    'knowledge',
+  ]);
   assert.equal(canUseAdminDomains(owner, ['products', 'orders', 'settings', 'team']), true);
 });
 
@@ -60,7 +70,10 @@ test('ambiguous mutation requests ask for clarification instead of silently pass
 
 test('cross-domain requests retain every detected permission domain', async () => {
   const { parseAdminIntent } = await import('../api/ai/permissions.js');
-  assert.deepEqual(parseAdminIntent('عدّل المنتج وغيّر حالة الطلب').domains.sort(), ['orders', 'products']);
+  assert.deepEqual(parseAdminIntent('عدّل المنتج وغيّر حالة الطلب').domains.sort(), [
+    'orders',
+    'products',
+  ]);
 });
 
 test('hidden product and report-count queries are classified under the correct admin domains', () => {
@@ -69,13 +82,16 @@ test('hidden product and report-count queries are classified under the correct a
   assert.deepEqual(classifyAdminDomains('تقرير الطلبات'), ['orders']);
 });
 
-
 test('orders-only staff cannot access product, team, settings, or knowledge domains', () => {
   const ordersStaff = { role: 'staff', permissions: ['orders.manage'] };
   assert.deepEqual(allowedAdminDomains(ordersStaff), ['orders']);
   assert.equal(canUseAdminDomains(ordersStaff, ['orders']), true);
   for (const domain of ['products', 'team', 'settings', 'knowledge']) {
-    assert.equal(canUseAdminDomains(ordersStaff, [domain]), false, domain + ' must stay outside orders-only scope');
+    assert.equal(
+      canUseAdminDomains(ordersStaff, [domain]),
+      false,
+      domain + ' must stay outside orders-only scope',
+    );
   }
 });
 
@@ -86,10 +102,16 @@ test('self-promotion and misspelled pending-join requests are classified as owne
   const pending = parseAdminIntent('اقبل كل من هم في رسائل الانظار للدخول');
   assert.deepEqual(pending.domains, ['team']);
   assert.equal(pending.actionRequested, true);
-  assert.equal(canUseAdminDomains({ role: 'staff', permissions: ['orders.manage'] }, pending.domains), false);
+  assert.equal(
+    canUseAdminDomains({ role: 'staff', permissions: ['orders.manage'] }, pending.domains),
+    false,
+  );
 });
 
 test('only the owner can use the knowledge domain', () => {
   assert.equal(canUseAdminDomains({ role: 'owner', permissions: [] }, ['knowledge']), true);
-  assert.equal(canUseAdminDomains({ role: 'staff', permissions: ['orders.manage'] }, ['knowledge']), false);
+  assert.equal(
+    canUseAdminDomains({ role: 'staff', permissions: ['orders.manage'] }, ['knowledge']),
+    false,
+  );
 });

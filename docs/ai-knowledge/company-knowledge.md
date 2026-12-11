@@ -26,6 +26,7 @@ These are project-document statements. They do not establish current service cov
 ## 3. Verified platform capabilities
 
 ### Public/customer capabilities
+
 - Browse active catalog products and active categories.
 - Search by product name, category, manufacturer, or product code.
 - View product details and available offers/discounts.
@@ -37,6 +38,7 @@ These are project-document statements. They do not establish current service cov
 - Contact the company through the configured public contact channels when those values are present.
 
 ### Administration capabilities
+
 - Review product and order information.
 - Create, edit, hide, and manage products and categories.
 - Import products from PDF and review extracted data before adding it.

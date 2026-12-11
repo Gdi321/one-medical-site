@@ -29,8 +29,8 @@ test('customers can repeat previous orders and receive live status notifications
 
 test('admin dashboard and activity feed remain permission-gated', async () => {
   const [main, api] = await Promise.all([read('../src/main.js'), read('../src/lib/api.js')]);
-  assert.match(main, /dashboard:'orders\.manage'/);
-  assert.match(main, /activity:'orders\.manage'/);
+  assert.match(main, /dashboard:\s*'orders\.manage'/);
+  assert.match(main, /activity:\s*'orders\.manage'/);
   assert.match(main, /async function renderDashboardPanel/);
   assert.match(main, /async function renderActivityPanel/);
   assert.match(main, /lowStock = productsForStats\.filter/);
@@ -43,19 +43,26 @@ test('existing monthly CSV reporting remains available', async () => {
   assert.match(main, /data-action="orders-export"/);
 });
 
- 
 test('obsolete October preview is removed while PDF import remains available', async () => {
   const main = await read('../src/main.js');
-  assert.doesNotMatch(main, /أكتوبر|October|catalog-import-preview\.json|import-reset-sample|ensureImportCatalogRows/);
+  assert.doesNotMatch(
+    main,
+    /أكتوبر|October|catalog-import-preview\.json|import-reset-sample|ensureImportCatalogRows/,
+  );
   assert.match(main, /async function renderProductImportPanel\(\)/);
   assert.match(main, /extractProductRowsFromPdf/);
   assert.match(main, /data-action="import-save"/);
 });
 
 test('optimized WebP social image and vector favicon are configured without changing site presentation', async () => {
-  const [html, api, main] = await Promise.all([read('../index.html'), read('../src/lib/api.js'), read('../src/main.js')]);
+  const [html, api, main, seo] = await Promise.all([
+    read('../index.html'),
+    read('../src/lib/api.js'),
+    read('../src/main.js'),
+    read('../src/lib/seo.js'),
+  ]);
   assert.match(html, /one-medical-social\.webp/);
   assert.match(html, /favicon\.svg/);
   assert.match(api, /one-medical-social\.webp/);
-  assert.match(main, /one-medical-social\.webp/);
+  assert.match(seo, /one-medical-social\.webp/);
 });

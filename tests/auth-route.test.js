@@ -27,24 +27,31 @@ test('role assignment remains server controlled by the Supabase migration', asyn
   assert.match(migration, /role public\.profile_role not null default 'customer'/i);
   assert.match(migration, /alter table public\.profiles enable row level security/i);
   assert.match(migration, /profiles_read_self_or_manager/);
-  assert.match(migration, /create or replace function public\.set_staff_permissions[\s\S]*?current_profile_role\(\) is distinct from 'owner'/i);
+  assert.match(
+    migration,
+    /create or replace function public\.set_staff_permissions[\s\S]*?current_profile_role\(\) is distinct from 'owner'/i,
+  );
 });
 
 test('Auth redirects are scoped to the live site and local development, with email confirmation enabled', async () => {
   const config = await text('../supabase/config.toml');
   const client = await text('../src/lib/supabase.js');
   assert.match(config, /site_url = "https:\/\/one-medical-site\.vercel\.app"/);
-  assert.match(config, /additional_redirect_urls = \["http:\/\/localhost:5173", "http:\/\/127\.0\.0\.1:5173"\]/);
+  assert.match(
+    config,
+    /additional_redirect_urls = \["http:\/\/localhost:5173", "http:\/\/127\.0\.0\.1:5173"\]/,
+  );
   assert.match(config, /enable_confirmations = true/);
   assert.match(config, /enable_anonymous_sign_ins = false/);
   assert.match(client, /flowType: 'pkce'/);
 });
 
-
 test('customer auth supports email confirmation and Google/Facebook OAuth without self-approval', async () => {
   const source = await text('../src/main.js');
   const api = await text('../src/lib/api.js');
-  const migration = await text('../supabase/migrations/20261204140000_customer_auth_onboarding.sql');
+  const migration = await text(
+    '../supabase/migrations/20261204140000_customer_auth_onboarding.sql',
+  );
   assert.match(source, /data-action="oauth-signin" data-provider="google"/);
   assert.match(source, /data-action="oauth-signin" data-provider="facebook"/);
   assert.match(source, /data-action="customer-onboarding-submit"/);
@@ -52,7 +59,10 @@ test('customer auth supports email confirmation and Google/Facebook OAuth withou
   assert.match(api, /emailRedirectTo:/);
   assert.match(api, /AUTH_REDIRECT_URL/);
   assert.match(migration, /role = 'customer'/);
-  assert.match(migration, /grant execute on function public\.complete_customer_profile[\s\S]*to authenticated/i);
+  assert.match(
+    migration,
+    /grant execute on function public\.complete_customer_profile[\s\S]*to authenticated/i,
+  );
   assert.doesNotMatch(migration, /business_verified/i);
 });
 

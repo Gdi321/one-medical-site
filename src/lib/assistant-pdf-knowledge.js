@@ -3,33 +3,67 @@ const MAX_TOTAL_CHARS = 80000;
 const CHUNK_CHARS = 2200;
 
 function splitText(value, size = CHUNK_CHARS) {
-  const chars = Array.from(String(value || '').replace(/\r/g, '').trim());
+  const chars = Array.from(
+    String(value || '')
+      .replace(/\r/g, '')
+      .trim(),
+  );
   const chunks = [];
   for (let offset = 0; offset < chars.length; offset += size) {
-    const chunk = chars.slice(offset, offset + size).join('').trim();
+    const chunk = chars
+      .slice(offset, offset + size)
+      .join('')
+      .trim();
     if (chunk) chunks.push(chunk);
   }
   return chunks;
 }
 
 function cleanFileName(value) {
-  return String(value || 'ملف').replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 36) || 'ملف';
+  return (
+    String(value || 'ملف')
+      .replace(/\.pdf$/i, '')
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 36) || 'ملف'
+  );
 }
 
-export function buildPdfKnowledgeRecords({ fileName, pageTexts = [], rows = [], createdBy, approvedAt = new Date().toISOString() }) {
+export function buildPdfKnowledgeRecords({
+  fileName,
+  pageTexts = [],
+  rows = [],
+  createdBy,
+  approvedAt = new Date().toISOString(),
+}) {
   if (!createdBy) throw new Error('لازم يكون فيه حساب مالك موثّق لحفظ المعرفة.');
-  const stamp = String(approvedAt).replace(/[^0-9]/g, '').slice(0, 17) || String(Date.now());
+  const stamp =
+    String(approvedAt)
+      .replace(/[^0-9]/g, '')
+      .slice(0, 17) || String(Date.now());
   const safeName = cleanFileName(fileName);
   const rowsByPage = new Map();
   for (const row of rows) {
     const page = Math.max(1, Number(row?.source_page) || 1);
     const compact = {
       name: String(row?.name_ar || '').slice(0, 180),
-      price: row?.price != null && row.price !== '' && Number.isFinite(Number(row.price)) ? Number(row.price) : null,
+      price:
+        row?.price != null && row.price !== '' && Number.isFinite(Number(row.price))
+          ? Number(row.price)
+          : null,
       category: String(row?.category_name || '').slice(0, 80) || null,
-      stock: row?.stock != null && row.stock !== '' && Number.isFinite(Number(row.stock)) ? Number(row.stock) : null,
-      confidence: row?.confidence != null && row.confidence !== '' && Number.isFinite(Number(row.confidence)) ? Math.round(Number(row.confidence)) : null,
-      review_required: Boolean(row?.price_needs_review || row?.name_needs_review || row?.name_missing),
+      stock:
+        row?.stock != null && row.stock !== '' && Number.isFinite(Number(row.stock))
+          ? Number(row.stock)
+          : null,
+      confidence:
+        row?.confidence != null && row.confidence !== '' && Number.isFinite(Number(row.confidence))
+          ? Math.round(Number(row.confidence))
+          : null,
+      review_required: Boolean(
+        row?.price_needs_review || row?.name_needs_review || row?.name_missing,
+      ),
     };
     if (!rowsByPage.has(page)) rowsByPage.set(page, []);
     rowsByPage.get(page).push(compact);
@@ -42,7 +76,8 @@ export function buildPdfKnowledgeRecords({ fileName, pageTexts = [], rows = [], 
     if (!pages.has(page)) pages.set(page, { mode: String(entry?.mode || 'PDF'), text });
     else pages.get(page).text += '\n' + text;
   }
-  for (const page of rowsByPage.keys()) if (!pages.has(page)) pages.set(page, { mode: 'استخراج المنتجات', text: '' });
+  for (const page of rowsByPage.keys())
+    if (!pages.has(page)) pages.set(page, { mode: 'استخراج المنتجات', text: '' });
 
   const records = [];
   let remaining = MAX_TOTAL_CHARS;
@@ -53,7 +88,9 @@ export function buildPdfKnowledgeRecords({ fileName, pageTexts = [], rows = [], 
       'طريقة القراءة: ' + data.mode,
       data.text ? 'النص الأصلي:\n' + data.text : '',
       rowText ? 'صفوف المنتجات المستخرجة (قد تحتوي أخطاء OCR):\n' + rowText : '',
-    ].filter(Boolean).join('\n\n');
+    ]
+      .filter(Boolean)
+      .join('\n\n');
     for (const [index, chunk] of splitText(pageContent).entries()) {
       if (remaining <= 0) break;
       const content = chunk.slice(0, Math.min(MAX_CONTENT_CHARS, remaining));

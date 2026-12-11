@@ -1,53 +1,262 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#063b5c">
-  <meta name="description" content="One Medical — عناية وجمال ومستلزمات صيدلية">
-  <title>One Medical | معاينة الموقع</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./src/style.css">
-</head>
-<body>
-  <div class="announcement"><span class="announcement-dot"></span> عناية بالبشرة والتجميل والمستلزمات الطبية من One Medical</div>
-  <header class="site-header">
-    <a class="brand" href="#home" aria-label="الصفحة الرئيسية"><img class="brand-logo" src="./public/images/one-medical-logo.jpg" alt="شعار One Medical"><span><b>One Medical</b><small>دكتور هشام الشطوري</small></span></a>
-    <nav class="main-nav" aria-label="التنقل الرئيسي"><a href="#home">الرئيسية</a><a href="#catalog">المنتجات</a><a href="#offers">العروض</a><a href="#about">عن الشركة</a><a href="#contact">تواصل معنا</a></nav>
-    <div class="header-actions"><a class="button button-soft" href="#catalog">تصفح المنتجات</a><a class="cart-button" href="#contact"><span>تواصل معنا</span></a><button class="menu-toggle" aria-label="القائمة" onclick="document.querySelector('.main-nav').classList.toggle('nav-open')">☰</button></div>
-  </header>
-  <main id="home">
-    <section class="hero" data-site-section="hero">
-      <div class="hero-copy">
-        <span class="eyebrow"><span class="eyebrow-line"></span> عناية وجمال واحتياجات صيدلية</span>
-        <h1>كل احتياجات صيدليتك<br><em>في مكان واحد</em></h1>
-        <p>من العناية بالبشرة والشعر، إلى مستحضرات التجميل والمستلزمات الطبية. تصفّح المنتجات وأرسل طلبك لفريق One Medical لمراجعته وتأكيد التوافر.</p>
-        <div class="hero-actions"><a href="#catalog" class="button button-primary">تصفح المنتجات <span>←</span></a><a href="#contact" class="button button-ghost">تواصل مع الفريق</a></div>
-        <div class="hero-proof"><div class="proof-card"><span class="proof-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg></span><span class="proof-copy"><b>تشكيلة متنوعة</b><small>بشرة، تجميل، ومستلزمات طبية</small></span></div><div class="proof-card"><span class="proof-icon teal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.3 4.2L19 7"/><path d="M21 12a9 9 0 1 1-5.2-8.2"/></svg></span><span class="proof-copy"><b>طلب واضح</b><small>الفريق يراجع التفاصيل معك</small></span></div></div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#063b5c" />
+    <meta name="description" content="One Medical — عناية وجمال ومستلزمات صيدلية" />
+    <title>One Medical | معاينة الموقع</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div class="announcement">
+      <span class="announcement-dot"></span> عناية بالبشرة والتجميل والمستلزمات الطبية من One
+      Medical
+    </div>
+    <header class="site-header">
+      <a class="brand" href="#home" aria-label="الصفحة الرئيسية"
+        ><img
+          class="brand-logo"
+          src="./public/images/one-medical-logo.jpg"
+          alt="شعار One Medical"
+        /><span><b>One Medical</b><small>دكتور هشام الشطوري</small></span></a
+      >
+      <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a href="#home">الرئيسية</a><a href="#catalog">المنتجات</a><a href="#offers">العروض</a
+        ><a href="#about">عن الشركة</a><a href="#contact">تواصل معنا</a>
+      </nav>
+      <div class="header-actions">
+        <a class="button button-soft" href="#catalog">تصفح المنتجات</a
+        ><a class="cart-button" href="#contact"><span>تواصل معنا</span></a
+        ><button
+          class="menu-toggle"
+          aria-label="القائمة"
+          onclick="document.querySelector('.main-nav').classList.toggle('nav-open')"
+        >
+          ☰
+        </button>
       </div>
-      <div class="hero-art">
-        <div class="hero-art-head"><span>ONE MEDICAL</span><small>اختيارات من أقسام مختلفة</small></div>
-        <div class="hero-category-grid">
-          <div class="hero-category category-tone-1"><span class="category-index">01</span><span class="category-art-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 27V13"/><path d="M16 19c-7 0-11-4.4-11-10 6.8 0 11 3.7 11 10Z"/><path d="M16 15c0-6 4-10 11-10 0 5.8-4 10-11 10Z"/><path d="M10 27h12"/></svg></span><b>العناية بالبشرة</b><small>اختيارات للبشرة والشعر</small></div>
-          <div class="hero-category category-tone-2"><span class="category-index">02</span><span class="category-art-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 3 2.8 8.2L27 14l-8.2 2.8L16 25l-2.8-8.2L5 14l8.2-2.8L16 3Z"/><path d="m25 22 1.2 3.3L29.5 26.5l-3.3 1.2L25 31l-1.2-3.3-3.3-1.2 3.3-1.2L25 22Z"/></svg></span><b>التجميل والعطور</b><small>منتجات الجمال والعناية</small></div>
-          <div class="hero-category category-tone-3"><span class="category-index">03</span><span class="category-art-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 4h8v8h8v8h-8v8h-8v-8H4v-8h8V4Z"/></svg></span><b>المستلزمات الطبية</b><small>احتياجات صيدلية يومية</small></div>
+    </header>
+    <main id="home">
+      <section class="hero" data-site-section="hero">
+        <div class="hero-copy">
+          <span class="eyebrow"
+            ><span class="eyebrow-line"></span> عناية وجمال واحتياجات صيدلية</span
+          >
+          <h1>كل احتياجات صيدليتك<br /><em>في مكان واحد</em></h1>
+          <p>
+            من العناية بالبشرة والشعر، إلى مستحضرات التجميل والمستلزمات الطبية. تصفّح المنتجات وأرسل
+            طلبك لفريق One Medical لمراجعته وتأكيد التوافر.
+          </p>
+          <div class="hero-actions">
+            <a href="#catalog" class="button button-primary">تصفح المنتجات <span>←</span></a
+            ><a href="#contact" class="button button-ghost">تواصل مع الفريق</a>
+          </div>
+          <div class="hero-proof">
+            <div class="proof-card">
+              <span class="proof-icon"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" />
+                  <path
+                    d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"
+                  /></svg></span
+              ><span class="proof-copy"
+                ><b>تشكيلة متنوعة</b><small>بشرة، تجميل، ومستلزمات طبية</small></span
+              >
+            </div>
+            <div class="proof-card">
+              <span class="proof-icon teal"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m5 12.5 4.3 4.2L19 7" />
+                  <path d="M21 12a9 9 0 1 1-5.2-8.2" /></svg></span
+              ><span class="proof-copy"
+                ><b>طلب واضح</b><small>الفريق يراجع التفاصيل معك</small></span
+              >
+            </div>
+          </div>
         </div>
-        <div class="hero-art-foot"><span>كتالوج يتجدد حسب المنتجات المتاحة</span><a href="#catalog">اكتشف المنتجات ←</a></div>
-      </div>
-    </section>
-    <section class="trust-strip" data-site-section="trust" aria-label="مميزات الخدمة"><div><span class="trust-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-4.6-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.4-8 11-8 11Z"/><path d="M12 17c0-3.5 2-5.7 5-6"/></svg></span><span class="trust-copy"><b>عناية بالبشرة والشعر</b><small>منتجات يضيفها فريق الشركة</small></span></div><div><span class="trust-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.4 7.1L22 12l-7.6 2.9L12 22l-2.4-7.1L2 12l7.6-2.9L12 2Z"/></svg></span><span class="trust-copy"><b>تجميل وعطور</b><small>أقسام متنوعة حسب الكتالوج</small></span></div><div><span class="trust-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6V3Z"/></svg></span><span class="trust-copy"><b>مستلزمات طبية</b><small>للصيدليات والعيادات</small></span></div><div><span class="trust-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h11v16H5V5h3Z"/><path d="M9 3h6v4H9zM8.5 13l2.2 2.2 4.8-5"/></svg></span><span class="trust-copy"><b>طلب منظم</b><small>مراجعة وتأكيد قبل الاعتماد</small></span></div></section>
-    <section class="catalog-section" data-site-section="catalog" id="catalog">
-      <div class="section-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> اختار اللي محتاجه</span><h2>تصفّح <em>الكتالوج</em></h2><p>ابحث بالاسم أو التصنيف أو الشركة المصنعة أو كود المنتج.</p></div><span class="text-link">One Medical</span></div>
-      <div class="catalog-tools"><div class="search-box"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><span>ابحث عن منتج، تصنيف، شركة مصنعة أو كود...</span></div><div class="filters"><label>التصنيف<select><option>كل التصنيفات</option></select></label><label>السعر حتى <span>بدون حد</span><input type="range" min="0" max="100" value="100"></label><label class="check-filter"><input type="checkbox"><span>المتاح فقط</span></label><label class="check-filter"><input type="checkbox"><span>العروض</span></label></div></div>
-      <div class="category-pills"><button class="category-pill selected">الكل</button><button class="category-pill">العناية بالبشرة</button><button class="category-pill">التجميل والعطور</button><button class="category-pill">المستلزمات الطبية</button></div>
-      <div class="product-grid"><div class="empty-state config-state"><span>OM</span><h3>الكتالوج جاهز لمنتجات الشركة</h3><p>ما حطّيناش منتجات تجريبية. المنتجات الفعلية وصورها وأسعارها هتظهر هنا بعد ربط تطبيق تسجيل المنتجات أو قاعدة بياناته.</p></div></div>
-    </section>
-    <section class="offers-section" id="offers"><div class="section-heading"><div><span class="eyebrow">من لوحة الإدارة</span><h2>العروض <em>والخصومات</em></h2><p>في الموقع المتصل تظهر هنا المنتجات التي يحدد فريق الشركة سعر عرضها وفترته.</p></div></div></section>
-    <section class="service-band" data-site-section="about" id="about"><div class="service-symbol"><img class="brand-logo" src="./public/images/one-medical-logo.jpg" alt="شعار One Medical"></div><div><span class="eyebrow">عن One Medical</span><h2>عناية، تجميل، ومستلزمات صيدلية</h2><p>تشكيلة متنوعة للصيدليات ومراكز التجميل والعيادات، مع تفاصيل واضحة ومتابعة مباشرة لكل طلب. دكتور هشام الشطوري.</p></div><a class="button button-light" href="#contact">تواصل مع فريقنا <span>←</span></a></section>
-    <section class="contact-section" data-site-section="contact" id="contact"><div><span class="eyebrow"><span class="eyebrow-line"></span> تواصل معنا</span><h2>محتاج تعرف <em>تفاصيل أكتر؟</em></h2><p>اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.</p></div><div class="contact-cards"><div class="contact-card"><span class="contact-icon">☎</span><small>الهاتف</small><b>يُضاف من لوحة الإدارة</b></div><div class="contact-card"><span class="contact-icon teal">✉</span><small>البريد الإلكتروني</small><b>يُضاف من لوحة الإدارة</b></div><div class="contact-card"><span class="contact-icon">⌖</span><small>العنوان</small><b>يُضاف من لوحة الإدارة</b></div></div></section>
-  </main>
-  <footer class="site-footer"><a class="brand" href="#home"><img class="brand-logo" src="./public/images/one-medical-logo.jpg" alt="شعار One Medical"><span><b>One Medical</b><small>دكتور هشام الشطوري</small></span></a><p>© 2026 One Medical. نسخة معاينة للمراجعة.</p><span class="text-link">واجهة معاينة</span></footer>
-</body>
+        <div class="hero-art">
+          <div class="hero-art-head">
+            <span>ONE MEDICAL</span><small>اختيارات من أقسام مختلفة</small>
+          </div>
+          <div class="hero-category-grid">
+            <div class="hero-category category-tone-1">
+              <span class="category-index">01</span
+              ><span class="category-art-icon"
+                ><svg viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="M16 27V13" />
+                  <path d="M16 19c-7 0-11-4.4-11-10 6.8 0 11 3.7 11 10Z" />
+                  <path d="M16 15c0-6 4-10 11-10 0 5.8-4 10-11 10Z" />
+                  <path d="M10 27h12" /></svg></span
+              ><b>العناية بالبشرة</b><small>اختيارات للبشرة والشعر</small>
+            </div>
+            <div class="hero-category category-tone-2">
+              <span class="category-index">02</span
+              ><span class="category-art-icon"
+                ><svg viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="m16 3 2.8 8.2L27 14l-8.2 2.8L16 25l-2.8-8.2L5 14l8.2-2.8L16 3Z" />
+                  <path
+                    d="m25 22 1.2 3.3L29.5 26.5l-3.3 1.2L25 31l-1.2-3.3-3.3-1.2 3.3-1.2L25 22Z"
+                  /></svg></span
+              ><b>التجميل والعطور</b><small>منتجات الجمال والعناية</small>
+            </div>
+            <div class="hero-category category-tone-3">
+              <span class="category-index">03</span
+              ><span class="category-art-icon"
+                ><svg viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="M12 4h8v8h8v8h-8v8h-8v-8H4v-8h8V4Z" /></svg></span
+              ><b>المستلزمات الطبية</b><small>احتياجات صيدلية يومية</small>
+            </div>
+          </div>
+          <div class="hero-art-foot">
+            <span>كتالوج يتجدد حسب المنتجات المتاحة</span><a href="#catalog">اكتشف المنتجات ←</a>
+          </div>
+        </div>
+      </section>
+      <section class="trust-strip" data-site-section="trust" aria-label="مميزات الخدمة">
+        <div>
+          <span class="trust-icon"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 21s-8-4.6-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.4-8 11-8 11Z"
+              />
+              <path d="M12 17c0-3.5 2-5.7 5-6" /></svg></span
+          ><span class="trust-copy"
+            ><b>عناية بالبشرة والشعر</b><small>منتجات يضيفها فريق الشركة</small></span
+          >
+        </div>
+        <div>
+          <span class="trust-icon"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="m12 2 2.4 7.1L22 12l-7.6 2.9L12 22l-2.4-7.1L2 12l7.6-2.9L12 2Z"
+              /></svg></span
+          ><span class="trust-copy"
+            ><b>تجميل وعطور</b><small>أقسام متنوعة حسب الكتالوج</small></span
+          >
+        </div>
+        <div>
+          <span class="trust-icon"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6V3Z" /></svg></span
+          ><span class="trust-copy"><b>مستلزمات طبية</b><small>للصيدليات والعيادات</small></span>
+        </div>
+        <div>
+          <span class="trust-icon"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5h11v16H5V5h3Z" />
+              <path d="M9 3h6v4H9zM8.5 13l2.2 2.2 4.8-5" /></svg></span
+          ><span class="trust-copy"><b>طلب منظم</b><small>مراجعة وتأكيد قبل الاعتماد</small></span>
+        </div>
+      </section>
+      <section class="catalog-section" data-site-section="catalog" id="catalog">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow"><span class="eyebrow-line"></span> اختار اللي محتاجه</span>
+            <h2>تصفّح <em>الكتالوج</em></h2>
+            <p>ابحث بالاسم أو التصنيف أو الشركة المصنعة أو كود المنتج.</p>
+          </div>
+          <span class="text-link">One Medical</span>
+        </div>
+        <div class="catalog-tools">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24">
+              <circle cx="10.8" cy="10.8" r="6.8" />
+              <path d="m16 16 5 5" /></svg
+            ><span>ابحث عن منتج، تصنيف، شركة مصنعة أو كود...</span>
+          </div>
+          <div class="filters">
+            <label
+              >التصنيف<select>
+                <option>كل التصنيفات</option>
+              </select></label
+            ><label
+              >السعر حتى <span>بدون حد</span
+              ><input type="range" min="0" max="100" value="100" /></label
+            ><label class="check-filter"><input type="checkbox" /><span>المتاح فقط</span></label
+            ><label class="check-filter"><input type="checkbox" /><span>العروض</span></label>
+          </div>
+        </div>
+        <div class="category-pills">
+          <button class="category-pill selected">الكل</button
+          ><button class="category-pill">العناية بالبشرة</button
+          ><button class="category-pill">التجميل والعطور</button
+          ><button class="category-pill">المستلزمات الطبية</button>
+        </div>
+        <div class="product-grid">
+          <div class="empty-state config-state">
+            <span>OM</span>
+            <h3>الكتالوج جاهز لمنتجات الشركة</h3>
+            <p>
+              ما حطّيناش منتجات تجريبية. المنتجات الفعلية وصورها وأسعارها هتظهر هنا بعد ربط تطبيق
+              تسجيل المنتجات أو قاعدة بياناته.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="offers-section" id="offers">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">من لوحة الإدارة</span>
+            <h2>العروض <em>والخصومات</em></h2>
+            <p>في الموقع المتصل تظهر هنا المنتجات التي يحدد فريق الشركة سعر عرضها وفترته.</p>
+          </div>
+        </div>
+      </section>
+      <section class="service-band" data-site-section="about" id="about">
+        <div class="service-symbol">
+          <img
+            class="brand-logo"
+            src="./public/images/one-medical-logo.jpg"
+            alt="شعار One Medical"
+          />
+        </div>
+        <div>
+          <span class="eyebrow">عن One Medical</span>
+          <h2>عناية، تجميل، ومستلزمات صيدلية</h2>
+          <p>
+            تشكيلة متنوعة للصيدليات ومراكز التجميل والعيادات، مع تفاصيل واضحة ومتابعة مباشرة لكل
+            طلب. دكتور هشام الشطوري.
+          </p>
+        </div>
+        <a class="button button-light" href="#contact">تواصل مع فريقنا <span>←</span></a>
+      </section>
+      <section class="contact-section" data-site-section="contact" id="contact">
+        <div>
+          <span class="eyebrow"><span class="eyebrow-line"></span> تواصل معنا</span>
+          <h2>محتاج تعرف <em>تفاصيل أكتر؟</em></h2>
+          <p>اسأل عن منتج أو تابع طلبك؛ فريق One Medical يساعدك من خلال بيانات التواصل الرسمية.</p>
+        </div>
+        <div class="contact-cards">
+          <div class="contact-card">
+            <span class="contact-icon">☎</span><small>الهاتف</small><b>يُضاف من لوحة الإدارة</b>
+          </div>
+          <div class="contact-card">
+            <span class="contact-icon teal">✉</span><small>البريد الإلكتروني</small
+            ><b>يُضاف من لوحة الإدارة</b>
+          </div>
+          <div class="contact-card">
+            <span class="contact-icon">⌖</span><small>العنوان</small><b>يُضاف من لوحة الإدارة</b>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <a class="brand" href="#home"
+        ><img
+          class="brand-logo"
+          src="./public/images/one-medical-logo.jpg"
+          alt="شعار One Medical"
+        /><span><b>One Medical</b><small>دكتور هشام الشطوري</small></span></a
+      >
+      <p>© 2026 One Medical. نسخة معاينة للمراجعة.</p>
+      <span class="text-link">واجهة معاينة</span>
+    </footer>
+  </body>
 </html>

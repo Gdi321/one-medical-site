@@ -19,8 +19,16 @@ export default async function handler(_request, response) {
     ]);
     const entries = [
       { url: SITE_URL, priority: '1.0' },
-      ...categories.map((row) => ({ url: `${SITE_URL}/category/${row.id}`, lastmod: row.updated_at, priority: '0.8' })),
-      ...products.map((row) => ({ url: `${SITE_URL}/product/${row.id}`, lastmod: row.updated_at, priority: '0.7' })),
+      ...categories.map((row) => ({
+        url: `${SITE_URL}/category/${row.id}`,
+        lastmod: row.updated_at,
+        priority: '0.8',
+      })),
+      ...products.map((row) => ({
+        url: `${SITE_URL}/product/${row.id}`,
+        lastmod: row.updated_at,
+        priority: '0.7',
+      })),
     ];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.map((entry) => `  <url>\n    <loc>${entry.url}</loc>${entry.lastmod ? `\n    <lastmod>${new Date(entry.lastmod).toISOString()}</lastmod>` : ''}\n    <priority>${entry.priority}</priority>\n  </url>`).join('\n')}\n</urlset>`;
     response.setHeader('Content-Type', 'application/xml; charset=utf-8');
