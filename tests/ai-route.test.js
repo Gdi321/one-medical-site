@@ -1953,14 +1953,22 @@ test('empty model responses retry the remaining free candidates', async () => {
   let calls = 0;
   globalThis.fetch = async () => {
     calls += 1;
-    const content = calls === 1 ? '' : 'تم استكمال الرد من النموذج البديل.';
-    return new Response(
-      JSON.stringify({ choices: [{ message: { content } }] }),
-      {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      },
-    );
+    const result = {
+      choices: [
+        {
+          message: {
+            content: calls === 1 ? '' : 'تم استكمال الرد من النموذج البديل.',
+          },
+        },
+      ],
+    };
+    return {
+      ok: true,
+      status: 200,
+      body: { cancel: async () => {} },
+      clone: () => ({ json: async () => result }),
+      json: async () => result,
+    };
   };
   try {
     const response = await requestOpenRouter(
