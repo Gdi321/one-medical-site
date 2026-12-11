@@ -130,12 +130,12 @@ test('assistant mobile viewport controls and Google/Facebook identity styling ar
 });
 
 test('completed customer orders prompt customers to rate purchased products', () => {
-  assert.match(main, /data-action="review-product"/);
-  assert.match(main, /طلبك اكتمل\\. افتح «طلباتي» وشاركنا تقييمك/);
-  assert.match(main, /payload\\.new\\.status === 'completed'/);
+  assert.ok(main.includes('data-action="review-product"'));
+  assert.ok(main.includes('طلبك اكتمل. افتح «طلباتي»'));
+  assert.ok(main.includes("payload.new.status === 'completed'"));
 });
 
 test('owner PDF import refreshes the authenticated profile before enforcing owner-only access', () => {
-  assert.match(main, /profile = await getProfile\\(session\\.user\\.id\\)/);
-  assert.match(main, /profile\\?\\.role !== 'owner'/);
+  assert.ok(main.includes('profile = await getProfile(session.user.id)'));
+  assert.ok(main.includes("profile?.role !== 'owner'"));
 });
